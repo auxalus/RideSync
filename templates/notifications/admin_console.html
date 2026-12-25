@@ -1,0 +1,567 @@
+{% extends "base_admin.html" %}
+
+{% block title %}RideSync Admin — {{ active_section|title }}{% endblock %}
+
+{% block page_heading %}
+  {% if active_section == 'students' %}Student Verification
+  {% elif active_section == 'vehicles' %}Vehicle Verification
+  {% elif active_section == 'rides' %}Ride Management
+  {% elif active_section == 'complaints' %}Complaints &amp; Transactions
+  {% else %}Admin Overview{% endif %}
+{% endblock %}
+
+{% block page_subheading %}IMCC Pune Campus Moderation · 5 Management Sections{% endblock %}
+
+{% block header_actions %}
+{% if active_section == 'students' or active_section == 'vehicles' or active_section == 'complaints' %}
+<div role="tablist" aria-label="Queue filter" class="inline-flex p-1 rounded-md bg-light-on-primary/10 border border-light-on-primary/15 gap-1">
+  <a href="?section={{ active_section }}&tab=pending{% if student_query %}&q={{ student_query|urlencode }}{% endif %}"
+     role="tab" aria-selected="{% if active_tab == 'pending' %}true{% else %}false{% endif %}"
+     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-label text-label-sm transition-colors {% if active_tab == 'pending' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span>Pending Review</span>
+  </a>
+  <a href="?section={{ active_section }}&tab=verified{% if student_query %}&q={{ student_query|urlencode }}{% endif %}"
+     role="tab" aria-selected="{% if active_tab == 'verified' %}true{% else %}false{% endif %}"
+     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-label text-label-sm transition-colors {% if active_tab == 'verified' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span>Verified &amp; Resolved</span>
+  </a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+<!-- ==================== 1. OVERVIEW SECTION ==================== -->
+{% if active_section == 'overview' %}
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+  <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5">
+    <span class="font-label text-label-md text-light-on-surface-variant">Total Students</span>
+    <p class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">{{ stats.total_students }}</p>
+    <p class="font-body text-body-sm text-amber-deep tabular-nums">{{ stats.pending_students }} pending · {{ stats.suspended_students }} suspended</p>
+  </article>
+  <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5">
+    <span class="font-label text-label-md text-light-on-surface-variant">Active &amp; Completed Rides</span>
+    <p class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">{{ stats.active_pools }} / {{ stats.completed_rides }}</p>
+    <p class="font-body text-body-sm text-park-green tabular-nums">{{ stats.cancelled_pools }} cancelled pools</p>
+  </article>
+  <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5">
+    <span class="font-label text-label-md text-light-on-surface-variant">Pending Vehicle Reviews</span>
+    <p class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">{{ stats.pending_vehicles }}</p>
+    <p class="font-body text-body-sm text-light-on-surface-variant">RC, DL &amp; helmet checks</p>
+  </article>
+  <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5">
+    <span class="font-label text-label-md text-light-on-surface-variant">CO2 Saved &amp; Reports</span>
+    <p class="font-headline text-headline-lg text-park-green tabular-nums mt-1">{{ stats.total_co2_kg }} kg</p>
+    <p class="font-body text-body-sm text-light-error tabular-nums">{{ stats.open_reports }} open reports</p>
+  </article>
+</section>
+
+<!-- Quick Action Links + Recent Transactions -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-3">
+    <h2 class="font-title text-title-lg text-light-on-surface">Moderation Queues</h2>
+    <a href="?section=students&tab=pending" class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between hover:border-navy-road">
+      <span class="font-label text-label-md">Student Identity Verification</span>
+      <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-mono text-label-sm tabular-nums">{{ stats.pending_students }} pending</span>
+    </a>
+    <a href="?section=vehicles&tab=pending" class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between hover:border-navy-road">
+      <span class="font-label text-label-md">Vehicle RC &amp; DL Review</span>
+      <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-mono text-label-sm tabular-nums">{{ stats.pending_vehicles }} pending</span>
+    </a>
+    <a href="?section=rides" class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between hover:border-navy-road">
+      <span class="font-label text-label-md">Active &amp; Cancelled Ride Pools</span>
+      <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-label-sm tabular-nums">{{ stats.active_pools }} active</span>
+    </a>
+    <a href="?section=complaints&tab=pending" class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between hover:border-navy-road">
+      <span class="font-label text-label-md">Complaints &amp; Safety Reports</span>
+      <span class="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-mono text-label-sm tabular-nums">{{ stats.open_reports }} open</span>
+    </a>
+  </section>
+
+  <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+    <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+      <h2 class="font-title text-title-lg text-light-on-surface">Recent Platform Transactions</h2>
+      <a href="?section=complaints" class="font-label text-label-sm text-light-primary hover:underline">View all</a>
+    </div>
+    <table class="w-full text-left border-collapse">
+      <caption class="sr-only">Recent wallet transactions across platform</caption>
+      <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+        <tr>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">Student</th>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">Activity</th>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-light-outline-variant font-body text-body-sm">
+        {% for tx in recent_transactions|slice:":8" %}
+        <tr>
+          <td class="px-4 py-3 font-label">{{ tx.wallet.user.display_name }}</td>
+          <td class="px-4 py-3 text-light-on-surface-variant">{{ tx.title }}</td>
+          <td class="px-4 py-3 text-right font-mono tabular-nums {% if tx.amount > 0 %}text-park-green{% endif %}">
+            {% if tx.amount > 0 %}+₹{{ tx.amount }}{% elif tx.amount < 0 %}-₹{{ tx.amount|cut:"-" }}{% else %}₹0 (Pass){% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+
+<!-- ==================== 2. STUDENT VERIFICATION SECTION ==================== -->
+{% if active_section == 'students' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="section" value="students">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <label for="admin-student-search" class="sr-only">Search students</label>
+      <input id="admin-student-search" name="q" type="search" value="{{ student_query }}" placeholder="Search by name, college email, campus, or student ID..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Search</button>
+      {% if student_query %}
+      <a href="?section=students&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+  <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+    <h2 class="font-title text-title-lg text-light-on-surface">
+      {% if active_tab == 'pending' %}Pending Student Identity Verification{% else %}Verified &amp; Reviewed Students{% endif %}
+    </h2>
+    <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+      {% if active_tab == 'pending' %}{{ pending_students.count }} pending{% else %}{{ reviewed_students.count }} reviewed{% endif %}
+    </span>
+  </div>
+  <table class="w-full text-left border-collapse">
+    <caption class="sr-only">Student verification queue</caption>
+    <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+      <tr>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Student</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; ID</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">OTP Checks</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Status</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-light-outline-variant font-body text-body-md text-light-on-surface">
+      {% if active_tab == 'pending' %}
+        {% for s in pending_students %}
+        <tr>
+          <td class="px-5 py-3.5">
+            <p class="font-label text-label-md">{{ s.display_name }}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }} · {{ s.phone }}</p>
+          </td>
+          <td class="px-5 py-3.5">
+            <p>{{ s.campus }}</p>
+            <p class="font-mono text-body-sm text-light-on-surface-variant">{{ s.student_id_number|default:"—" }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-body-sm">
+            Email: {% if s.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if s.mobile_verified %}✓{% else %}✗{% endif %}
+          </td>
+          <td class="px-5 py-3.5">
+            <span class="px-2.5 py-1 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary">{{ s.get_verification_status_display }}</span>
+          </td>
+          <td class="px-5 py-3.5 text-right">
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="verify_student">
+              <input type="hidden" name="student_id" value="{{ s.id }}">
+              <input type="hidden" name="section" value="students">
+              <input type="hidden" name="tab" value="pending">
+              <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
+              <button type="submit" name="decision" value="rejected" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="5" class="px-5 py-8 text-center">
+            <p class="font-title text-title-md text-park-green">All pending student verifications are complete</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Verified students move automatically to the Verified &amp; Resolved tab.</p>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        {% for s in reviewed_students %}
+        <tr>
+          <td class="px-5 py-3.5">
+            <p class="font-label text-label-md">{{ s.display_name }}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }} · {{ s.co2_saved_kg }} kg CO2</p>
+          </td>
+          <td class="px-5 py-3.5">
+            <p>{{ s.campus }}</p>
+            <p class="font-mono text-body-sm text-light-on-surface-variant">{{ s.student_id_number|default:"—" }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-body-sm">
+            {{ s.rating_avg }} ★ · {{ s.total_pools }} pools
+          </td>
+          <td class="px-5 py-3.5">
+            <div class="flex flex-wrap gap-1">
+              <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if s.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+                {{ s.get_verification_status_display }}
+              </span>
+              {% if not s.is_active %}
+              <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error text-light-on-error">Suspended</span>
+              {% endif %}
+            </div>
+          </td>
+          <td class="px-5 py-3.5 text-right">
+            <div class="inline-flex gap-1.5">
+              <form method="POST" action="{% url 'notifications:admin_console' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_suspend">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="verified">
+                <button type="submit" class="px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm {% if s.is_active %}text-light-error hover:bg-light-error-container/30{% else %}text-park-green hover:bg-light-secondary-container/40{% endif %}">
+                  {% if s.is_active %}Suspend{% else %}Reactivate{% endif %}
+                </button>
+              </form>
+              <form method="POST" action="{% url 'notifications:admin_console' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify_student">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="verified">
+                <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">Re-open</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="px-5 py-6 text-center text-light-on-surface-variant">No reviewed students found.</td></tr>
+        {% endfor %}
+      {% endif %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<!-- ==================== 3. VEHICLE VERIFICATION SECTION ==================== -->
+{% if active_section == 'vehicles' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+  <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+    <h2 class="font-title text-title-lg text-light-on-surface">
+      {% if active_tab == 'pending' %}Pending Vehicle RC, DL &amp; Helmet Verification{% else %}Approved &amp; Reviewed Vehicles{% endif %}
+    </h2>
+    <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+      {% if active_tab == 'pending' %}{{ pending_vehicles.count }} pending{% else %}{{ reviewed_vehicles.count }} reviewed{% endif %}
+    </span>
+  </div>
+  <ul class="divide-y divide-light-outline-variant">
+    {% if active_tab == 'pending' %}
+      {% for v in pending_vehicles %}
+      <li class="p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="font-title text-title-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Owner: {{ v.owner.display_name }} ({{ v.owner.campus }}) · DL {{ v.license_number }} · Helmet: {% if v.spare_helmet_verified %}Verified{% else %}Missing{% endif %}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button"
+            data-v-title="{{ v.make_model }} ({{ v.plate_number }})"
+            data-v-owner="{{ v.owner.display_name }}"
+            data-v-dl="{{ v.license_number }}"
+            data-v-exp="{{ v.license_expiry|date:'Y-m-d'|default:'Not set' }}"
+            data-v-helmet="{% if v.spare_helmet_verified %}ISI Spare Helmet Confirmed{% else %}Not confirmed{% endif %}"
+            data-v-photo="{% if v.vehicle_photo %}{{ v.vehicle_photo.url }}{% endif %}"
+            data-v-dlphoto="{% if v.license_photo %}{{ v.license_photo.url }}{% endif %}"
+            data-v-rc="{% if v.rc_document %}{{ v.rc_document.url }}{% endif %}"
+            class="open-vehicle-docs-btn px-3 py-1.5 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+            Review Docs
+          </button>
+          <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify_vehicle">
+            <input type="hidden" name="vehicle_id" value="{{ v.id }}">
+            <input type="hidden" name="section" value="vehicles">
+            <input type="hidden" name="tab" value="pending">
+            <button type="submit" name="decision" value="verified" class="px-3.5 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Approve</button>
+            <button type="submit" name="decision" value="rejected" class="px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
+          </form>
+        </div>
+      </li>
+      {% empty %}
+      <li class="p-8 text-center">
+        <p class="font-title text-title-md text-park-green">All vehicle RC &amp; DL reviews are caught up</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Approved vehicles move to the Verified &amp; Resolved tab.</p>
+      </li>
+      {% endfor %}
+    {% else %}
+      {% for v in reviewed_vehicles %}
+      <li class="p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="font-title text-title-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }} · {{ v.vehicle_type }}</p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+          {{ v.get_verification_status_display }}
+        </span>
+      </li>
+      {% empty %}
+      <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No reviewed vehicles yet.</li>
+      {% endfor %}
+    {% endif %}
+  </ul>
+</section>
+{% endif %}
+
+<!-- ==================== 4. RIDE MANAGEMENT SECTION ==================== -->
+{% if active_section == 'rides' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+  <div class="px-5 py-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
+    <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
+    <div class="flex flex-wrap gap-1.5">
+      {% for st in "all,active,paused,cancelled" %}
+      <a href="?section=rides&ride_status={% if st == 'all' %}all{% else %}{{ st }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+        {{ st|title }}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  <table class="w-full text-left border-collapse">
+    <caption class="sr-only">Admin ride pool monitoring table</caption>
+    <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+      <tr>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Route</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Host &amp; Vehicle</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Seats / Fare</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Status</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-light-outline-variant font-body text-body-md">
+      {% for pool in rides_list %}
+      <tr>
+        <td class="px-5 py-3.5">
+          <p class="font-label text-label-md">{{ pool.origin }} → {{ pool.destination }}</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Via {{ pool.corridor_via }} · {{ pool.departure_time|date:"d M, g:i A" }}</p>
+        </td>
+        <td class="px-5 py-3.5">
+          <p>{{ pool.host.display_name }}</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">{{ pool.vehicle.make_model|default:"Two-Wheeler" }} ({{ pool.vehicle.plate_number|default:"MH-12" }})</p>
+        </td>
+        <td class="px-5 py-3.5 font-mono text-mono-md tabular-nums">
+          {{ pool.available_seats }}/{{ pool.total_seats }} · ₹{{ pool.fare_per_seat }}
+        </td>
+        <td class="px-5 py-3.5">
+          <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if pool.status == 'active' %}bg-light-secondary-container text-light-on-secondary-container{% elif pool.status == 'cancelled' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+            {{ pool.get_status_display }}
+          </span>
+        </td>
+        <td class="px-5 py-3.5 text-right">
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button"
+              data-r-route="{{ pool.origin }} → {{ pool.destination }}"
+              data-r-host="{{ pool.host.display_name }} ({{ pool.host.email }})"
+              data-r-vehicle="{{ pool.vehicle.make_model|default:'Bike' }} · {{ pool.vehicle.plate_number|default:'MH-12' }}"
+              data-r-bookings="{% for b in pool.bookings.all %}{{ b.rider.display_name }} (PIN {{ b.boarding_pin }}, {{ b.get_status_display }}, ₹{{ b.fare_amount }}){% if not forloop.last %}; {% endif %}{% empty %}No passenger bookings yet{% endfor %}"
+              class="open-ride-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm">
+              Details
+            </button>
+            {% if pool.status != 'cancelled' %}
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="manage_ride">
+              <input type="hidden" name="pool_id" value="{{ pool.id }}">
+              <input type="hidden" name="section" value="rides">
+              {% if pool.status == 'active' %}
+              <button type="submit" name="decision" value="paused" class="px-2.5 py-1 rounded-md border border-light-outline-variant font-label text-label-sm">Pause</button>
+              {% else %}
+              <button type="submit" name="decision" value="active" class="px-2.5 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Activate</button>
+              {% endif %}
+              <button type="submit" name="decision" value="cancelled" class="px-2.5 py-1 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm">Cancel</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="px-5 py-6 text-center text-light-on-surface-variant">No rides match this filter.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<!-- ==================== 5. COMPLAINTS, REPORTS & TRANSACTIONS SECTION ==================== -->
+{% if active_section == 'complaints' %}
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <section class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+      <h2 class="font-title text-title-lg text-light-on-surface">
+        {% if active_tab == 'pending' %}Open &amp; Investigating Reports{% else %}Resolved &amp; Dismissed Reports{% endif %}
+      </h2>
+      <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+        {% if active_tab == 'pending' %}{{ open_reports.count }} open{% else %}{{ resolved_reports.count }} closed{% endif %}
+      </span>
+    </div>
+    <ul class="divide-y divide-light-outline-variant">
+      {% if active_tab == 'pending' %}
+        {% for r in open_reports %}
+        <li class="p-4 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-label text-label-md text-light-on-surface">{{ r.get_category_display }}</span>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Reported by {{ r.reporter.display_name }}{% if r.reported_user %} against {{ r.reported_user.display_name }}{% endif %}</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container">{{ r.get_status_display }}</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface">{{ r.description }}</p>
+          <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_report">
+            <input type="hidden" name="report_id" value="{{ r.id }}">
+            <input type="hidden" name="section" value="complaints">
+            <input type="hidden" name="tab" value="pending">
+            <select name="status" aria-label="Report status" class="px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+              <option value="open" {% if r.status == 'open' %}selected{% endif %}>Open</option>
+              <option value="investigating" {% if r.status == 'investigating' %}selected{% endif %}>Investigating</option>
+              <option value="resolved">Resolved</option>
+              <option value="dismissed">Dismissed</option>
+            </select>
+            <input type="text" name="admin_notes" value="{{ r.admin_notes }}" placeholder="Admin resolution notes..." aria-label="Admin resolution notes" class="flex-1 min-w-[150px] px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+            <button type="submit" class="px-3 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Update</button>
+          </form>
+        </li>
+        {% empty %}
+        <li class="p-8 text-center text-body-sm text-park-green">No open safety or fare reports.</li>
+        {% endfor %}
+      {% else %}
+        {% for r in resolved_reports %}
+        <li class="p-4 flex flex-col gap-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-label text-label-md text-light-on-surface">{{ r.get_category_display }} · {{ r.reporter.display_name }}</span>
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container">{{ r.get_status_display }}</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant">{{ r.description }}</p>
+          {% if r.admin_notes %}<p class="font-body text-body-sm text-park-green">Admin note: {{ r.admin_notes }}</p>{% endif %}
+        </li>
+        {% empty %}
+        <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No resolved reports yet.</li>
+        {% endfor %}
+      {% endif %}
+    </ul>
+  </section>
+
+  <!-- Platform Transaction Records -->
+  <section class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+    <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+      <h2 class="font-title text-title-lg text-light-on-surface">Transaction Records</h2>
+      <span class="font-label text-label-sm text-light-on-surface-variant">Latest 15 ledger entries</span>
+    </div>
+    <table class="w-full text-left border-collapse">
+      <caption class="sr-only">Platform wallet transaction audit log</caption>
+      <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+        <tr>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">Student</th>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant">Activity</th>
+          <th scope="col" class="px-4 py-2.5 font-label text-label-sm text-light-on-surface-variant text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-light-outline-variant font-body text-body-sm">
+        {% for tx in recent_transactions %}
+        <tr>
+          <td class="px-4 py-3 font-label">{{ tx.wallet.user.display_name }}</td>
+          <td class="px-4 py-3">
+            <p class="text-light-on-surface">{{ tx.title }}</p>
+            <p class="text-light-on-surface-variant">{{ tx.method }} · {{ tx.subtitle }}</p>
+          </td>
+          <td class="px-4 py-3 text-right font-mono tabular-nums {% if tx.amount > 0 %}text-park-green{% endif %}">
+            {% if tx.amount > 0 %}+₹{{ tx.amount }}{% elif tx.amount < 0 %}-₹{{ tx.amount|cut:"-" }}{% else %}₹0 (Pass){% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="px-4 py-6 text-center text-light-on-surface-variant">No transactions recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_modals %}
+<!-- Modal: Vehicle Documents Inspection -->
+<dialog id="admin-vehicle-dialog" closedby="any" aria-labelledby="av-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="av-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Vehicle &amp; Document Review</h1>
+  <div class="flex flex-col gap-2 pt-3 text-body-sm">
+    <p><strong>Owner:</strong> <span id="av-dlg-owner"></span></p>
+    <p><strong>Driving License:</strong> <span id="av-dlg-dl" class="font-mono"></span> (Expires: <span id="av-dlg-exp"></span>)</p>
+    <p><strong>Helmet Check:</strong> <span id="av-dlg-helmet" class="text-park-green"></span></p>
+    <div id="av-dlg-links" class="pt-2 flex flex-col gap-1.5"></div>
+  </div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+
+<!-- Modal: Ride Details Inspection -->
+<dialog id="admin-ride-dialog" closedby="any" aria-labelledby="ar-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="ar-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Ride Pool Details</h1>
+  <div class="flex flex-col gap-2.5 pt-3 text-body-sm">
+    <p><strong>Route:</strong> <span id="ar-dlg-route"></span></p>
+    <p><strong>Host:</strong> <span id="ar-dlg-host"></span></p>
+    <p><strong>Vehicle:</strong> <span id="ar-dlg-vehicle"></span></p>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm mb-1">Passenger Bookings</p>
+      <p id="ar-dlg-bookings" class="text-light-on-surface-variant"></p>
+    </div>
+  </div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const vDlg = document.getElementById('admin-vehicle-dialog');
+    document.querySelectorAll('.open-vehicle-docs-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('av-dlg-title').textContent = btn.getAttribute('data-v-title');
+        document.getElementById('av-dlg-owner').textContent = btn.getAttribute('data-v-owner');
+        document.getElementById('av-dlg-dl').textContent = btn.getAttribute('data-v-dl');
+        document.getElementById('av-dlg-exp').textContent = btn.getAttribute('data-v-exp');
+        document.getElementById('av-dlg-helmet').textContent = btn.getAttribute('data-v-helmet');
+        const links = document.getElementById('av-dlg-links');
+        links.textContent = '';
+        [
+          ['Vehicle Photo', btn.getAttribute('data-v-photo')],
+          ['Driving License Scan', btn.getAttribute('data-v-dlphoto')],
+          ['RC Certificate', btn.getAttribute('data-v-rc')],
+        ].forEach(([label, url]) => {
+          if (url) {
+            const a = document.createElement('a');
+            a.href = url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'text-light-primary underline font-label';
+            a.textContent = 'Open ' + label;
+            links.appendChild(a);
+          } else {
+            const p = document.createElement('p');
+            p.className = 'text-light-on-surface-variant';
+            p.textContent = label + ': Sample/seed record (no file uploaded)';
+            links.appendChild(p);
+          }
+        });
+        vDlg.showModal();
+      });
+    });
+
+    const rDlg = document.getElementById('admin-ride-dialog');
+    document.querySelectorAll('.open-ride-detail-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
+        document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
+        document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
+        document.getElementById('ar-dlg-bookings').textContent = btn.getAttribute('data-r-bookings');
+        rDlg.showModal();
+      });
+    });
+  })();
+</script>
+{% endblock %}

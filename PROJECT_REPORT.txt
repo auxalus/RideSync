@@ -1,0 +1,272 @@
+================================================================================
+                          RIDESYNC — PROJECT REPORT
+              College Student Ride-Sharing Platform (Pune Grid)
+================================================================================
+
+1. PROJECT INFORMATION
+--------------------------------------------------------------------------------
+Project Name       : RideSync
+Project Type       : MCA Capstone Team Project
+Institution        : Institute of Management and Career Courses (IMCC), Pune
+Team Name          : Team Ekta
+Project Track      : Artificial Intelligence & Machine Learning
+Repository         : https://github.com/auxalus/RideSync
+
+
+2. ABSTRACT & PROBLEM STATEMENT
+--------------------------------------------------------------------------------
+College students commuting daily across Pune corridors (such as FC Road,
+Shivajinagar, Kothrud, University Chowk, Baner Road, Wakad, and Hinjawadi)
+frequently rely on solo rides, high-cost cabs, or uncoordinated transit. At the
+same time, many students travel the exact same routes on two-wheelers or cars
+with an empty pillion or passenger seat.
+
+RideSync addresses this by connecting verified students along overlapping routes
+and schedules. The platform features two distinct role-based experiences: a
+Student Application (with Passenger and Host Mode inside one unified dashboard)
+and a dedicated Campus Admin Dashboard for identity verification, vehicle
+inspection, ride monitoring, and complaint resolution.
+
+
+3. APPLICATION ARCHITECTURE SUMMARY
+--------------------------------------------------------------------------------
+Main User Dashboards      : 2 (Student Dashboard with Host Mode + Admin Dashboard)
+Student-Facing Pages      : 7 (Login/Register, Home Dashboard, Explore Rides,
+                              My Commutes, My Garage, Wallet & Pass, My Profile)
+Admin Management Sections : 5 (Overview, Student Verification, Vehicle
+                              Verification, Ride Management, Complaints & Txns)
+User Roles                : 2 (Passenger & Ride Host — modes in Student App)
+Native <dialog> Modals    : 10+ (Host a Ride, Booking Confirmation, Boarding PIN,
+                              Cancel Ride, Cancel Hosted Pool, Rate Ride,
+                              Complaint Report, Emergency SOS, Add Money,
+                              Add Vehicle, Admin Vehicle/Ride Inspection)
+
+
+4. TECHNOLOGY STACK & VERIFIED RUNTIME VERSIONS
+--------------------------------------------------------------------------------
+Backend Framework  : Django 6.1.4 (Python 3.14.6)
+Database           : MySQL 8.4 (Database: ridesync_db, utf8mb4_unicode_ci)
+DB Driver          : PyMySQL 1.2.4 + cryptography 51.0.1
+Media Handling     : Pillow 13.0.0
+Env Configuration  : python-dotenv 1.2.4
+Frontend Markup    : HTML5 + Django Templates
+Styling            : Tailwind CSS (Navy Road #1D2948, Amber #F9BB65,
+                     Park Green #437742, Terracotta #E86A42 design tokens)
+Icons & Fonts      : Material Symbols Outlined, Manrope, Sofia Sans Semi
+                     Condensed, Spline Sans Mono
+Client Scripting   : Vanilla JavaScript ES Modules (fetch + CSRF, native
+                     <dialog>, Popover API with feature-detected fallbacks)
+Version Control    : Git & GitHub
+
+
+5. REPOSITORY & MODULE STRUCTURE
+--------------------------------------------------------------------------------
+RideSync/
+├── manage.py
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── README.md
+├── PROJECT_REPORT.txt
+├── ridesync_project/
+│   ├── __init__.py            (Registers PyMySQL as MySQLdb)
+│   ├── settings.py            (MySQL DB config, custom auth model, static/media)
+│   ├── urls.py                (Root URL routing)
+│   ├── asgi.py
+│   └── wsgi.py
+├── accounts/                  (Auth, demo OTP verification, profiles, seeding)
+│   ├── models.py              (StudentUser, OTPVerification)
+│   ├── views.py               (Login, registration, OTP APIs, logout, profile)
+│   ├── urls.py
+│   ├── admin.py
+│   ├── tests.py
+│   └── management/commands/seed_ridesync.py
+├── rides/                     (Pools, matching, bookings, garage, feedback)
+│   ├── models.py              (Vehicle, RidePool, RideBooking, RideFeedback)
+│   ├── views.py               (Dashboard, Explore, Commutes, Garage, APIs)
+│   ├── urls.py
+│   ├── admin.py
+│   └── tests.py
+├── wallet/                    (Split Wallet, mock UPI top-up, Campus Pass)
+│   ├── models.py              (WalletAccount, CampusPass, WalletTransaction)
+│   ├── views.py               (Wallet overview, top-up API, Campus Pass purchase)
+│   ├── urls.py
+│   ├── admin.py
+│   └── tests.py
+├── notifications/             (Notifications, complaints, separate Admin UI)
+│   ├── models.py              (Notification, ComplaintReport)
+│   ├── context_processors.py  (Global shell notification badge & popover data)
+│   ├── views.py               (Mark read, report submission, Admin Dashboard)
+│   ├── urls.py
+│   ├── admin.py
+│   └── tests.py
+├── static/
+│   ├── css/ridesync.css       (Animations, dialog/popover CSS, reduced motion)
+│   └── js/
+│       ├── tailwind-config.js (Shared color, spacing, and typography theme)
+│       └── ridesync.js        (CSRF helpers, toasts, dialog/popover polyfills)
+└── templates/
+    ├── base_app.html          (Student sidebar, mobile bottom nav, SOS modal)
+    ├── base_admin.html        (Separate 5-section Campus Admin layout)
+    ├── accounts/
+    │   ├── login.html         (8s animated scooter stage + OTP registration)
+    │   └── profile.html       (Personal/college info, verification, SOS, reviews)
+    ├── rides/
+    │   ├── dashboard.html     (Home Dashboard: Passenger & Host Mode + modals)
+    │   ├── explore.html       (Explore Rides: date/time/gender/EV/fare filters)
+    │   ├── commutes.html      (Active PIN, upcoming/completed rides, ratings)
+    │   └── garage.html        (Multi-vehicle garage, RC/DL upload, helmet checks)
+    ├── wallet/
+    │   └── wallet.html        (Balance, Add Money modal, Campus Pass, ledger)
+    └── notifications/
+        └── admin_console.html (Overview, Students, Vehicles, Rides, Complaints)
+
+
+6. DATABASE SCHEMA (MYSQL: ridesync_db)
+--------------------------------------------------------------------------------
+1) accounts.StudentUser (extends AbstractUser)
+   - Identity & Verification: phone, gender, campus, student_id_number,
+     college_email_verified, mobile_verified, verification_status
+     (pending | verified | rejected), is_active (suspend/reactivate control)
+   - Commute Metrics: preferred_role (rider | owner), rating_avg, total_pools,
+     green_streak_days, co2_saved_kg
+   - Emergency SOS: sos_contact_name, sos_contact_phone
+
+2) accounts.OTPVerification
+   - Fields: channel (college_email | mobile), target, code (6 digits),
+     is_verified, created_at, expires_at
+
+3) rides.Vehicle
+   - FK: owner -> StudentUser
+   - Fields: make_model, vehicle_type (Scooter Petrol, Electric Scooter EV,
+     Electric Bike EV, Motorcycle Petrol, Car / Hatchback), plate_number,
+     license_number, license_expiry, vehicle_photo, license_photo, rc_document,
+     spare_helmet_verified, hairnet_stocked, verification_status, is_primary
+
+4) rides.RidePool
+   - FKs: host -> StudentUser, vehicle -> Vehicle
+   - Fields: origin, destination, corridor_via, departure_time,
+     pickup_eta_minutes, trip_duration_minutes, distance_km, available_seats,
+     total_seats, fare_per_seat, solo_cab_fare, gender_preference
+     (any | women_only | men_only), is_ev, is_recurring, recurring_days,
+     spare_helmet_ready, status (active | paused | completed | cancelled),
+     map_x, map_y
+   - Rule-Based Matching: compute_match_score() scores route/corridor token
+     overlap, EV status, helmet readiness, host rating, and gender preference.
+
+5) rides.RideBooking
+   - FKs: pool -> RidePool, rider -> StudentUser
+   - Fields: pickup_point, drop_point, detour_meters, boarding_pin (4 digits),
+     carries_own_helmet, status (requested | confirmed | completed | declined |
+     cancelled), fare_amount, co2_saved_kg, booked_at, completed_at
+
+6) rides.RideFeedback
+   - FKs: booking -> RideBooking, reviewer -> StudentUser, reviewee -> StudentUser
+   - Fields: rating (1-5), tags, comment, created_at (unique per booking+reviewer)
+
+7) wallet.WalletAccount, wallet.CampusPass, wallet.WalletTransaction
+   - Tracks wallet balance, host fuel offsets, solo cab savings, Weekly
+     Student Bundle rides remaining, and itemized top-ups/debits/credits/refunds.
+
+8) notifications.Notification & notifications.ComplaintReport
+   - Tracks unread alerts across bookings/payments/verifications and safety or
+     fare complaint investigations with admin notes.
+
+
+7. STUDENT APPLICATION PAGES (7 PAGES) & MODALS
+--------------------------------------------------------------------------------
+1) Login / Register (/login/)
+   - Sign in by email, username, or mobile + quick demo account buttons
+     (Student 1, Student 2, Campus Admin) + student registration gated by
+     6-digit College Email & Mobile OTP verification (demo/simulated OTP).
+2) Home Dashboard (/dashboard/)
+   - Welcome banner, weekly commute & CO2 KPIs, interactive Pune corridor SVG
+     map, Passenger Mode (available ride pools, filters, Booking Confirmation
+     modal), and Host Mode (My Published Rides with Pause/Resume/Cancel, Host a
+     Ride modal, Incoming Passenger Requests, and Host Earnings).
+3) Explore Rides (/explore/)
+   - Search & filter by pickup, destination, departure date, time window,
+     gender preference, EV-only, and max fare, with match scores and Booking
+     Confirmation modal.
+4) My Commutes (/commutes/)
+   - Active Ride card, large Boarding PIN modal, live ETA share, Cancel Ride
+     confirmation modal (with automatic wallet refund), Complete Ride action,
+     Upcoming Rides, and Completed Rides table with Rate Ride & Report modals.
+5) My Garage (/garage/)
+   - Primary & additional vehicles list, Add Vehicle modal, Set Primary switch,
+     RC/DL/vehicle photo file uploads, spare ISI helmet & hairnet checklist,
+     and SOS contact settings.
+6) Wallet & Campus Pass (/wallet/)
+   - Available balance, Host earnings, solo cab savings, quick top-ups & Add
+     Money modal (simulated UPI), Weekly Student Bundle progress bar & renewal,
+     and transaction ledger tied directly to ride bookings/cancellations.
+7) My Profile (/profile/)
+   - Personal and college identity details, email/mobile verification badges,
+     emergency SOS contact, SOS test modal, received ride ratings, and default
+     mode settings.
+
+
+8. SEPARATE ADMIN DASHBOARD (/admin-panel/) — 5 MANAGEMENT SECTIONS
+--------------------------------------------------------------------------------
+Accessible exclusively to staff/admin accounts (e.g. admin@ridesync.edu.in) via
+a dedicated Admin layout (templates/base_admin.html):
+1) Overview: Total students, active/completed/cancelled rides, pending queues,
+   open reports, network CO2 savings, and recent platform transactions.
+2) Student Verification: Search by name/email/campus/ID, Pending Review vs.
+   Verified & Reviewed tabs, Approve/Reject verification, and Suspend/Reactivate
+   student accounts.
+3) Vehicle Verification: Pending Review vs. Reviewed tabs, inspect RC/DL/photo
+   documents in a modal, verify helmet compliance, and Approve/Reject vehicles.
+4) Ride Management: Filter pools (all, active, paused, cancelled), inspect
+   passenger bookings & boarding PINs in Ride Details modal, and Pause/Activate/
+   Cancel rides (with automatic rider refund & notification).
+5) Complaints & Reports + Transactions: Open/Investigating vs. Resolved/
+   Dismissed tabs, admin resolution notes, and platform transaction audit table.
+
+
+9. VERIFICATION & TEST COVERAGE
+--------------------------------------------------------------------------------
+Automated tests cover two-student and admin workflows against MySQL:
+- accounts/tests.py: OTP registration gating, phone login, profile updates.
+- rides/tests.py: Join pool -> Boarding PIN -> wallet split -> complete ->
+  rate; Host Mode create/pause/resume/cancel pool; Explore filters; multi-
+  vehicle garage; full 2-student + 1-admin role separation & page render check.
+- wallet/tests.py: Simulated UPI top-up, insufficient balance guard, Campus Pass.
+- notifications/tests.py: Notifications mark-read, non-staff guard, complaint
+  submission, Pending->Verified/Resolved transitions, suspend/reactivate, and
+  admin ride pause.
+
+
+10. LOCAL SETUP & DEMO CREDENTIALS
+--------------------------------------------------------------------------------
+1. Create MySQL DB:
+   mysql -u root -e "CREATE DATABASE IF NOT EXISTS ridesync_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+2. Configure environment & dependencies:
+   cp .env.example .env
+   python3 -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py seed_ridesync
+3. Start server:
+   python manage.py runserver
+4. Open http://127.0.0.1:8000/login/
+   Demo Accounts:
+   - Student 1 : aarav.mehta@imcc.edu.in / ridepool2026
+   - Student 2 : neha.joshi@imcc.edu.in  / ridepool2026
+   - Admin     : admin@ridesync.edu.in     / admin2026
+
+
+11. FUTURE ENHANCEMENTS (NOT YET INTEGRATED)
+--------------------------------------------------------------------------------
+- Live GPS telemetry & turn-by-turn routing APIs (Google Maps / Mapbox
+  Directions) replacing the static corridor SVG map.
+- Production SMTP email & SMS OTP gateway (e.g., Twilio / MSG91) replacing the
+  built-in demo OTP verification flow.
+- Live UPI payment gateway webhooks (Razorpay / Cashfree) replacing simulated
+  UPI wallet top-ups.
+- Trained ML route-matching & ETA prediction model (scikit-learn / PyTorch)
+  replacing the deterministic rule-based match scorer.
+
+================================================================================
+End of Report — RideSync (IMCC Pune · Team Ekta)
+================================================================================

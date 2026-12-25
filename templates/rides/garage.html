@@ -1,0 +1,280 @@
+{% extends "base_app.html" %}
+
+{% block title %}RideSync — My Garage{% endblock %}
+
+{% block page_heading %}My Garage{% endblock %}
+{% block page_subheading %}Register vehicles, upload RC &amp; driving license, and manage helmet compliance{% endblock %}
+
+{% block header_actions %}
+<button type="button" command="show-modal" commandfor="add-vehicle-dialog" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+  <span>Add Vehicle</span>
+</button>
+{% endblock %}
+
+{% block content %}
+<!-- Verification Summary Row -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+  <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex items-center justify-between">
+    <div>
+      <span class="font-label text-label-md text-light-on-surface-variant">Primary vehicle</span>
+      <p class="font-headline text-headline-md text-light-on-surface mt-1">{{ vehicle.make_model|default:"Not registered" }}</p>
+      <p class="font-mono text-mono-md text-park-green mt-0.5">
+        {% if vehicle %}{{ vehicle.plate_number }} · {{ vehicle.get_verification_status_display }}{% else %}Add vehicle below{% endif %}
+      </p>
+    </div>
+    <span class="w-11 h-11 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
+      <span class="material-symbols-outlined text-[24px]" aria-hidden="true">two_wheeler</span>
+    </span>
+  </article>
+
+  <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex items-center justify-between">
+    <div>
+      <span class="font-label text-label-md text-light-on-surface-variant">Driving license</span>
+      <p class="font-headline text-headline-md text-light-on-surface mt-1 tabular-nums">{{ vehicle.license_number|default:"Pending" }}</p>
+      <p class="font-body text-body-sm text-park-green mt-0.5">
+        {% if vehicle.license_expiry %}Valid until {{ vehicle.license_expiry|date:"M Y" }}{% else %}Add license validity{% endif %}
+      </p>
+    </div>
+    <span class="w-11 h-11 rounded-lg bg-amber text-light-tertiary flex items-center justify-center">
+      <span class="material-symbols-outlined text-[24px]" aria-hidden="true">badge</span>
+    </span>
+  </article>
+
+  <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex items-center justify-between">
+    <div>
+      <span class="font-label text-label-md text-light-on-surface-variant">Spare pillion helmet</span>
+      <p class="font-headline text-headline-md text-light-on-surface mt-1">
+        {% if not vehicle or vehicle.spare_helmet_verified %}IS 4151 Verified{% else %}Needs check{% endif %}
+      </p>
+      <p class="font-body text-body-sm text-park-green mt-0.5">Sanitized liner · Medium/Large</p>
+    </div>
+    <span class="w-11 h-11 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
+      <span class="material-symbols-outlined text-[24px]" aria-hidden="true">sports_motorsports</span>
+    </span>
+  </article>
+</section>
+
+<!-- Registered Vehicles List -->
+{% if vehicles|length > 1 %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-3">
+  <h2 class="font-title text-title-lg text-light-on-surface">Your Registered Vehicles ({{ vehicles|length }})</h2>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    {% for v in vehicles %}
+    <div class="p-3.5 rounded-lg border {% if v.is_primary %}border-amber bg-amber/10{% else %}border-light-outline-variant bg-light-surface-container-low{% endif %} flex items-center justify-between gap-3">
+      <div>
+        <p class="font-label text-label-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.vehicle_type }} · {{ v.get_verification_status_display }}</p>
+      </div>
+      {% if v.is_primary %}
+      <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Primary</span>
+      {% else %}
+      <form method="POST" action="{% url 'rides:garage' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="set_primary">
+        <input type="hidden" name="vehicle_id" value="{{ v.id }}">
+        <button type="submit" class="px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container">Set Primary</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Two-Column Garage Form + Safety Checklist -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+  <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-light-outline-variant">
+      <div>
+        <h2 class="font-title text-title-lg text-light-on-surface">{% if vehicle %}Edit Primary Vehicle{% else %}Register Bike / Vehicle for Hosting{% endif %}</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Update vehicle specs, RC certificate, and driving license documents</p>
+      </div>
+      <span class="px-3 py-1 rounded-full {% if vehicle.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/25 text-light-tertiary{% endif %} font-label text-label-sm">
+        {% if vehicle %}{{ vehicle.get_verification_status_display }}{% else %}New vehicle{% endif %}
+      </span>
+    </div>
+
+    <form method="POST" action="{% url 'rides:garage' %}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_vehicle">
+      {% if vehicle %}<input type="hidden" name="vehicle_id" value="{{ vehicle.id }}">{% endif %}
+
+      <div>
+        <label for="g-model" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Make &amp; model</label>
+        <input id="g-model" name="make_model" type="text" required value="{{ vehicle.make_model|default:'Honda Activa 6G' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+      </div>
+      <div>
+        <label for="g-type" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle type</label>
+        <select id="g-type" name="vehicle_type" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+          <option value="Scooter (Petrol)" {% if vehicle.vehicle_type == 'Scooter (Petrol)' %}selected{% endif %}>Scooter (Petrol)</option>
+          <option value="Electric Scooter (EV)" {% if vehicle.vehicle_type == 'Electric Scooter (EV)' %}selected{% endif %}>Electric Scooter (EV)</option>
+          <option value="Electric Bike (EV)" {% if vehicle.vehicle_type == 'Electric Bike (EV)' %}selected{% endif %}>Electric Bike (EV)</option>
+          <option value="Motorcycle (Petrol)" {% if vehicle.vehicle_type == 'Motorcycle (Petrol)' %}selected{% endif %}>Motorcycle (Petrol)</option>
+          <option value="Car / Hatchback" {% if vehicle.vehicle_type == 'Car / Hatchback' %}selected{% endif %}>Car / Hatchback</option>
+        </select>
+      </div>
+      <div>
+        <label for="g-plate" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Registration / plate number</label>
+        <input id="g-plate" name="plate_number" type="text" required autocorrect="off" autocapitalize="characters" spellcheck="false" value="{{ vehicle.plate_number|default:'MH-12-MN-4821' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface uppercase">
+      </div>
+      <div>
+        <label for="g-dl" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Driving license number</label>
+        <input id="g-dl" name="license_number" type="text" required autocorrect="off" autocapitalize="characters" spellcheck="false" value="{{ vehicle.license_number|default:'MH12 20210048291' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface uppercase">
+      </div>
+
+      <div class="md:col-span-2">
+        <label for="g-dl-exp" class="block font-label text-label-sm text-light-on-surface-variant mb-1">License expiry date</label>
+        <input id="g-dl-exp" name="license_expiry" type="date" value="{{ vehicle.license_expiry|date:'Y-m-d'|default:'2031-08-14' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+      </div>
+
+      <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+        <label class="p-3 rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-navy-road transition-colors">
+          <span class="block font-label text-label-sm text-light-on-surface">Vehicle photo</span>
+          <span id="lbl-vehicle-photo" class="block font-body text-body-sm text-park-green truncate">
+            {% if vehicle.vehicle_photo %}{{ vehicle.vehicle_photo.name }}{% else %}Upload JPG/PNG{% endif %}
+          </span>
+          <input type="file" name="vehicle_photo" accept="image/*" class="sr-only garage-file-input" data-target="lbl-vehicle-photo">
+        </label>
+        <label class="p-3 rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-navy-road transition-colors">
+          <span class="block font-label text-label-sm text-light-on-surface">License photo</span>
+          <span id="lbl-license-photo" class="block font-body text-body-sm text-park-green truncate">
+            {% if vehicle.license_photo %}{{ vehicle.license_photo.name }}{% else %}Upload JPG/PDF{% endif %}
+          </span>
+          <input type="file" name="license_photo" accept="image/*,.pdf" class="sr-only garage-file-input" data-target="lbl-license-photo">
+        </label>
+        <label class="p-3 rounded-lg border border-dashed border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-navy-road transition-colors">
+          <span class="block font-label text-label-sm text-light-on-surface">RC certificate</span>
+          <span id="lbl-rc-doc" class="block font-body text-body-sm text-park-green truncate">
+            {% if vehicle.rc_document %}{{ vehicle.rc_document.name }}{% else %}Upload JPG/PDF{% endif %}
+          </span>
+          <input type="file" name="rc_document" accept="image/*,.pdf" class="sr-only garage-file-input" data-target="lbl-rc-doc">
+        </label>
+      </div>
+
+      <div class="md:col-span-2 flex justify-end pt-2 border-t border-light-outline-variant">
+        <button type="submit" class="px-5 py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+          Save vehicle details
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Right 5 Cols: Helmet & Safety Checklist -->
+  <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
+    <h2 class="font-title text-title-lg text-light-on-surface">Helmet &amp; Safety Checklist</h2>
+    <form method="POST" action="{% url 'rides:garage' %}" class="flex flex-col gap-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_checklist">
+
+      <label class="flex items-start gap-3 p-3 rounded-lg bg-light-surface-container-low cursor-pointer">
+        <input type="checkbox" name="spare_helmet_verified" {% if not vehicle or vehicle.spare_helmet_verified %}checked{% endif %} class="mt-0.5 rounded text-navy-road focus:ring-amber">
+        <span>
+          <span class="block font-label text-label-md text-light-on-surface">Spare ISI-certified helmet carried</span>
+          <span class="block font-body text-body-sm text-light-on-surface-variant">Required for all pillion rides on Pune corridors</span>
+        </span>
+      </label>
+
+      <label class="flex items-start gap-3 p-3 rounded-lg bg-light-surface-container-low cursor-pointer">
+        <input type="checkbox" name="hairnet_stocked" {% if not vehicle or vehicle.hairnet_stocked %}checked{% endif %} class="mt-0.5 rounded text-navy-road focus:ring-amber">
+        <span>
+          <span class="block font-label text-label-md text-light-on-surface">Disposable helmet hairnet stocked</span>
+          <span class="block font-body text-body-sm text-light-on-surface-variant">Boosts captain hygiene rating (+0.2 ★)</span>
+        </span>
+      </label>
+
+      <div class="p-4 rounded-lg bg-navy-road text-light-on-primary flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-md text-amber">Campus SOS Contact</span>
+          <span class="material-symbols-outlined text-[22px] text-amber" aria-hidden="true">shield</span>
+        </div>
+        <div class="grid grid-cols-1 gap-2">
+          <label for="sos-name" class="sr-only">SOS contact name</label>
+          <input id="sos-name" name="sos_contact_name" type="text" value="{{ user.sos_contact_name }}" class="px-3 py-1.5 rounded-md bg-light-on-primary/10 border border-light-on-primary/20 text-light-on-primary font-body text-body-sm">
+          <label for="sos-phone" class="sr-only">SOS phone number</label>
+          <input id="sos-phone" name="sos_contact_phone" type="tel" value="{{ user.sos_contact_phone }}" class="px-3 py-1.5 rounded-md bg-light-on-primary/10 border border-light-on-primary/20 text-light-on-primary font-mono text-mono-md">
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+        Save safety &amp; SOS settings
+      </button>
+    </form>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block extra_modals %}
+<!-- Modal: Add New Vehicle -->
+<dialog id="add-vehicle-dialog" closedby="any" aria-labelledby="add-vehicle-title" class="w-full max-w-lg rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+    <div>
+      <h1 id="add-vehicle-title" class="font-headline text-headline-sm text-light-on-surface">Add New Vehicle</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Submitted for Campus Admin RC &amp; DL verification</p>
+    </div>
+    <form method="dialog">
+      <button type="submit" aria-label="Close add vehicle modal" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </form>
+  </div>
+
+  <form method="POST" action="{% url 'rides:garage' %}" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_vehicle">
+    <div>
+      <label for="av-model" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Make &amp; model</label>
+      <input id="av-model" name="make_model" type="text" required placeholder="e.g. Ather 450X" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+    </div>
+    <div>
+      <label for="av-type" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle type</label>
+      <select id="av-type" name="vehicle_type" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <option value="Scooter (Petrol)">Scooter (Petrol)</option>
+        <option value="Electric Scooter (EV)">Electric Scooter (EV)</option>
+        <option value="Electric Bike (EV)">Electric Bike (EV)</option>
+        <option value="Motorcycle (Petrol)">Motorcycle (Petrol)</option>
+        <option value="Car / Hatchback">Car / Hatchback</option>
+      </select>
+    </div>
+    <div>
+      <label for="av-plate" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Plate number</label>
+      <input id="av-plate" name="plate_number" type="text" required placeholder="MH-12-EV-2026" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md uppercase">
+    </div>
+    <div>
+      <label for="av-dl" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Driving license number</label>
+      <input id="av-dl" name="license_number" type="text" required placeholder="MH12 20240012345" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md uppercase">
+    </div>
+    <div>
+      <label for="av-rc" class="block font-label text-label-sm text-light-on-surface-variant mb-1">RC document</label>
+      <input id="av-rc" name="rc_document" type="file" accept="image/*,.pdf" class="w-full text-body-sm">
+    </div>
+    <div>
+      <label for="av-dl-file" class="block font-label text-label-sm text-light-on-surface-variant mb-1">License photo</label>
+      <input id="av-dl-file" name="license_photo" type="file" accept="image/*,.pdf" class="w-full text-body-sm">
+    </div>
+    <label class="sm:col-span-2 inline-flex items-center gap-2 cursor-pointer text-body-sm">
+      <input type="checkbox" name="spare_helmet_verified" value="on" checked class="rounded text-navy-road">
+      <span>Spare ISI-certified helmet carried</span>
+    </label>
+    <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
+      <button type="submit" class="px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Submit Vehicle</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.querySelectorAll('.garage-file-input').forEach((input) => {
+    input.addEventListener('change', () => {
+      const target = document.getElementById(input.getAttribute('data-target'));
+      if (target && input.files && input.files[0]) {
+        target.textContent = input.files[0].name;
+      }
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,739 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>RideSync — Sign In &amp; Student Verification</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="{% static 'js/tailwind-config.js' %}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased">
+  <div class="relative min-h-screen w-full overflow-hidden flex flex-col justify-between lg:flex-row">
+
+    <!-- DESKTOP: Seamless 8-Second Looping Top-Down Scooter Ride Background -->
+    <div class="hidden lg:block absolute inset-0 overflow-hidden bg-navy-road pointer-events-none" aria-hidden="true">
+      <div class="road-loop-track absolute inset-x-0 top-0 h-[200%] w-full">
+        <svg viewBox="0 0 1280 1024" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <rect width="1280" height="1024" fill="#1D2948"></rect>
+          <rect x="0" y="0" width="240" height="1024" fill="#2A375B"></rect>
+          <rect x="232" y="0" width="12" height="1024" fill="#46547C"></rect>
+          <rect x="18" y="40" width="170" height="190" rx="8" fill="#E86A42"></rect>
+          <rect x="34" y="56" width="138" height="158" rx="4" fill="#D45732"></rect>
+          <rect x="18" y="270" width="185" height="220" rx="8" fill="#7C85A8"></rect>
+          <rect x="36" y="290" width="149" height="180" rx="4" fill="#636C8E"></rect>
+          <rect x="24" y="530" width="160" height="180" rx="8" fill="#E9B44C"></rect>
+          <rect x="40" y="548" width="128" height="144" rx="4" fill="#D59E38"></rect>
+          <rect x="18" y="750" width="180" height="230" rx="8" fill="#E86A42"></rect>
+          <rect x="36" y="770" width="144" height="190" rx="4" fill="#C94E2B"></rect>
+          <rect x="1020" y="0" width="260" height="1024" fill="#2F7A6F"></rect>
+          <rect x="1008" y="0" width="14" height="1024" fill="#46547C"></rect>
+          <circle cx="1115" cy="110" r="56" fill="#437742"></circle>
+          <circle cx="1130" cy="95" r="38" fill="#599457"></circle>
+          <circle cx="1160" cy="340" r="64" fill="#366936"></circle>
+          <circle cx="1145" cy="328" r="42" fill="#4F834D"></circle>
+          <circle cx="1110" cy="610" r="52" fill="#437742"></circle>
+          <circle cx="1125" cy="596" r="34" fill="#599457"></circle>
+          <circle cx="1155" cy="860" r="60" fill="#366936"></circle>
+          <circle cx="1140" cy="848" r="40" fill="#4F834D"></circle>
+          <circle cx="1015" cy="220" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="220" r="8" fill="#F9BB65"></circle>
+          <circle cx="1015" cy="730" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="730" r="8" fill="#F9BB65"></circle>
+          <g fill="#F9BB65" opacity="0.82">
+            <rect x="636" y="30" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="158" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="286" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="414" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="542" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="670" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="798" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="926" width="8" height="72" rx="4"></rect>
+          </g>
+        </svg>
+        <svg viewBox="0 0 1280 1024" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <rect width="1280" height="1024" fill="#1D2948"></rect>
+          <rect x="0" y="0" width="240" height="1024" fill="#2A375B"></rect>
+          <rect x="232" y="0" width="12" height="1024" fill="#46547C"></rect>
+          <rect x="18" y="40" width="170" height="190" rx="8" fill="#E86A42"></rect>
+          <rect x="34" y="56" width="138" height="158" rx="4" fill="#D45732"></rect>
+          <rect x="18" y="270" width="185" height="220" rx="8" fill="#7C85A8"></rect>
+          <rect x="36" y="290" width="149" height="180" rx="4" fill="#636C8E"></rect>
+          <rect x="24" y="530" width="160" height="180" rx="8" fill="#E9B44C"></rect>
+          <rect x="40" y="548" width="128" height="144" rx="4" fill="#D59E38"></rect>
+          <rect x="18" y="750" width="180" height="230" rx="8" fill="#E86A42"></rect>
+          <rect x="36" y="770" width="144" height="190" rx="4" fill="#C94E2B"></rect>
+          <rect x="1020" y="0" width="260" height="1024" fill="#2F7A6F"></rect>
+          <rect x="1008" y="0" width="14" height="1024" fill="#46547C"></rect>
+          <circle cx="1115" cy="110" r="56" fill="#437742"></circle>
+          <circle cx="1130" cy="95" r="38" fill="#599457"></circle>
+          <circle cx="1160" cy="340" r="64" fill="#366936"></circle>
+          <circle cx="1145" cy="328" r="42" fill="#4F834D"></circle>
+          <circle cx="1110" cy="610" r="52" fill="#437742"></circle>
+          <circle cx="1125" cy="596" r="34" fill="#599457"></circle>
+          <circle cx="1155" cy="860" r="60" fill="#366936"></circle>
+          <circle cx="1140" cy="848" r="40" fill="#4F834D"></circle>
+          <circle cx="1015" cy="220" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="220" r="8" fill="#F9BB65"></circle>
+          <circle cx="1015" cy="730" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="730" r="8" fill="#F9BB65"></circle>
+          <g fill="#F9BB65" opacity="0.82">
+            <rect x="636" y="30" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="158" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="286" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="414" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="542" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="670" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="798" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="926" width="8" height="72" rx="4"></rect>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Desktop Centered Top-Down Scooter Rig -->
+      <div class="scooter-rig absolute left-[50%] top-[50%] w-40 h-64">
+        <svg viewBox="0 0 160 260" class="w-full h-full drop-shadow-xl">
+          <polygon points="80,58 32,0 128,0" fill="#F9BB65" opacity="0.28" class="headlight-beam"></polygon>
+          <ellipse cx="80" cy="148" rx="26" ry="56" fill="#0D1A39" opacity="0.55"></ellipse>
+          <rect x="73" y="52" width="14" height="28" rx="6" fill="#131316"></rect>
+          <rect x="73" y="176" width="14" height="28" rx="6" fill="#131316"></rect>
+          <path d="M58 92 C58 72, 102 72, 102 92 L106 168 C106 188, 54 188, 54 168 Z" fill="#F5F3F6"></path>
+          <path d="M64 102 L96 102 L98 164 L62 164 Z" fill="#1D2948"></path>
+          <rect x="44" y="78" width="72" height="7" rx="3.5" fill="#C6C6CF"></rect>
+          <circle cx="44" cy="76" r="5" fill="#1B1B1E"></circle>
+          <circle cx="116" cy="76" r="5" fill="#1B1B1E"></circle>
+          <ellipse cx="80" cy="68" rx="9" ry="5" fill="#F9BB65"></ellipse>
+          <ellipse cx="80" cy="116" rx="24" ry="14" fill="#3A4667"></ellipse>
+          <circle cx="80" cy="110" r="15" fill="#E86A42"></circle>
+          <path d="M69 102 Q80 94 91 102" stroke="#F9BB65" stroke-width="3" fill="none" stroke-linecap="round"></path>
+          <ellipse cx="80" cy="154" rx="22" ry="13" fill="#46547C"></ellipse>
+          <circle cx="80" cy="148" r="14" fill="#437742"></circle>
+          <path d="M70 141 Q80 134 90 141" stroke="#B4EEAE" stroke-width="2.5" fill="none" stroke-linecap="round"></path>
+          <rect x="72" y="188" width="16" height="5" rx="2.5" fill="#BA1A1A"></rect>
+        </svg>
+      </div>
+    </div>
+
+    <!-- MOBILE: Top Animated 8s Scooter Ride Stage (< lg) -->
+    <div class="lg:hidden relative h-64 sm:h-72 w-full overflow-hidden bg-navy-road shrink-0">
+      <div class="road-loop-mobile absolute inset-x-0 top-0 h-[200%] w-full" aria-hidden="true">
+        <svg viewBox="0 0 390 400" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <rect width="390" height="400" fill="#1D2948"></rect>
+          <rect x="0" y="0" width="56" height="400" fill="#2A375B"></rect>
+          <rect x="4" y="20" width="44" height="110" rx="6" fill="#E86A42"></rect>
+          <rect x="6" y="160" width="42" height="100" rx="6" fill="#7C85A8"></rect>
+          <rect x="4" y="290" width="44" height="90" rx="6" fill="#E9B44C"></rect>
+          <rect x="334" y="0" width="56" height="400" fill="#2F7A6F"></rect>
+          <circle cx="362" cy="70" r="24" fill="#437742"></circle>
+          <circle cx="358" cy="210" r="28" fill="#366936"></circle>
+          <circle cx="364" cy="340" r="22" fill="#437742"></circle>
+          <g fill="#F9BB65" opacity="0.85">
+            <rect x="193" y="16" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="88" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="160" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="232" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="304" width="4" height="36" rx="2"></rect>
+          </g>
+        </svg>
+        <svg viewBox="0 0 390 400" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <rect width="390" height="400" fill="#1D2948"></rect>
+          <rect x="0" y="0" width="56" height="400" fill="#2A375B"></rect>
+          <rect x="4" y="20" width="44" height="110" rx="6" fill="#E86A42"></rect>
+          <rect x="6" y="160" width="42" height="100" rx="6" fill="#7C85A8"></rect>
+          <rect x="4" y="290" width="44" height="90" rx="6" fill="#E9B44C"></rect>
+          <rect x="334" y="0" width="56" height="400" fill="#2F7A6F"></rect>
+          <circle cx="362" cy="70" r="24" fill="#437742"></circle>
+          <circle cx="358" cy="210" r="28" fill="#366936"></circle>
+          <circle cx="364" cy="340" r="22" fill="#437742"></circle>
+          <g fill="#F9BB65" opacity="0.85">
+            <rect x="193" y="16" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="88" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="160" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="232" width="4" height="36" rx="2"></rect>
+            <rect x="193" y="304" width="4" height="36" rx="2"></rect>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Mobile Top Brand Bar -->
+      <header class="relative z-10 flex items-center justify-between px-4 pt-5">
+        <div class="inline-flex items-center gap-2 bg-navy-road/90 border border-light-on-primary/15 px-3 py-1.5 rounded-full">
+          <span class="w-6 h-6 rounded-full bg-amber text-light-tertiary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">two_wheeler</span>
+          </span>
+          <span class="font-headline text-headline-sm text-light-on-primary">RideSync</span>
+        </div>
+        <span class="inline-flex items-center gap-1.5 bg-navy-road/90 border border-light-on-primary/15 px-3 py-1.5 rounded-full">
+          <span class="w-2 h-2 rounded-full bg-park-green live-dot"></span>
+          <span class="font-mono text-mono-md text-light-on-primary tabular-nums">142 pools</span>
+        </span>
+      </header>
+
+      <!-- Mobile Centered Scooter Illustration -->
+      <div class="scooter-rig-mobile absolute left-1/2 top-[58%] w-24 h-36 pointer-events-none" aria-hidden="true">
+        <svg viewBox="0 0 160 260" class="w-full h-full">
+          <polygon points="80,58 32,0 128,0" fill="#F9BB65" opacity="0.32"></polygon>
+          <rect x="73" y="52" width="14" height="28" rx="6" fill="#131316"></rect>
+          <rect x="73" y="176" width="14" height="28" rx="6" fill="#131316"></rect>
+          <path d="M58 92 C58 72, 102 72, 102 92 L106 168 C106 188, 54 188, 54 168 Z" fill="#F5F3F6"></path>
+          <path d="M64 102 L96 102 L98 164 L62 164 Z" fill="#1D2948"></path>
+          <rect x="44" y="78" width="72" height="7" rx="3.5" fill="#C6C6CF"></rect>
+          <ellipse cx="80" cy="68" rx="9" ry="5" fill="#F9BB65"></ellipse>
+          <ellipse cx="80" cy="116" rx="24" ry="14" fill="#3A4667"></ellipse>
+          <circle cx="80" cy="110" r="15" fill="#E86A42"></circle>
+          <ellipse cx="80" cy="154" rx="22" ry="13" fill="#46547C"></ellipse>
+          <circle cx="80" cy="148" r="14" fill="#437742"></circle>
+        </svg>
+      </div>
+    </div>
+
+    <!-- DESKTOP: Left Brand & Live Pool Telemetry Column -->
+    <div class="hidden lg:flex relative z-10 flex-1 flex-col justify-between p-12 text-light-on-primary">
+      <header class="flex items-center justify-between">
+        <div class="inline-flex items-center gap-3 bg-navy-road/90 border border-light-on-primary/15 px-4 py-2.5 rounded-full">
+          <span class="w-8 h-8 rounded-full bg-amber text-light-tertiary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+          </span>
+          <span class="font-headline text-headline-sm text-light-on-primary tracking-tight">RideSync</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 bg-navy-road/90 border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span role="status" aria-label="Live network" class="inline-block w-2.5 h-2.5 rounded-full bg-park-green live-dot"></span>
+          <span class="font-mono text-mono-md text-light-on-primary tabular-nums">142 live campus pools</span>
+        </div>
+      </header>
+
+      <div class="max-w-sm mt-auto mb-6 py-6 px-6 rounded-xl bg-navy-road border border-light-on-primary/15">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber text-light-tertiary mb-4">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
+          <span class="font-label text-label-sm">IMCC Pune · Campus Grid</span>
+        </div>
+        <p class="font-display text-display-lg text-light-on-primary text-balance mb-4">
+          Share the campus lane. Split every commute.
+        </p>
+        <p class="font-body text-body-lg text-light-on-primary text-pretty">
+          Match with verified college riders and bike hosts along your exact Pune corridor in under two minutes.
+        </p>
+      </div>
+
+      <footer class="flex flex-wrap items-center gap-3 text-light-on-primary">
+        <div class="flex items-center gap-2 bg-navy-road border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">verified_user</span>
+          <span class="font-body text-body-sm">College ID &amp; helmet verified</span>
+        </div>
+        <div class="flex items-center gap-2 bg-navy-road border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">eco</span>
+          <span class="font-body text-body-sm tabular-nums">68% lower commute cost</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Bottom Auth Sheet on Mobile / Right Elevated Card on Desktop -->
+    <main class="relative z-10 w-full flex-1 lg:flex-none lg:w-[520px] flex items-stretch lg:items-center justify-center p-0 lg:p-10">
+      <section class="w-full lg:max-w-md bg-light-surface-container-lowest border-t lg:border border-light-outline-variant rounded-t-2xl lg:rounded-xl px-5 py-6 sm:p-8 shadow-2xl flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h1 id="auth-heading" class="font-headline text-headline-lg-mobile lg:text-headline-md text-light-on-surface">
+              {% if initial_mode == 'register' %}Student registration{% else %}Welcome back{% endif %}
+            </h1>
+            <p id="auth-subheading" class="font-body text-body-md text-light-on-surface-variant mt-0.5">
+              {% if initial_mode == 'register' %}Verify your college email and mobile number with OTP to register.{% else %}Pool a bike ride or offer your pillion seat.{% endif %}
+            </p>
+          </div>
+          <span role="status" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container shrink-0">
+            <span class="font-label text-label-sm">Pune</span>
+          </span>
+        </div>
+
+        <!-- Account Role Tabs (Passenger / Ride Host / Admin) -->
+        <div id="login-role-tabs-wrap" {% if initial_mode == 'register' %}hidden{% endif %} class="w-full">
+          <div role="tablist" aria-label="Account role" class="grid grid-cols-3 p-1 rounded-md bg-light-surface-container border border-light-outline-variant gap-1">
+            <button role="tab" type="button" data-login-role="rider" aria-selected="true" class="login-role-tab px-2 py-2 rounded-sm bg-light-primary text-light-on-primary font-label text-label-md transition-colors">
+              Passenger
+            </button>
+            <button role="tab" type="button" data-login-role="owner" aria-selected="false" class="login-role-tab px-2 py-2 rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors hover:text-light-on-surface">
+              Ride Host
+            </button>
+            <button role="tab" type="button" data-login-role="admin" aria-selected="false" class="login-role-tab px-2 py-2 rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors hover:text-light-on-surface">
+              Admin
+            </button>
+          </div>
+        </div>
+
+        {% if error %}
+        <div role="alert" class="p-3 rounded-md bg-light-error-container text-light-on-error-container flex items-start gap-2">
+          <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">error</span>
+          <span class="font-label text-label-md">{{ error }}</span>
+        </div>
+        {% endif %}
+
+        {% if notice %}
+        <div role="status" class="p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-start gap-2">
+          <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">info</span>
+          <span class="font-label text-label-md">{{ notice }}</span>
+        </div>
+        {% endif %}
+
+        <!-- Auth Form -->
+        <form id="login-form" method="POST" action="{% url 'accounts:login' %}" class="flex flex-col gap-gutter-md" aria-labelledby="auth-heading">
+          {% csrf_token %}
+          <input type="hidden" name="action" id="auth-action-input" value="{% if initial_mode == 'register' %}register{% else %}login{% endif %}">
+          <input type="hidden" name="login_role" id="login-role-input" value="rider">
+          {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+          <!-- Student Registration Fields -->
+          <div id="student-register-fields" {% if initial_mode != 'register' %}hidden{% endif %} class="flex flex-col gap-gutter-md">
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs w-full">
+                <label for="reg-first-name" class="font-label text-label-md text-light-on-surface">First name</label>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">person</span>
+                  <input id="reg-first-name" name="first_name" type="text" autocomplete="given-name" placeholder="Aarav" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs w-full">
+                <label for="reg-last-name" class="font-label text-label-md text-light-on-surface">Last name</label>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">person</span>
+                  <input id="reg-last-name" name="last_name" type="text" autocomplete="family-name" placeholder="Mehta" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-gender" class="font-label text-label-md text-light-on-surface">Gender</label>
+              <div class="relative flex items-center">
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">wc</span>
+                <select id="reg-gender" name="gender" class="w-full appearance-none bg-none pl-10 pr-10 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 cursor-pointer">
+                  <option value="">Select gender</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="other">Other</option>
+                  <option value="prefer_not">Prefer not to say</option>
+                </select>
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute right-3 pointer-events-none">expand_more</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-campus" class="font-label text-label-md text-light-on-surface">Campus / College</label>
+              <div class="relative flex items-center">
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">school</span>
+                <input id="reg-campus" name="campus" type="text" placeholder="IMCC, Pune" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </div>
+
+            <!-- College Email + OTP -->
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-college-email" class="font-label text-label-md text-light-on-surface">College email</label>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">mail</span>
+                  <input id="reg-college-email" name="college_email" type="email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="student@imcc.edu.in" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="send-otp-btn" class="px-3 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
+                  Send OTP
+                </button>
+              </div>
+            </div>
+
+            <div id="otp-verify-row" hidden class="flex flex-col gap-gutter-xs w-full">
+              <div class="flex items-center justify-between">
+                <label for="reg-otp" class="font-label text-label-md text-light-on-surface">College email OTP</label>
+                <span id="otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  Verified
+                </span>
+              </div>
+              <p id="email-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit code sent to your college email.</p>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
+                  <input id="reg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" aria-describedby="email-otp-hint" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="verify-otp-btn" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
+                  Verify OTP
+                </button>
+              </div>
+            </div>
+
+            <!-- Mobile Number + OTP -->
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-mobile" class="font-label text-label-md text-light-on-surface">Mobile number</label>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
+                  <input id="reg-mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 98450 21890" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="send-mobile-otp-btn" class="px-3 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
+                  Send OTP
+                </button>
+              </div>
+            </div>
+
+            <div id="mobile-otp-verify-row" hidden class="flex flex-col gap-gutter-xs w-full">
+              <div class="flex items-center justify-between">
+                <label for="reg-mobile-otp" class="font-label text-label-md text-light-on-surface">Mobile OTP</label>
+                <span id="mobile-otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  Verified
+                </span>
+              </div>
+              <p id="mobile-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit SMS code sent to your mobile.</p>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
+                  <input id="reg-mobile-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" aria-describedby="mobile-otp-hint" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="verify-mobile-otp-btn" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
+                  Verify OTP
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sign-In Identifier -->
+          <div id="email-field-wrap" {% if initial_mode == 'register' %}hidden{% endif %} class="flex flex-col gap-gutter-xs w-full">
+            <label for="email-input" class="font-label text-label-md text-light-on-surface">Phone or email</label>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
+              <input id="email-input" name="identifier" type="text" {% if initial_mode != 'register' %}required{% endif %} value="aarav.mehta@imcc.edu.in" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="+91 98450 21890" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+            </div>
+          </div>
+
+          <!-- Password Field (hidden when signing in with OTP) -->
+          <div id="password-field-wrap" class="flex flex-col gap-gutter-xs w-full">
+            <div class="flex items-center justify-between">
+              <label for="password-input" class="font-label text-label-md text-light-on-surface">Password</label>
+              <button type="button" id="forgot-pw-btn" class="font-label text-label-sm text-light-primary hover:underline">Forgot password?</button>
+            </div>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">lock</span>
+              <input id="password-input" name="password" type="password" required value="ridepool2026" autocomplete="current-password" placeholder="Enter password" class="w-full pl-10 pr-11 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <button type="button" id="toggle-pw-btn" aria-pressed="false" aria-label="Show password" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
+                <span id="pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Login OTP Input (shown when user clicks "Sign in with OTP") -->
+          <div id="login-otp-field-wrap" hidden class="flex flex-col gap-gutter-xs w-full">
+            <label for="login-otp-input" class="font-label text-label-md text-light-on-surface">One-time passcode (6 digits)</label>
+            <input id="login-otp-input" name="login_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="Enter 6-digit OTP" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+          </div>
+
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-navy-road focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+            <span id="submit-label">{% if initial_mode == 'register' %}Register as Student{% else %}Sign in as Passenger{% endif %}</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </button>
+        </form>
+
+        <div id="status-banner" hidden role="status" aria-live="polite" class="p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span>
+          <span id="status-text" class="font-label text-label-md"></span>
+        </div>
+
+        <button id="otp-login-toggle-btn" type="button" {% if initial_mode == 'register' %}hidden{% endif %} class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-2.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors">
+          <span>Sign in with OTP</span>
+        </button>
+
+        <p class="font-body text-body-sm text-light-on-surface-variant text-center">
+          <span id="mode-prompt">{% if initial_mode == 'register' %}Already registered?{% else %}New student?{% endif %}</span>
+          <button type="button" id="mode-toggle-btn" class="font-label text-label-md text-light-primary hover:underline ml-1">
+            {% if initial_mode == 'register' %}Sign in instead{% else %}Student registration{% endif %}
+          </button>
+        </p>
+
+        <!-- Quick Demo Switcher for Testing (2 Student Accounts + 1 Admin Account) -->
+        <div id="demo-accounts-box" {% if initial_mode == 'register' %}hidden{% endif %} class="pt-3 border-t border-light-outline-variant flex flex-col gap-2">
+          <span class="font-label text-label-sm text-light-on-surface-variant text-center">Quick Demo Accounts</span>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-demo-email="aarav.mehta@imcc.edu.in" data-demo-pw="ridepool2026" data-demo-role="rider" class="demo-fill-btn px-2 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-amber/20 transition-colors">
+              Student 1
+            </button>
+            <button type="button" data-demo-email="neha.joshi@imcc.edu.in" data-demo-pw="ridepool2026" data-demo-role="rider" class="demo-fill-btn px-2 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-amber/20 transition-colors">
+              Student 2
+            </button>
+            <button type="button" data-demo-email="admin@ridesync.edu.in" data-demo-pw="admin2026" data-demo-role="admin" class="demo-fill-btn px-2 py-1.5 rounded-md bg-navy-road text-amber border border-navy-road font-label text-label-sm hover:opacity-95 transition-colors">
+              Admin
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      let isSignUp = "{{ initial_mode }}" === "register";
+      let isOtpLogin = false;
+      let currentRole = "rider";
+      let collegeOtpVerified = false;
+      let mobileOtpVerified = false;
+
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+      const statusBanner = document.getElementById('status-banner');
+      const statusText = document.getElementById('status-text');
+      const emailInput = document.getElementById('email-input');
+      const pwInput = document.getElementById('password-input');
+      const pwBtn = document.getElementById('toggle-pw-btn');
+      const pwEye = document.getElementById('pw-eye');
+      const otpLoginBtn = document.getElementById('otp-login-toggle-btn');
+      const roleLabels = {
+        rider: 'Sign in as Passenger',
+        owner: 'Sign in as Ride Host',
+        admin: 'Sign in as Admin',
+      };
+      const demoEmails = new Set([
+        'aarav.mehta@imcc.edu.in',
+        'neha.joshi@imcc.edu.in',
+        'admin@ridesync.edu.in',
+        '',
+      ]);
+
+      function selectRole(role) {
+        currentRole = role;
+        document.getElementById('login-role-input').value = role;
+        document.querySelectorAll('.login-role-tab').forEach((tab) => {
+          const active = tab.getAttribute('data-login-role') === role;
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.className = active
+            ? 'login-role-tab px-2 py-2 rounded-sm bg-light-primary text-light-on-primary font-label text-label-md transition-colors'
+            : 'login-role-tab px-2 py-2 rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors hover:text-light-on-surface';
+        });
+        if (!isSignUp) {
+          document.getElementById('submit-label').textContent = isOtpLogin ? 'Verify OTP & Sign in' : roleLabels[role];
+        }
+        if (!isSignUp && demoEmails.has(emailInput.value.trim().toLowerCase())) {
+          if (role === 'admin') {
+            emailInput.value = 'admin@ridesync.edu.in';
+            pwInput.value = 'admin2026';
+          } else {
+            if (emailInput.value.trim().toLowerCase() === 'admin@ridesync.edu.in' || !emailInput.value.trim()) {
+              emailInput.value = 'aarav.mehta@imcc.edu.in';
+            }
+            pwInput.value = 'ridepool2026';
+          }
+        }
+      }
+
+      document.querySelectorAll('.login-role-tab').forEach((tab) => {
+        tab.addEventListener('click', () => selectRole(tab.getAttribute('data-login-role')));
+      });
+
+      document.querySelectorAll('.demo-fill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const role = btn.getAttribute('data-demo-role');
+          selectRole(role);
+          emailInput.value = btn.getAttribute('data-demo-email');
+          pwInput.value = btn.getAttribute('data-demo-pw');
+          showNotice('Demo credentials filled for ' + btn.textContent.trim() + '. Tap Sign in to continue.');
+        });
+      });
+
+      function showNotice(msg, isError = false) {
+        statusText.textContent = msg;
+        statusBanner.className = isError
+          ? 'p-3 rounded-md bg-light-error-container text-light-on-error-container flex items-center gap-2'
+          : 'p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2';
+        statusBanner.hidden = false;
+      }
+
+      async function postAuthApi(url, body) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken,
+          },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Verification request failed');
+        }
+        return data;
+      }
+
+      function syncAuthView() {
+        document.getElementById('auth-action-input').value = isSignUp ? 'register' : (isOtpLogin ? 'otp_login' : 'login');
+        document.getElementById('auth-heading').textContent = isSignUp ? 'Student registration' : 'Welcome back';
+        document.getElementById('auth-subheading').textContent = isSignUp
+          ? 'Verify your college email and mobile number with OTP to register.'
+          : 'Pool a bike ride or offer your pillion seat.';
+        document.getElementById('mode-prompt').textContent = isSignUp ? 'Already registered?' : 'New student?';
+        document.getElementById('mode-toggle-btn').textContent = isSignUp ? 'Sign in instead' : 'Student registration';
+        document.getElementById('submit-label').textContent = isSignUp
+          ? 'Register as Student'
+          : (isOtpLogin ? 'Verify OTP & Sign in' : roleLabels[currentRole]);
+
+        document.getElementById('student-register-fields').hidden = !isSignUp;
+        document.getElementById('email-field-wrap').hidden = isSignUp;
+        document.getElementById('login-role-tabs-wrap').hidden = isSignUp;
+        document.getElementById('demo-accounts-box').hidden = isSignUp;
+        otpLoginBtn.hidden = isSignUp;
+        otpLoginBtn.querySelector('span').textContent = isOtpLogin ? 'Sign in with password' : 'Sign in with OTP';
+
+        document.getElementById('password-field-wrap').hidden = !isSignUp && isOtpLogin;
+        document.getElementById('login-otp-field-wrap').hidden = isSignUp || !isOtpLogin;
+
+        emailInput.required = !isSignUp;
+        pwInput.required = isSignUp || !isOtpLogin;
+        document.getElementById('login-otp-input').required = !isSignUp && isOtpLogin;
+        pwInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
+
+        if (isSignUp && pwInput.value === 'ridepool2026') pwInput.value = '';
+        if (!isSignUp && !pwInput.value) pwInput.value = currentRole === 'admin' ? 'admin2026' : 'ridepool2026';
+
+        ['reg-first-name', 'reg-last-name', 'reg-gender', 'reg-campus', 'reg-college-email', 'reg-mobile'].forEach((id) => {
+          document.getElementById(id).required = isSignUp;
+        });
+      }
+
+      otpLoginBtn.addEventListener('click', async () => {
+        if (!isOtpLogin) {
+          const target = emailInput.value.trim();
+          const channel = target.includes('@') ? 'college_email' : 'mobile';
+          try {
+            const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel, target });
+            isOtpLogin = true;
+            syncAuthView();
+            if (data.dev_otp) document.getElementById('login-otp-input').value = data.dev_otp;
+            document.getElementById('login-otp-input').focus();
+            showNotice(data.message);
+          } catch (err) {
+            showNotice(err.message, true);
+          }
+        } else {
+          isOtpLogin = false;
+          syncAuthView();
+        }
+      });
+
+      pwBtn.addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        pwEye.textContent = show ? 'visibility_off' : 'visibility';
+        pwBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        pwBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      });
+
+      document.getElementById('mode-toggle-btn').addEventListener('click', () => {
+        isSignUp = !isSignUp;
+        isOtpLogin = false;
+        syncAuthView();
+      });
+
+      document.getElementById('forgot-pw-btn').addEventListener('click', () => {
+        showNotice('Password reset instructions sent to your registered college email.');
+      });
+
+      document.getElementById('send-otp-btn').addEventListener('click', async () => {
+        const emailEl = document.getElementById('reg-college-email');
+        const target = emailEl.value.trim();
+        try {
+          const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel: 'college_email', target });
+          collegeOtpVerified = false;
+          document.getElementById('otp-verify-row').hidden = false;
+          document.getElementById('otp-verified-pill').hidden = true;
+          document.getElementById('send-otp-btn').textContent = 'Resend OTP';
+          const verifyBtn = document.getElementById('verify-otp-btn');
+          verifyBtn.disabled = false;
+          verifyBtn.textContent = 'Verify OTP';
+          if (data.dev_otp) document.getElementById('reg-otp').value = data.dev_otp;
+          document.getElementById('reg-otp').focus();
+          showNotice(data.message);
+        } catch (err) {
+          showNotice(err.message, true);
+          emailEl.focus();
+        }
+      });
+
+      document.getElementById('verify-otp-btn').addEventListener('click', async () => {
+        const target = document.getElementById('reg-college-email').value.trim();
+        const otpInput = document.getElementById('reg-otp');
+        try {
+          await postAuthApi('{% url "accounts:verify_otp" %}', {
+            channel: 'college_email',
+            target,
+            code: otpInput.value.trim(),
+          });
+          collegeOtpVerified = true;
+          document.getElementById('otp-verified-pill').hidden = false;
+          const btn = document.getElementById('verify-otp-btn');
+          btn.textContent = 'Verified';
+          btn.disabled = true;
+          showNotice(
+            mobileOtpVerified
+              ? 'College email & mobile verified! Tap Register as Student to finish.'
+              : 'College email verified! Now verify your mobile number with OTP.'
+          );
+        } catch (err) {
+          showNotice(err.message, true);
+          otpInput.focus();
+        }
+      });
+
+      document.getElementById('send-mobile-otp-btn').addEventListener('click', async () => {
+        const mobileEl = document.getElementById('reg-mobile');
+        const target = mobileEl.value.trim();
+        try {
+          const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel: 'mobile', target });
+          mobileOtpVerified = false;
+          document.getElementById('mobile-otp-verify-row').hidden = false;
+          document.getElementById('mobile-otp-verified-pill').hidden = true;
+          document.getElementById('send-mobile-otp-btn').textContent = 'Resend OTP';
+          const verifyBtn = document.getElementById('verify-mobile-otp-btn');
+          verifyBtn.disabled = false;
+          verifyBtn.textContent = 'Verify OTP';
+          if (data.dev_otp) document.getElementById('reg-mobile-otp').value = data.dev_otp;
+          document.getElementById('reg-mobile-otp').focus();
+          showNotice(data.message);
+        } catch (err) {
+          showNotice(err.message, true);
+          mobileEl.focus();
+        }
+      });
+
+      document.getElementById('verify-mobile-otp-btn').addEventListener('click', async () => {
+        const target = document.getElementById('reg-mobile').value.trim();
+        const otpInput = document.getElementById('reg-mobile-otp');
+        try {
+          await postAuthApi('{% url "accounts:verify_otp" %}', {
+            channel: 'mobile',
+            target,
+            code: otpInput.value.trim(),
+          });
+          mobileOtpVerified = true;
+          document.getElementById('mobile-otp-verified-pill').hidden = false;
+          const btn = document.getElementById('verify-mobile-otp-btn');
+          btn.textContent = 'Verified';
+          btn.disabled = true;
+          showNotice(
+            collegeOtpVerified
+              ? 'Mobile & college email verified! Tap Register as Student to finish.'
+              : 'Mobile number verified! Now verify your college email with OTP.'
+          );
+        } catch (err) {
+          showNotice(err.message, true);
+          otpInput.focus();
+        }
+      });
+
+      document.getElementById('login-form').addEventListener('submit', (e) => {
+        if (isSignUp && (!collegeOtpVerified || !mobileOtpVerified)) {
+          e.preventDefault();
+          showNotice('Please verify both your college email OTP and mobile OTP before registering.', true);
+        }
+      });
+
+      syncAuthView();
+    })();
+  </script>
+</body>
+</html>
