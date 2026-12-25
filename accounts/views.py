@@ -11,12 +11,18 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from notifications.models import Notification
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
+from .whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action
+
+
+def _can_manage_whatsapp_gateway(request):
+    return bool(settings.DEBUG or (request.user.is_authenticated and request.user.is_staff))
 
 
 def _parse_json_or_post(request):
@@ -140,6 +146,7 @@ def login_register_view(request):
         return redirect("notifications:admin_console" if request.user.is_staff else "rides:dashboard")
 
     initial_mode = "register" if request.GET.get("mode") == "register" else "login"
+    initial_otp_login = False
     notice = None
     error = None
     form_data = {}
@@ -151,6 +158,7 @@ def login_register_view(request):
 
         if action == "login":
             identifier = request.POST.get("identifier", "").strip()
+            form_data = {"identifier": identifier}
             password = request.POST.get("password", "")
             login_role = request.POST.get("login_role", "rider")
             matched_user = _find_user_by_identifier(identifier)
@@ -252,6 +260,8 @@ def login_register_view(request):
             identifier = request.POST.get("identifier", "").strip()
             otp_code = request.POST.get("login_otp", "").strip()
             login_role = request.POST.get("login_role", "rider")
+            initial_otp_login = True
+            form_data = {"identifier": identifier}
             user = _find_user_by_identifier(identifier)
             if not user:
                 error = "No registered student matched that phone or email."
@@ -273,24 +283,28 @@ def login_register_view(request):
                         return redirect("notifications:admin_console")
                     return redirect("/dashboard/?role=owner" if login_role == "owner" else "rides:dashboard")
 
+    baileys_status = get_gateway_status()
     return render(
         request,
         "accounts/login.html",
         {
             "initial_mode": initial_mode,
+            "initial_otp_login": initial_otp_login,
             "notice": notice,
             "error": error,
             "next_url": request.GET.get("next", ""),
             "form_data": form_data,
             "email_otp_verified": email_otp_verified,
             "mobile_otp_verified": mobile_otp_verified,
+            "baileys_status": baileys_status,
+            "can_manage_whatsapp": _can_manage_whatsapp_gateway(request),
         },
     )
 
 
 @require_POST
 def send_otp_api(request):
-    """Issue a 6-digit OTP for college email or mobile verification."""
+    """Issue a 6-digit OTP for college email or WhatsApp (Baileys QR) mobile delivery."""
     data = _parse_json_or_post(request)
     channel = data.get("channel", "")
     purpose = (data.get("purpose") or "").strip().lower()
@@ -318,16 +332,55 @@ def send_otp_api(request):
                 status=400,
             )
 
+    if purpose == "login" and not _find_user_by_identifier(target):
+        return JsonResponse(
+            {"ok": False, "error": "No registered student matched that phone or email."},
+            status=404,
+        )
+
     code = f"{secrets.randbelow(900000) + 100000}"
-    OTPVerification.objects.create(
+    otp_record = OTPVerification.objects.create(
         channel=channel,
         target=target,
         code=code,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
 
+    if channel == "mobile":
+        wa_delivered, wa_code, wa_error = send_whatsapp_otp(
+            target, code, purpose=purpose or "login"
+        )
+        if wa_delivered:
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "delivery": "whatsapp",
+                    "message": f"WhatsApp OTP sent to {target} via Baileys QR.",
+                }
+            )
+        if wa_code == "not_on_whatsapp":
+            otp_record.delete()
+            return JsonResponse(
+                {"ok": False, "error": wa_error or "This number is not registered on WhatsApp."},
+                status=400,
+            )
+
+        payload = {
+            "ok": True,
+            "delivery": "fallback",
+            "gateway_status": wa_code,
+            "message": f"OTP generated for {target} (WhatsApp gateway {wa_code}; link Baileys QR for live delivery).",
+        }
+        if settings.DEBUG:
+            payload["dev_otp"] = code
+            payload["message"] = (
+                f"WhatsApp Baileys {wa_code.replace('_', ' ')} — Demo OTP for {target}: {code}."
+            )
+        return JsonResponse(payload)
+
     payload = {
         "ok": True,
+        "delivery": "email_fallback",
         "message": f"Verification OTP sent to {target}.",
     }
     if settings.DEBUG:
@@ -394,3 +447,97 @@ def profile_view(request):
             "feedbacks": feedbacks,
         },
     )
+
+
+def whatsapp_gateway_view(request):
+    """Baileys QR setup & live WhatsApp OTP gateway management page."""
+    if not _can_manage_whatsapp_gateway(request):
+        if not request.user.is_authenticated:
+            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+        messages.error(request, "Admin access is required to manage the WhatsApp OTP gateway.")
+        return redirect("rides:dashboard")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action in ("reconnect", "logout"):
+            ok, msg = trigger_gateway_action(action)
+            if ok:
+                messages.success(request, msg)
+            else:
+                messages.error(request, msg)
+        elif action == "test_otp":
+            test_phone = (request.POST.get("test_phone") or "").strip()
+            if len(_normalize_digits(test_phone)) < 10:
+                messages.error(request, "Enter a valid 10-digit or +91 WhatsApp mobile number.")
+            else:
+                code = f"{secrets.randbelow(900000) + 100000}"
+                OTPVerification.objects.create(
+                    channel="mobile",
+                    target=test_phone,
+                    code=code,
+                    expires_at=timezone.now() + timedelta(minutes=10),
+                )
+                delivered, wa_code, wa_error = send_whatsapp_otp(
+                    test_phone, code, purpose="login"
+                )
+                if delivered:
+                    messages.success(
+                        request, f"Test WhatsApp OTP {code} sent to {test_phone} via Baileys!"
+                    )
+                else:
+                    messages.error(
+                        request,
+                        wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first.",
+                    )
+        return redirect("accounts:whatsapp_gateway")
+
+    gateway = get_gateway_status()
+    return render(
+        request,
+        "accounts/whatsapp_gateway.html",
+        {
+            "gateway": gateway,
+            "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
+        },
+    )
+
+
+def whatsapp_status_api(request):
+    """JSON status endpoint polled by the QR pairing UI & login screen."""
+    gateway = get_gateway_status()
+    can_manage = _can_manage_whatsapp_gateway(request)
+    data = {
+        "ok": True,
+        "reachable": gateway["reachable"],
+        "status": gateway["status"],
+        "connected": gateway["status"] == "connected",
+        "can_manage": can_manage,
+    }
+    if can_manage:
+        data.update(
+            {
+                "qr_data_url": gateway["qr_data_url"],
+                "connected_phone": gateway["connected_phone"],
+                "connected_name": gateway["connected_name"],
+                "last_error": gateway["last_error"],
+            }
+        )
+    return JsonResponse(data)
+
+
+@require_POST
+def whatsapp_reconnect_api(request):
+    """Trigger fresh QR generation on the Baileys WhatsApp gateway."""
+    if not _can_manage_whatsapp_gateway(request):
+        return JsonResponse({"ok": False, "error": "Admin access required."}, status=403)
+    ok, msg = trigger_gateway_action("reconnect")
+    return JsonResponse({"ok": ok, "message": msg}, status=200 if ok else 503)
+
+
+@require_POST
+def whatsapp_logout_api(request):
+    """Unlink the currently paired WhatsApp session and generate a fresh QR code."""
+    if not _can_manage_whatsapp_gateway(request):
+        return JsonResponse({"ok": False, "error": "Admin access required."}, status=403)
+    ok, msg = trigger_gateway_action("logout")
+    return JsonResponse({"ok": ok, "message": msg}, status=200 if ok else 503)

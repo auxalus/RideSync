@@ -84,6 +84,10 @@
       </div>
 
       <div class="flex flex-col gap-3">
+        <a href="{% url 'accounts:whatsapp_gateway' %}" class="flex items-center gap-2.5 px-3.5 py-2 rounded-md border border-light-on-primary/15 text-light-on-primary/90 hover:text-amber hover:border-amber/40 font-label text-label-md transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">qr_code_scanner</span>
+          <span>WhatsApp OTP (Baileys)</span>
+        </a>
         <a href="/admin/" class="flex items-center gap-2.5 px-3.5 py-2 rounded-md border border-light-on-primary/15 text-light-on-primary/80 hover:text-amber font-label text-label-md transition-colors">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
           <span>Django DB Admin</span>

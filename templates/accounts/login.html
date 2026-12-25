@@ -408,7 +408,7 @@
                   Verified
                 </span>
               </div>
-              <p id="mobile-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit SMS code sent to your mobile.</p>
+              <p id="mobile-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit WhatsApp OTP (via Baileys QR) sent to your mobile.</p>
               <div class="flex items-center gap-gutter-sm">
                 <div class="relative flex items-center flex-1">
                   <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
@@ -426,7 +426,7 @@
             <label for="email-input" class="font-label text-label-md text-light-on-surface">Phone or email</label>
             <div class="relative flex items-center">
               <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
-              <input id="email-input" name="identifier" type="text" {% if initial_mode != 'register' %}required{% endif %} value="aarav.mehta@imcc.edu.in" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="+91 98450 21890" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <input id="email-input" name="identifier" type="text" {% if initial_mode != 'register' %}required{% endif %} value="{{ form_data.identifier|default:'aarav.mehta@imcc.edu.in' }}" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="+91 98450 21890" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
             </div>
           </div>
 
@@ -445,9 +445,13 @@
             </div>
           </div>
 
-          <!-- Login OTP Input (shown when user clicks "Sign in with OTP") -->
-          <div id="login-otp-field-wrap" hidden class="flex flex-col gap-gutter-xs w-full">
-            <label for="login-otp-input" class="font-label text-label-md text-light-on-surface">One-time passcode (6 digits)</label>
+          <!-- Login OTP Input (shown when user clicks "Sign in with WhatsApp / Email OTP") -->
+          <div id="login-otp-field-wrap" {% if initial_mode == 'register' or not initial_otp_login %}hidden{% endif %} class="flex flex-col gap-gutter-xs w-full">
+            <div class="flex items-center justify-between gap-2">
+              <label for="login-otp-input" class="font-label text-label-md text-light-on-surface">WhatsApp / Email OTP (6 digits)</label>
+              <button type="button" id="resend-login-otp-btn" class="font-label text-label-sm text-light-primary hover:underline">Resend OTP</button>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Mobile numbers receive OTP directly via WhatsApp (Baileys QR).</p>
             <input id="login-otp-input" name="login_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" enterkeyhint="done" placeholder="Enter 6-digit OTP" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
           </div>
 
@@ -463,8 +467,31 @@
         </form>
 
         <button id="otp-login-toggle-btn" type="button" {% if initial_mode == 'register' %}hidden{% endif %} class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-2.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors">
-          <span>Sign in with OTP</span>
+          <span>Sign in with WhatsApp / Email OTP</span>
         </button>
+
+        <!-- Baileys WhatsApp OTP Status & QR Setup Shortcut -->
+        <div id="whatsapp-gateway-pill" class="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0 {% if baileys_status.status == 'connected' %}bg-park-green{% elif baileys_status.status == 'qr_ready' %}bg-amber{% else %}bg-light-outline{% endif %}"></span>
+            <span class="font-body text-body-sm text-light-on-surface-variant truncate">
+              {% if baileys_status.status == 'connected' %}
+                WhatsApp OTP active (Baileys{% if can_manage_whatsapp and baileys_status.connected_phone %} · +{{ baileys_status.connected_phone }}{% endif %})
+              {% elif baileys_status.status == 'qr_ready' %}
+                WhatsApp Baileys QR ready to scan
+              {% elif baileys_status.status == 'offline' %}
+                WhatsApp gateway offline (demo OTP fallback)
+              {% else %}
+                WhatsApp OTP ({{ baileys_status.status }})
+              {% endif %}
+            </span>
+          </div>
+          {% if can_manage_whatsapp %}
+          <a href="{% url 'accounts:whatsapp_gateway' %}" class="font-label text-label-sm text-light-primary hover:underline shrink-0">
+            {% if baileys_status.status == 'connected' %}Manage QR{% else %}Link QR{% endif %}
+          </a>
+          {% endif %}
+        </div>
 
         <p class="font-body text-body-sm text-light-on-surface-variant text-center">
           <span id="mode-prompt">{% if initial_mode == 'register' %}Already registered?{% else %}New student?{% endif %}</span>
@@ -495,7 +522,7 @@
   <script>
     (() => {
       let isSignUp = "{{ initial_mode }}" === "register";
-      let isOtpLogin = false;
+      let isOtpLogin = {{ initial_otp_login|yesno:"true,false" }};
       let currentRole = "rider";
       let collegeOtpVerified = {{ email_otp_verified|yesno:"true,false" }};
       let mobileOtpVerified = {{ mobile_otp_verified|yesno:"true,false" }};
@@ -679,7 +706,7 @@
         document.getElementById('demo-accounts-box').hidden = isSignUp;
         forgotPwBtn.hidden = isSignUp || isOtpLogin;
         otpLoginBtn.hidden = isSignUp;
-        otpLoginBtn.querySelector('span').textContent = isOtpLogin ? 'Sign in with password' : 'Sign in with OTP';
+        otpLoginBtn.querySelector('span').textContent = isOtpLogin ? 'Sign in with password' : 'Sign in with WhatsApp / Email OTP';
 
         document.getElementById('password-field-wrap').hidden = !isSignUp && isOtpLogin;
         document.getElementById('login-otp-field-wrap').hidden = isSignUp || !isOtpLogin;
@@ -715,18 +742,22 @@
         });
       }
 
+      async function sendLoginOtp() {
+        const target = emailInput.value.trim();
+        const channel = target.includes('@') ? 'college_email' : 'mobile';
+        const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel, target, purpose: 'login' });
+        isOtpLogin = true;
+        syncAuthView();
+        loginOtpInput.value = data.dev_otp || '';
+        if (channel === 'mobile') startSmsOtpListener(loginOtpInput);
+        loginOtpInput.focus();
+        showNotice(data.message);
+      }
+
       otpLoginBtn.addEventListener('click', async () => {
         if (!isOtpLogin) {
-          const target = emailInput.value.trim();
-          const channel = target.includes('@') ? 'college_email' : 'mobile';
           try {
-            const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel, target, purpose: 'login' });
-            isOtpLogin = true;
-            syncAuthView();
-            if (data.dev_otp) loginOtpInput.value = data.dev_otp;
-            if (channel === 'mobile') startSmsOtpListener(loginOtpInput);
-            loginOtpInput.focus();
-            showNotice(data.message);
+            await sendLoginOtp();
           } catch (err) {
             showNotice(err.message, true);
           }
@@ -734,6 +765,14 @@
           stopSmsOtpListener();
           isOtpLogin = false;
           syncAuthView();
+        }
+      });
+
+      document.getElementById('resend-login-otp-btn').addEventListener('click', async () => {
+        try {
+          await sendLoginOtp();
+        } catch (err) {
+          showNotice(err.message, true);
         }
       });
 
@@ -820,7 +859,11 @@
           const verifyBtn = document.getElementById('verify-mobile-otp-btn');
           verifyBtn.disabled = false;
           verifyBtn.textContent = 'Verify OTP';
-          if (data.dev_otp) regMobileOtpInput.value = data.dev_otp;
+          if (data.dev_otp) {
+            regMobileOtpInput.value = data.dev_otp;
+          } else {
+            regMobileOtpInput.value = '';
+          }
           startSmsOtpListener(regMobileOtpInput);
           regMobileOtpInput.focus();
           showNotice(data.message);

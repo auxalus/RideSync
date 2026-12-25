@@ -1,11 +1,14 @@
 import json
-from django.test import TestCase
+from unittest.mock import patch
+
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import OTPVerification, StudentUser
 from wallet.models import WalletAccount
 
 
+@override_settings(BAILEYS_GATEWAY_ENABLED=False)
 class AccountsFlowTests(TestCase):
     def test_otp_registration_and_login_flow(self):
         # Send email OTP
@@ -235,3 +238,146 @@ class AccountsFlowTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(dup_phone_otp.status_code, 400)
+
+
+@override_settings(BAILEYS_GATEWAY_ENABLED=True)
+class BaileysWhatsAppOTPTests(TestCase):
+    def setUp(self):
+        self.student = StudentUser.objects.create_user(
+            username="aarav_wa",
+            email="aarav.wa@imcc.edu.in",
+            password="ridepool2026",
+            first_name="Aarav",
+            last_name="Mehta",
+            phone="+91 98450 21890",
+        )
+        self.staff = StudentUser.objects.create_user(
+            username="admin_wa",
+            email="admin.wa@ridesync.edu.in",
+            password="admin2026",
+            first_name="Campus",
+            last_name="Admin",
+            is_staff=True,
+        )
+
+    @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
+    def test_send_otp_uses_baileys_whatsapp_when_delivered(self, mock_send):
+        res = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "mobile", "target": "+91 98450 21890", "purpose": "login"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["delivery"], "whatsapp")
+        self.assertNotIn("dev_otp", body)
+        otp = OTPVerification.objects.get(channel="mobile", target="+91 98450 21890")
+        mock_send.assert_called_once_with("+91 98450 21890", otp.code, purpose="login")
+
+    @patch(
+        "accounts.views.send_whatsapp_otp",
+        return_value=(False, "not_on_whatsapp", "This mobile number is not registered on WhatsApp."),
+    )
+    def test_send_otp_rejects_non_whatsapp_number(self, _mock_send):
+        res = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "mobile", "target": "+91 98000 99887", "purpose": "register"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(res.json()["ok"])
+        self.assertFalse(
+            OTPVerification.objects.filter(channel="mobile", target="+91 98000 99887").exists()
+        )
+
+    @override_settings(DEBUG=True)
+    @patch(
+        "accounts.views.send_whatsapp_otp",
+        return_value=(False, "not_connected", "WhatsApp Baileys session is not linked yet."),
+    )
+    def test_send_otp_falls_back_gracefully_when_gateway_not_linked(self, _mock_send):
+        res = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "mobile", "target": "+91 98450 21890", "purpose": "login"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["delivery"], "fallback")
+        self.assertEqual(body["gateway_status"], "not_connected")
+        self.assertIn("dev_otp", body)
+
+    def test_send_otp_login_rejects_unknown_account(self):
+        res = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "mobile", "target": "+91 99999 00000", "purpose": "login"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 404)
+
+    @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
+    def test_whatsapp_otp_mobile_login_end_to_end(self, _mock_send):
+        send_res = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "mobile", "target": "+91 98450 21890", "purpose": "login"}),
+            content_type="application/json",
+        )
+        self.assertEqual(send_res.status_code, 200)
+        otp = OTPVerification.objects.get(channel="mobile", target="+91 98450 21890")
+
+        login_res = self.client.post(
+            reverse("accounts:login"),
+            {
+                "action": "otp_login",
+                "identifier": "9845021890",
+                "login_otp": otp.code,
+                "login_role": "rider",
+            },
+        )
+        self.assertRedirects(login_res, reverse("rides:dashboard"))
+        otp.refresh_from_db()
+        self.assertTrue(otp.is_verified)
+
+    @override_settings(DEBUG=False)
+    @patch(
+        "accounts.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "qr_ready",
+            "qr_data_url": "data:image/png;base64,FAKEQR",
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": None,
+        },
+    )
+    @patch(
+        "accounts.views.trigger_gateway_action",
+        return_value=(True, "Reconnecting Baileys gateway..."),
+    )
+    def test_whatsapp_gateway_permissions_and_status_api(self, mock_action, _mock_status):
+        # Anonymous users get non-sensitive status only and cannot reconnect
+        anon_status = self.client.get(reverse("accounts:whatsapp_status")).json()
+        self.assertEqual(anon_status["status"], "qr_ready")
+        self.assertNotIn("qr_data_url", anon_status)
+        self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
+
+        # Regular student cannot access gateway page when DEBUG=False
+        self.client.force_login(self.student)
+        denied_page = self.client.get(reverse("accounts:whatsapp_gateway"))
+        self.assertRedirects(denied_page, reverse("rides:dashboard"))
+        self.assertEqual(self.client.post(reverse("accounts:whatsapp_logout")).status_code, 403)
+
+        # Staff admin can view QR page, inspect qr_data_url, and trigger reconnect
+        self.client.force_login(self.staff)
+        admin_page = self.client.get(reverse("accounts:whatsapp_gateway"))
+        self.assertEqual(admin_page.status_code, 200)
+        self.assertContains(admin_page, "data:image/png;base64,FAKEQR")
+
+        staff_status = self.client.get(reverse("accounts:whatsapp_status")).json()
+        self.assertEqual(staff_status["qr_data_url"], "data:image/png;base64,FAKEQR")
+
+        recon = self.client.post(reverse("accounts:whatsapp_reconnect"))
+        self.assertEqual(recon.status_code, 200)
+        mock_action.assert_called_once_with("reconnect")

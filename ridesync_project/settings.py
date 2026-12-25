@@ -118,3 +118,6 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+BAILEYS_GATEWAY_ENABLED = os.getenv("BAILEYS_GATEWAY_ENABLED", "True").lower() in ("1", "true", "yes")
+BAILEYS_GATEWAY_URL = os.getenv("BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100").rstrip("/")
