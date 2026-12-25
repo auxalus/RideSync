@@ -79,3 +79,19 @@ class ComplaintReport(models.Model):
 
     def __str__(self):
         return f"{self.get_category_display()} ({self.status})"
+
+
+class GmailSMTPConfiguration(models.Model):
+    """Admin-managed Gmail SMTP sender; the app password is encrypted at rest."""
+
+    sender_email = models.EmailField(blank=True)
+    encrypted_app_password = models.TextField(blank=True, editable=False)
+    is_enabled = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Gmail SMTP configuration"
+        verbose_name_plural = "Gmail SMTP configuration"
+
+    def __str__(self):
+        return "Gmail SMTP sender"

@@ -33,8 +33,9 @@ inspection, ride monitoring, and complaint resolution.
 Main User Dashboards      : 2 (Student Dashboard with Host Mode + Admin Dashboard)
 Student-Facing Pages      : 7 (Login/Register, Home Dashboard, Explore Rides,
                               My Commutes, My Garage, Wallet & Pass, My Profile)
-Admin Management Sections : 5 (Overview, Student Verification, Vehicle
-                              Verification, Ride Management, Complaints & Txns)
+Admin Management Sections : 6 (Overview, Student Verification, Vehicle
+                              Verification, Ride Management, Complaints & Txns,
+                              Email OTP (SMTP))
 User Roles                : 2 (Passenger & Ride Host — modes in Student App)
 Native <dialog> Modals    : 10+ (Host a Ride, Booking Confirmation, Boarding PIN,
                               Cancel Ride, Cancel Hosted Pool, Rate Ride,
@@ -74,9 +75,11 @@ RideSync/
 │   ├── urls.py                (Root URL routing)
 │   ├── asgi.py
 │   └── wsgi.py
-├── accounts/                  (Auth, demo OTP verification, profiles, seeding)
+├── accounts/                  (Auth, email/WhatsApp OTP, password reset,
+│                                profiles, seeding)
 │   ├── models.py              (StudentUser, OTPVerification)
-│   ├── views.py               (Login, registration, OTP APIs, logout, profile)
+│   ├── views.py               (Login, registration, OTP and dual-channel
+│   │                            password-reset APIs, logout, profile)
 │   ├── urls.py
 │   ├── admin.py
 │   ├── tests.py
@@ -93,10 +96,14 @@ RideSync/
 │   ├── urls.py
 │   ├── admin.py
 │   └── tests.py
-├── notifications/             (Notifications, complaints, separate Admin UI)
+├── notifications/             (Notifications, complaints, Gmail SMTP,
+│                                separate Admin UI)
 │   ├── models.py              (Notification, ComplaintReport)
+│   ├── email_delivery.py      (SMTP delivery, encrypted Gmail App Password)
+│   ├── migrations/            (Notification and SMTP configuration schema)
 │   ├── context_processors.py  (Global shell notification badge & popover data)
-│   ├── views.py               (Mark read, report submission, Admin Dashboard)
+│   ├── views.py               (Mark read, reports, Admin Dashboard,
+│   │                            Gmail SMTP settings and test email)
 │   ├── urls.py
 │   ├── admin.py
 │   └── tests.py
@@ -107,9 +114,10 @@ RideSync/
 │       └── ridesync.js        (CSRF helpers, toasts, dialog/popover polyfills)
 └── templates/
     ├── base_app.html          (Student sidebar, mobile bottom nav, SOS modal)
-    ├── base_admin.html        (Separate 5-section Campus Admin layout)
+    ├── base_admin.html        (Separate 6-section Campus Admin layout)
     ├── accounts/
-    │   ├── login.html         (8s animated scooter stage + OTP registration)
+    │   ├── login.html         (OTP registration/sign-in + dual-channel
+    │   │                        password reset)
     │   └── profile.html       (Personal/college info, verification, SOS, reviews)
     ├── rides/
     │   ├── dashboard.html     (Home Dashboard: Passenger & Host Mode + modals)
@@ -119,7 +127,8 @@ RideSync/
     ├── wallet/
     │   └── wallet.html        (Balance, Add Money modal, Campus Pass, ledger)
     └── notifications/
-        └── admin_console.html (Overview, Students, Vehicles, Rides, Complaints)
+        └── admin_console.html (Overview, Students, Vehicles, Rides,
+                                 Complaints, Email OTP (SMTP))
 
 
 6. DATABASE SCHEMA (MYSQL: ridesync_db)
@@ -171,6 +180,10 @@ RideSync/
 8) notifications.Notification & notifications.ComplaintReport
    - Tracks unread alerts across bookings/payments/verifications and safety or
      fare complaint investigations with admin notes.
+9) notifications.GmailSMTPConfiguration
+   - Stores the admin-configured Gmail sender, encrypted Google App Password,
+     enabled state, and update time. The encryption key is derived from
+     DJANGO_SECRET_KEY, which must remain private and stable.
 
 
 7. STUDENT APPLICATION PAGES (7 PAGES) & MODALS
@@ -178,7 +191,10 @@ RideSync/
 1) Login / Register (/login/)
    - Sign in by email, username, or mobile + quick demo account buttons
      (Student 1, Student 2, Campus Admin) + student registration gated by
-     6-digit College Email & Mobile OTP verification (demo/simulated OTP).
+     6-digit College Email & Mobile OTP verification. Forgot-password requires
+     separate codes delivered to the verified email and WhatsApp number.
+     Email OTP uses admin-configured Gmail SMTP when enabled; otherwise it uses
+     the configured Django email backend (console by default in development).
 2) Home Dashboard (/dashboard/)
    - Welcome banner, weekly commute & CO2 KPIs, interactive Pune corridor SVG
      map, Passenger Mode (available ride pools, filters, Booking Confirmation
@@ -222,19 +238,24 @@ a dedicated Admin layout (templates/base_admin.html):
    Cancel rides (with automatic rider refund & notification).
 5) Complaints & Reports + Transactions: Open/Investigating vs. Resolved/
    Dismissed tabs, admin resolution notes, and platform transaction audit table.
+6) Email OTP (SMTP): Configure and test Gmail SMTP delivery for registration,
+   sign-in, and password-reset email codes. The App Password is encrypted in
+   the database using DJANGO_SECRET_KEY.
 
 
 9. VERIFICATION & TEST COVERAGE
 --------------------------------------------------------------------------------
 Automated tests cover two-student and admin workflows against MySQL:
-- accounts/tests.py: OTP registration gating, phone login, profile updates.
+- accounts/tests.py: OTP registration gating, phone login, profile updates,
+  email SMTP delivery, and two-channel password reset.
 - rides/tests.py: Join pool -> Boarding PIN -> wallet split -> complete ->
   rate; Host Mode create/pause/resume/cancel pool; Explore filters; multi-
   vehicle garage; full 2-student + 1-admin role separation & page render check.
 - wallet/tests.py: Simulated UPI top-up, insufficient balance guard, Campus Pass.
 - notifications/tests.py: Notifications mark-read, non-staff guard, complaint
   submission, Pending->Verified/Resolved transitions, suspend/reactivate, and
-  admin ride pause.
+  admin ride pause, plus encrypted Gmail SMTP configuration and test-email
+  action.
 
 
 10. LOCAL SETUP & DEMO CREDENTIALS
@@ -258,10 +279,14 @@ Automated tests cover two-student and admin workflows against MySQL:
 
 11. FUTURE ENHANCEMENTS (NOT YET INTEGRATED)
 --------------------------------------------------------------------------------
-- Live GPS telemetry & turn-by-turn routing APIs (Google Maps / Mapbox
-  Directions) replacing the static corridor SVG map.
-- Production SMTP email & SMS OTP gateway (e.g., Twilio / MSG91) replacing the
-  built-in demo OTP verification flow.
+- Live GPS telemetry and Google Maps routing replacing the static corridor SVG
+  map. The current map remains an SVG; Google Maps has not been integrated.
+  A no-billing Maps Demo Key can prototype supported APIs with a documented
+  limit of 100 requests per day per API; standard India-priced Essentials SKUs
+  have separate monthly free-usage caps and require billing.
+- Production SMS OTP delivery (e.g., Twilio / MSG91); email OTP delivery is
+  implemented through admin-configured Gmail SMTP, with the development email
+  console as the default fallback.
 - Live UPI payment gateway webhooks (Razorpay / Cashfree) replacing simulated
   UPI wallet top-ups.
 - Trained ML route-matching & ETA prediction model (scikit-learn / PyTorch)

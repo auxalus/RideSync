@@ -288,64 +288,88 @@
           <!-- Student Registration Fields -->
           <div id="student-register-fields" {% if initial_mode != 'register' %}hidden{% endif %} class="flex flex-col gap-gutter-md">
             <div class="grid grid-cols-2 gap-gutter-sm">
-              <div class="flex flex-col gap-gutter-xs w-full">
+              <div class="field-group flex flex-col gap-gutter-xs w-full">
                 <label for="reg-first-name" class="font-label text-label-md text-light-on-surface">First name</label>
                 <div class="relative flex items-center">
                   <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">person</span>
-                  <input id="reg-first-name" name="first_name" type="text" autocomplete="given-name" placeholder="Aarav" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-first-name" name="first_name" type="text" autocomplete="given-name" enterkeyhint="next" value="{{ form_data.first_name|default:'' }}" placeholder="Aarav" aria-invalid="false" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
               </div>
 
-              <div class="flex flex-col gap-gutter-xs w-full">
+              <div class="field-group flex flex-col gap-gutter-xs w-full">
                 <label for="reg-last-name" class="font-label text-label-md text-light-on-surface">Last name</label>
                 <div class="relative flex items-center">
                   <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">person</span>
-                  <input id="reg-last-name" name="last_name" type="text" autocomplete="family-name" placeholder="Mehta" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-last-name" name="last_name" type="text" autocomplete="family-name" enterkeyhint="next" value="{{ form_data.last_name|default:'' }}" placeholder="Mehta" aria-invalid="false" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
               </div>
             </div>
 
-            <div class="flex flex-col gap-gutter-xs w-full">
-              <label for="reg-gender" class="font-label text-label-md text-light-on-surface">Gender</label>
-              <div class="relative flex items-center">
-                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">wc</span>
-                <select id="reg-gender" name="gender" class="w-full appearance-none bg-none pl-10 pr-10 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 cursor-pointer">
-                  <option value="">Select gender</option>
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                  <option value="other">Other</option>
-                  <option value="prefer_not">Prefer not to say</option>
-                </select>
-                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute right-3 pointer-events-none">expand_more</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+              <div class="field-group flex flex-col gap-gutter-xs w-full">
+                <label for="reg-gender" class="font-label text-label-md text-light-on-surface">Gender</label>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">wc</span>
+                  <select id="reg-gender" name="gender" aria-invalid="false" class="w-full appearance-none bg-none pl-10 pr-10 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 cursor-pointer">
+                    <option value="" disabled {% if not form_data.gender %}selected{% endif %}>Select gender</option>
+                    <option value="female" {% if form_data.gender == 'female' %}selected{% endif %}>Female</option>
+                    <option value="male" {% if form_data.gender == 'male' %}selected{% endif %}>Male</option>
+                    <option value="other" {% if form_data.gender == 'other' %}selected{% endif %}>Other</option>
+                    <option value="prefer_not" {% if form_data.gender == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+                  </select>
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute right-3 pointer-events-none">expand_more</span>
+                </div>
+              </div>
+
+              <div class="field-group flex flex-col gap-gutter-xs w-full">
+                <label for="reg-student-id" class="font-label text-label-md text-light-on-surface">Student ID / PRN <span class="text-light-on-surface-variant font-body">(optional)</span></label>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">badge</span>
+                  <input id="reg-student-id" name="student_id_number" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" value="{{ form_data.student_id_number|default:'' }}" placeholder="IMCC-MCA-2026-099" class="w-full pl-9 pr-2.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
               </div>
             </div>
 
-            <div class="flex flex-col gap-gutter-xs w-full">
+            <div class="field-group flex flex-col gap-gutter-xs w-full">
               <label for="reg-campus" class="font-label text-label-md text-light-on-surface">Campus / College</label>
               <div class="relative flex items-center">
                 <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">school</span>
-                <input id="reg-campus" name="campus" type="text" placeholder="IMCC, Pune" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                <input id="reg-campus" name="campus" type="text" enterkeyhint="next" value="{{ form_data.campus|default:'' }}" placeholder="IMCC, Pune" aria-invalid="false" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
               </div>
             </div>
 
+            <fieldset class="flex flex-col gap-gutter-xs w-full">
+              <legend class="font-label text-label-md text-light-on-surface mb-1">Primary commute mode</legend>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex items-center gap-2 px-3 py-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-surface-container">
+                  <input type="radio" name="preferred_role" value="rider" class="accent-light-primary" {% if form_data.preferred_role != 'owner' %}checked{% endif %}>
+                  <span class="font-label text-label-md text-light-on-surface">Passenger</span>
+                </label>
+                <label class="flex items-center gap-2 px-3 py-2 rounded-md border border-light-outline-variant bg-light-surface-container-lowest cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-surface-container">
+                  <input type="radio" name="preferred_role" value="owner" class="accent-light-primary" {% if form_data.preferred_role == 'owner' %}checked{% endif %}>
+                  <span class="font-label text-label-md text-light-on-surface">Ride Host</span>
+                </label>
+              </div>
+            </fieldset>
+
             <!-- College Email + OTP -->
-            <div class="flex flex-col gap-gutter-xs w-full">
+            <div class="field-group flex flex-col gap-gutter-xs w-full">
               <label for="reg-college-email" class="font-label text-label-md text-light-on-surface">College email</label>
               <div class="flex items-center gap-gutter-sm">
                 <div class="relative flex items-center flex-1">
                   <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">mail</span>
-                  <input id="reg-college-email" name="college_email" type="email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="student@imcc.edu.in" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-college-email" name="college_email" type="email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" value="{{ form_data.college_email|default:'' }}" placeholder="student@imcc.edu.in" aria-invalid="false" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
                 <button type="button" id="send-otp-btn" class="px-3 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
-                  Send OTP
+                  {% if email_otp_verified %}Resend OTP{% else %}Send OTP{% endif %}
                 </button>
               </div>
             </div>
 
-            <div id="otp-verify-row" hidden class="flex flex-col gap-gutter-xs w-full">
+            <div id="otp-verify-row" {% if not email_otp_verified and not form_data.email_otp %}hidden{% endif %} class="flex flex-col gap-gutter-xs w-full">
               <div class="flex items-center justify-between">
                 <label for="reg-otp" class="font-label text-label-md text-light-on-surface">College email OTP</label>
-                <span id="otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                <span id="otp-verified-pill" {% if not email_otp_verified %}hidden{% endif %} class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
                   <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
                   Verified
                 </span>
@@ -354,44 +378,44 @@
               <div class="flex items-center gap-gutter-sm">
                 <div class="relative flex items-center flex-1">
                   <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
-                  <input id="reg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" aria-describedby="email-otp-hint" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-otp" name="email_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" enterkeyhint="next" aria-describedby="email-otp-hint" value="{{ form_data.email_otp|default:'' }}" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
-                <button type="button" id="verify-otp-btn" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
-                  Verify OTP
+                <button type="button" id="verify-otp-btn" {% if email_otp_verified %}disabled{% endif %} class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors disabled:opacity-70">
+                  {% if email_otp_verified %}Verified{% else %}Verify OTP{% endif %}
                 </button>
               </div>
             </div>
 
             <!-- Mobile Number + OTP -->
-            <div class="flex flex-col gap-gutter-xs w-full">
+            <div class="field-group flex flex-col gap-gutter-xs w-full">
               <label for="reg-mobile" class="font-label text-label-md text-light-on-surface">Mobile number</label>
               <div class="flex items-center gap-gutter-sm">
                 <div class="relative flex items-center flex-1">
                   <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
-                  <input id="reg-mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 98450 21890" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" value="{{ form_data.mobile|default:'' }}" placeholder="+91 98450 21890" aria-invalid="false" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
                 <button type="button" id="send-mobile-otp-btn" class="px-3 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
-                  Send OTP
+                  {% if mobile_otp_verified %}Resend OTP{% else %}Send OTP{% endif %}
                 </button>
               </div>
             </div>
 
-            <div id="mobile-otp-verify-row" hidden class="flex flex-col gap-gutter-xs w-full">
+            <div id="mobile-otp-verify-row" {% if not mobile_otp_verified and not form_data.mobile_otp %}hidden{% endif %} class="flex flex-col gap-gutter-xs w-full">
               <div class="flex items-center justify-between">
                 <label for="reg-mobile-otp" class="font-label text-label-md text-light-on-surface">Mobile OTP</label>
-                <span id="mobile-otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                <span id="mobile-otp-verified-pill" {% if not mobile_otp_verified %}hidden{% endif %} class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
                   <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
                   Verified
                 </span>
               </div>
-              <p id="mobile-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit SMS code sent to your mobile.</p>
+              <p id="mobile-otp-hint" class="font-body text-body-sm text-light-on-surface-variant">Enter the 6-digit OTP sent to your WhatsApp.</p>
               <div class="flex items-center gap-gutter-sm">
                 <div class="relative flex items-center flex-1">
                   <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
-                  <input id="reg-mobile-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" aria-describedby="mobile-otp-hint" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                  <input id="reg-mobile-otp" name="mobile_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" enterkeyhint="next" aria-describedby="mobile-otp-hint" value="{{ form_data.mobile_otp|default:'' }}" placeholder="6-digit OTP" class="w-full pl-10 pr-3 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
                 </div>
-                <button type="button" id="verify-mobile-otp-btn" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
-                  Verify OTP
+                <button type="button" id="verify-mobile-otp-btn" {% if mobile_otp_verified %}disabled{% endif %} class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors disabled:opacity-70">
+                  {% if mobile_otp_verified %}Verified{% else %}Verify OTP{% endif %}
                 </button>
               </div>
             </div>
@@ -402,7 +426,7 @@
             <label for="email-input" class="font-label text-label-md text-light-on-surface">Phone or email</label>
             <div class="relative flex items-center">
               <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
-              <input id="email-input" name="identifier" type="text" {% if initial_mode != 'register' %}required{% endif %} value="aarav.mehta@imcc.edu.in" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="+91 98450 21890" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <input id="email-input" name="identifier" type="text" {% if initial_mode != 'register' %}required{% endif %} value="{{ form_data.identifier|default:'aarav.mehta@imcc.edu.in' }}" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="+91 98450 21890" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
             </div>
           </div>
 
@@ -410,36 +434,40 @@
           <div id="password-field-wrap" class="flex flex-col gap-gutter-xs w-full">
             <div class="flex items-center justify-between">
               <label for="password-input" class="font-label text-label-md text-light-on-surface">Password</label>
-              <button type="button" id="forgot-pw-btn" class="font-label text-label-sm text-light-primary hover:underline">Forgot password?</button>
+              <button type="button" id="forgot-pw-btn" {% if initial_mode == 'register' %}hidden{% endif %} class="font-label text-label-sm text-light-primary hover:underline">Forgot password?</button>
             </div>
             <div class="relative flex items-center">
               <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">lock</span>
-              <input id="password-input" name="password" type="password" required value="ridepool2026" autocomplete="current-password" placeholder="Enter password" class="w-full pl-10 pr-11 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <input id="password-input" name="password" type="password" required value="ridepool2026" autocomplete="current-password" enterkeyhint="done" placeholder="Enter password" aria-invalid="false" class="w-full pl-10 pr-11 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
               <button type="button" id="toggle-pw-btn" aria-pressed="false" aria-label="Show password" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
                 <span id="pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
               </button>
             </div>
           </div>
 
-          <!-- Login OTP Input (shown when user clicks "Sign in with OTP") -->
-          <div id="login-otp-field-wrap" hidden class="flex flex-col gap-gutter-xs w-full">
-            <label for="login-otp-input" class="font-label text-label-md text-light-on-surface">One-time passcode (6 digits)</label>
-            <input id="login-otp-input" name="login_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="Enter 6-digit OTP" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+          <!-- Login OTP Input (shown when user clicks "Sign in with WhatsApp / Email OTP") -->
+          <div id="login-otp-field-wrap" {% if initial_mode == 'register' or not initial_otp_login %}hidden{% endif %} class="flex flex-col gap-gutter-xs w-full">
+            <div class="flex items-center justify-between gap-2">
+              <label for="login-otp-input" class="font-label text-label-md text-light-on-surface">WhatsApp / Email OTP (6 digits)</label>
+              <button type="button" id="resend-login-otp-btn" class="font-label text-label-sm text-light-primary hover:underline">Resend OTP</button>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Mobile numbers receive a 6-digit OTP directly on WhatsApp.</p>
+            <input id="login-otp-input" name="login_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" enterkeyhint="done" placeholder="Enter 6-digit OTP" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
           </div>
 
-          <button type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-navy-road focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+          <div id="status-banner" hidden role="status" aria-live="polite" class="p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2">
+            <span id="status-icon" class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span>
+            <span id="status-text" class="font-label text-label-md"></span>
+          </div>
+
+          <button id="auth-submit-btn" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-navy-road focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber disabled:opacity-70">
             <span id="submit-label">{% if initial_mode == 'register' %}Register as Student{% else %}Sign in as Passenger{% endif %}</span>
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
           </button>
         </form>
 
-        <div id="status-banner" hidden role="status" aria-live="polite" class="p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2">
-          <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">check_circle</span>
-          <span id="status-text" class="font-label text-label-md"></span>
-        </div>
-
         <button id="otp-login-toggle-btn" type="button" {% if initial_mode == 'register' %}hidden{% endif %} class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-2.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors">
-          <span>Sign in with OTP</span>
+          <span>Sign in with WhatsApp / Email OTP</span>
         </button>
 
         <p class="font-body text-body-sm text-light-on-surface-variant text-center">
@@ -468,22 +496,81 @@
     </main>
   </div>
 
+  <dialog id="password-reset-dialog" closedby="any" aria-labelledby="password-reset-title" class="w-[calc(100%-2rem)] max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+    <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+      <div>
+        <h2 id="password-reset-title" class="font-headline text-headline-sm">Reset your password</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">We’ll send separate codes to your registered email and WhatsApp.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" aria-label="Close password reset" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </form>
+    </div>
+
+    <div class="flex flex-col gap-3.5 pt-4">
+      <div>
+        <label for="password-reset-identifier" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Account email or mobile number</label>
+        <div class="flex items-center gap-2">
+          <input id="password-reset-identifier" type="text" autocomplete="username" placeholder="Email or mobile number" class="min-w-0 flex-1 px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <button type="button" id="send-password-reset-otps" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">Send codes</button>
+        </div>
+      </div>
+
+      <div id="password-reset-codes" hidden class="flex flex-col gap-3.5">
+        <div>
+          <label for="password-reset-email-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Email OTP</label>
+          <input id="password-reset-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit email code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
+        </div>
+        <div>
+          <label for="password-reset-mobile-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">WhatsApp OTP</label>
+          <input id="password-reset-mobile-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit WhatsApp code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
+        </div>
+        <div>
+          <label for="password-reset-new-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">New password</label>
+          <input id="password-reset-new-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a new password" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        </div>
+        <div>
+          <label for="password-reset-confirm-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Confirm new password</label>
+          <input id="password-reset-confirm-password" type="password" autocomplete="new-password" minlength="8" placeholder="Enter it again" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        </div>
+        <button type="button" id="confirm-password-reset" class="w-full px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Reset password</button>
+      </div>
+
+      <p id="password-reset-status" hidden role="status" aria-live="polite" class="font-label text-label-sm"></p>
+    </div>
+  </dialog>
+
   <script>
     (() => {
       let isSignUp = "{{ initial_mode }}" === "register";
-      let isOtpLogin = false;
+      let isOtpLogin = {{ initial_otp_login|yesno:"true,false" }};
       let currentRole = "rider";
-      let collegeOtpVerified = false;
-      let mobileOtpVerified = false;
+      let collegeOtpVerified = {{ email_otp_verified|yesno:"true,false" }};
+      let mobileOtpVerified = {{ mobile_otp_verified|yesno:"true,false" }};
+      let smsAbortController = null;
 
+      const form = document.getElementById('login-form');
       const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
       const statusBanner = document.getElementById('status-banner');
+      const statusIcon = document.getElementById('status-icon');
       const statusText = document.getElementById('status-text');
+      const submitBtn = document.getElementById('auth-submit-btn');
       const emailInput = document.getElementById('email-input');
       const pwInput = document.getElementById('password-input');
       const pwBtn = document.getElementById('toggle-pw-btn');
       const pwEye = document.getElementById('pw-eye');
+      const forgotPwBtn = document.getElementById('forgot-pw-btn');
+      const passwordResetDialog = document.getElementById('password-reset-dialog');
+      const passwordResetIdentifier = document.getElementById('password-reset-identifier');
+      const passwordResetStatus = document.getElementById('password-reset-status');
       const otpLoginBtn = document.getElementById('otp-login-toggle-btn');
+      const regEmailInput = document.getElementById('reg-college-email');
+      const regMobileInput = document.getElementById('reg-mobile');
+      const regEmailOtpInput = document.getElementById('reg-otp');
+      const regMobileOtpInput = document.getElementById('reg-mobile-otp');
+      const loginOtpInput = document.getElementById('login-otp-input');
       const roleLabels = {
         rider: 'Sign in as Passenger',
         owner: 'Sign in as Ride Host',
@@ -538,6 +625,7 @@
 
       function showNotice(msg, isError = false) {
         statusText.textContent = msg;
+        statusIcon.textContent = isError ? 'error' : 'check_circle';
         statusBanner.className = isError
           ? 'p-3 rounded-md bg-light-error-container text-light-on-error-container flex items-center gap-2'
           : 'p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2';
@@ -553,12 +641,82 @@
           },
           body: JSON.stringify(body),
         });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error(`Verification request failed (HTTP ${res.status}). Please refresh the page and try again.`);
+        }
         const data = await res.json();
         if (!res.ok || !data.ok) {
           throw new Error(data.error || 'Verification request failed');
         }
         return data;
       }
+
+      function stopSmsOtpListener() {
+        if (smsAbortController) {
+          smsAbortController.abort();
+          smsAbortController = null;
+        }
+      }
+
+      async function startSmsOtpListener(targetInput) {
+        if (!targetInput || !('OTPCredential' in window)) return;
+        stopSmsOtpListener();
+        const ac = new AbortController();
+        smsAbortController = ac;
+        try {
+          const otp = await navigator.credentials.get({
+            otp: { transport: ['sms'] },
+            signal: ac.signal,
+          });
+          if (otp && otp.code) targetInput.value = otp.code;
+        } catch (err) {
+          if (!err || err.name !== 'AbortError') {
+            // Silent progressive-enhancement fallback when WebOTP is unavailable
+          }
+        }
+      }
+
+      // Sync aria-invalid after user interaction (:user-invalid + Safari/old fallback)
+      const touched = new WeakSet();
+      function syncFieldValidity(el, interacted = false) {
+        if (!el || !el.matches?.('input, select, textarea') || el.type === 'hidden') return;
+        if (interacted) touched.add(el);
+        const supportsUserInvalid = typeof CSS !== 'undefined' && CSS.supports?.('selector(:user-invalid)');
+        const isInvalid = supportsUserInvalid
+          ? el.matches(':user-invalid')
+          : (touched.has(el) && !el.validity.valid);
+        el.classList.toggle('user-invalid-fallback', !supportsUserInvalid && isInvalid);
+        el.setAttribute('aria-invalid', isInvalid ? 'true' : 'false');
+      }
+
+      form.addEventListener('blur', (e) => syncFieldValidity(e.target, true), true);
+      form.addEventListener('change', (e) => syncFieldValidity(e.target, true), true);
+      form.addEventListener('invalid', (e) => syncFieldValidity(e.target, true), true);
+      form.addEventListener('input', (e) => {
+        if (e.target.hasAttribute('aria-invalid')) syncFieldValidity(e.target, false);
+      });
+
+      function resetEmailOtpVerification() {
+        if (!collegeOtpVerified) return;
+        collegeOtpVerified = false;
+        document.getElementById('otp-verified-pill').hidden = true;
+        const btn = document.getElementById('verify-otp-btn');
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP';
+      }
+
+      function resetMobileOtpVerification() {
+        if (!mobileOtpVerified) return;
+        mobileOtpVerified = false;
+        document.getElementById('mobile-otp-verified-pill').hidden = true;
+        const btn = document.getElementById('verify-mobile-otp-btn');
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP';
+      }
+
+      regEmailInput.addEventListener('input', resetEmailOtpVerification);
+      regMobileInput.addEventListener('input', resetMobileOtpVerification);
 
       function syncAuthView() {
         document.getElementById('auth-action-input').value = isSignUp ? 'register' : (isOtpLogin ? 'otp_login' : 'login');
@@ -576,42 +734,75 @@
         document.getElementById('email-field-wrap').hidden = isSignUp;
         document.getElementById('login-role-tabs-wrap').hidden = isSignUp;
         document.getElementById('demo-accounts-box').hidden = isSignUp;
+        forgotPwBtn.hidden = isSignUp || isOtpLogin;
         otpLoginBtn.hidden = isSignUp;
-        otpLoginBtn.querySelector('span').textContent = isOtpLogin ? 'Sign in with password' : 'Sign in with OTP';
+        otpLoginBtn.querySelector('span').textContent = isOtpLogin ? 'Sign in with password' : 'Sign in with WhatsApp / Email OTP';
 
         document.getElementById('password-field-wrap').hidden = !isSignUp && isOtpLogin;
         document.getElementById('login-otp-field-wrap').hidden = isSignUp || !isOtpLogin;
 
         emailInput.required = !isSignUp;
+        emailInput.disabled = isSignUp;
+        pwInput.disabled = !isSignUp && isOtpLogin;
         pwInput.required = isSignUp || !isOtpLogin;
-        document.getElementById('login-otp-input').required = !isSignUp && isOtpLogin;
+        if (isSignUp) {
+          pwInput.setAttribute('minlength', '6');
+          pwInput.placeholder = 'Create password (min 6 characters)';
+        } else {
+          pwInput.removeAttribute('minlength');
+          pwInput.placeholder = 'Enter password';
+        }
+        loginOtpInput.disabled = isSignUp || !isOtpLogin;
+        loginOtpInput.required = !isSignUp && isOtpLogin;
         pwInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
 
         if (isSignUp && pwInput.value === 'ridepool2026') pwInput.value = '';
         if (!isSignUp && !pwInput.value) pwInput.value = currentRole === 'admin' ? 'admin2026' : 'ridepool2026';
 
         ['reg-first-name', 'reg-last-name', 'reg-gender', 'reg-campus', 'reg-college-email', 'reg-mobile'].forEach((id) => {
-          document.getElementById(id).required = isSignUp;
+          const el = document.getElementById(id);
+          el.required = isSignUp;
+          el.disabled = !isSignUp;
         });
+        ['reg-student-id', 'reg-otp', 'reg-mobile-otp'].forEach((id) => {
+          document.getElementById(id).disabled = !isSignUp;
+        });
+        document.querySelectorAll('input[name="preferred_role"]').forEach((el) => {
+          el.disabled = !isSignUp;
+        });
+      }
+
+      async function sendLoginOtp() {
+        const target = emailInput.value.trim();
+        const channel = target.includes('@') ? 'college_email' : 'mobile';
+        const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel, target, purpose: 'login' });
+        isOtpLogin = true;
+        syncAuthView();
+        loginOtpInput.value = data.dev_otp || '';
+        if (channel === 'mobile') startSmsOtpListener(loginOtpInput);
+        loginOtpInput.focus();
+        showNotice(data.message);
       }
 
       otpLoginBtn.addEventListener('click', async () => {
         if (!isOtpLogin) {
-          const target = emailInput.value.trim();
-          const channel = target.includes('@') ? 'college_email' : 'mobile';
           try {
-            const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel, target });
-            isOtpLogin = true;
-            syncAuthView();
-            if (data.dev_otp) document.getElementById('login-otp-input').value = data.dev_otp;
-            document.getElementById('login-otp-input').focus();
-            showNotice(data.message);
+            await sendLoginOtp();
           } catch (err) {
             showNotice(err.message, true);
           }
         } else {
+          stopSmsOtpListener();
           isOtpLogin = false;
           syncAuthView();
+        }
+      });
+
+      document.getElementById('resend-login-otp-btn').addEventListener('click', async () => {
+        try {
+          await sendLoginOtp();
+        } catch (err) {
+          showNotice(err.message, true);
         }
       });
 
@@ -626,18 +817,89 @@
       document.getElementById('mode-toggle-btn').addEventListener('click', () => {
         isSignUp = !isSignUp;
         isOtpLogin = false;
+        stopSmsOtpListener();
+        statusBanner.hidden = true;
         syncAuthView();
       });
 
-      document.getElementById('forgot-pw-btn').addEventListener('click', () => {
-        showNotice('Password reset instructions sent to your registered college email.');
+      forgotPwBtn.addEventListener('click', () => {
+        passwordResetIdentifier.value = emailInput.value.trim();
+        document.getElementById('password-reset-email-code').value = '';
+        document.getElementById('password-reset-mobile-code').value = '';
+        document.getElementById('password-reset-new-password').value = '';
+        document.getElementById('password-reset-confirm-password').value = '';
+        passwordResetStatus.hidden = true;
+        document.getElementById('password-reset-codes').hidden = true;
+        passwordResetDialog.showModal();
+        passwordResetIdentifier.focus();
+      });
+
+      document.getElementById('send-password-reset-otps').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const codesPanel = document.getElementById('password-reset-codes');
+        button.disabled = true;
+        try {
+          const data = await postAuthApi('{% url "accounts:password_reset_send_otp" %}', {
+            identifier: passwordResetIdentifier.value.trim(),
+          });
+          document.getElementById('password-reset-email-code').value = '';
+          document.getElementById('password-reset-mobile-code').value = '';
+          document.getElementById('password-reset-new-password').value = '';
+          document.getElementById('password-reset-confirm-password').value = '';
+          codesPanel.hidden = false;
+          passwordResetStatus.textContent = data.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-on-surface-variant';
+          passwordResetStatus.hidden = false;
+        } catch (err) {
+          passwordResetStatus.textContent = err.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-error';
+          passwordResetStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById('confirm-password-reset').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const identifier = passwordResetIdentifier.value.trim();
+        button.disabled = true;
+        try {
+          const data = await postAuthApi('{% url "accounts:password_reset_confirm" %}', {
+            identifier,
+            email_code: document.getElementById('password-reset-email-code').value.trim(),
+            mobile_code: document.getElementById('password-reset-mobile-code').value.trim(),
+            password: document.getElementById('password-reset-new-password').value,
+            password_confirm: document.getElementById('password-reset-confirm-password').value,
+          });
+          passwordResetDialog.close();
+          emailInput.value = identifier;
+          pwInput.value = '';
+          showNotice(data.message);
+        } catch (err) {
+          passwordResetStatus.textContent = err.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-error';
+          passwordResetStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      passwordResetDialog.addEventListener('close', () => {
+        ['password-reset-identifier', 'password-reset-email-code', 'password-reset-mobile-code',
+          'password-reset-new-password', 'password-reset-confirm-password'].forEach((id) => {
+          document.getElementById(id).value = '';
+        });
+        passwordResetStatus.hidden = true;
       });
 
       document.getElementById('send-otp-btn').addEventListener('click', async () => {
-        const emailEl = document.getElementById('reg-college-email');
-        const target = emailEl.value.trim();
+        const target = regEmailInput.value.trim();
         try {
-          const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel: 'college_email', target });
+          const data = await postAuthApi('{% url "accounts:send_otp" %}', {
+            channel: 'college_email',
+            target,
+            purpose: 'register',
+          });
           collegeOtpVerified = false;
           document.getElementById('otp-verify-row').hidden = false;
           document.getElementById('otp-verified-pill').hidden = true;
@@ -645,23 +907,22 @@
           const verifyBtn = document.getElementById('verify-otp-btn');
           verifyBtn.disabled = false;
           verifyBtn.textContent = 'Verify OTP';
-          if (data.dev_otp) document.getElementById('reg-otp').value = data.dev_otp;
-          document.getElementById('reg-otp').focus();
+          if (data.dev_otp) regEmailOtpInput.value = data.dev_otp;
+          regEmailOtpInput.focus();
           showNotice(data.message);
         } catch (err) {
           showNotice(err.message, true);
-          emailEl.focus();
+          regEmailInput.focus();
         }
       });
 
       document.getElementById('verify-otp-btn').addEventListener('click', async () => {
-        const target = document.getElementById('reg-college-email').value.trim();
-        const otpInput = document.getElementById('reg-otp');
+        const target = regEmailInput.value.trim();
         try {
           await postAuthApi('{% url "accounts:verify_otp" %}', {
             channel: 'college_email',
             target,
-            code: otpInput.value.trim(),
+            code: regEmailOtpInput.value.trim(),
           });
           collegeOtpVerified = true;
           document.getElementById('otp-verified-pill').hidden = false;
@@ -675,15 +936,18 @@
           );
         } catch (err) {
           showNotice(err.message, true);
-          otpInput.focus();
+          regEmailOtpInput.focus();
         }
       });
 
       document.getElementById('send-mobile-otp-btn').addEventListener('click', async () => {
-        const mobileEl = document.getElementById('reg-mobile');
-        const target = mobileEl.value.trim();
+        const target = regMobileInput.value.trim();
         try {
-          const data = await postAuthApi('{% url "accounts:send_otp" %}', { channel: 'mobile', target });
+          const data = await postAuthApi('{% url "accounts:send_otp" %}', {
+            channel: 'mobile',
+            target,
+            purpose: 'register',
+          });
           mobileOtpVerified = false;
           document.getElementById('mobile-otp-verify-row').hidden = false;
           document.getElementById('mobile-otp-verified-pill').hidden = true;
@@ -691,23 +955,27 @@
           const verifyBtn = document.getElementById('verify-mobile-otp-btn');
           verifyBtn.disabled = false;
           verifyBtn.textContent = 'Verify OTP';
-          if (data.dev_otp) document.getElementById('reg-mobile-otp').value = data.dev_otp;
-          document.getElementById('reg-mobile-otp').focus();
+          if (data.dev_otp) {
+            regMobileOtpInput.value = data.dev_otp;
+          } else {
+            regMobileOtpInput.value = '';
+          }
+          startSmsOtpListener(regMobileOtpInput);
+          regMobileOtpInput.focus();
           showNotice(data.message);
         } catch (err) {
           showNotice(err.message, true);
-          mobileEl.focus();
+          regMobileInput.focus();
         }
       });
 
       document.getElementById('verify-mobile-otp-btn').addEventListener('click', async () => {
-        const target = document.getElementById('reg-mobile').value.trim();
-        const otpInput = document.getElementById('reg-mobile-otp');
+        const target = regMobileInput.value.trim();
         try {
           await postAuthApi('{% url "accounts:verify_otp" %}', {
             channel: 'mobile',
             target,
-            code: otpInput.value.trim(),
+            code: regMobileOtpInput.value.trim(),
           });
           mobileOtpVerified = true;
           document.getElementById('mobile-otp-verified-pill').hidden = false;
@@ -721,15 +989,39 @@
           );
         } catch (err) {
           showNotice(err.message, true);
-          otpInput.focus();
+          regMobileOtpInput.focus();
         }
       });
 
-      document.getElementById('login-form').addEventListener('submit', (e) => {
-        if (isSignUp && (!collegeOtpVerified || !mobileOtpVerified)) {
-          e.preventDefault();
-          showNotice('Please verify both your college email OTP and mobile OTP before registering.', true);
+      form.addEventListener('submit', (e) => {
+        stopSmsOtpListener();
+        if (isSignUp) {
+          const hasEmailCode = /^\d{4,6}$/.test(regEmailOtpInput.value.trim());
+          const hasMobileCode = /^\d{4,6}$/.test(regMobileOtpInput.value.trim());
+          if (!collegeOtpVerified && !hasEmailCode) {
+            e.preventDefault();
+            showNotice('Tap Send OTP on your college email and enter the 6-digit OTP first.', true);
+            const focusTarget = document.getElementById('otp-verify-row').hidden
+              ? document.getElementById('send-otp-btn')
+              : regEmailOtpInput;
+            focusTarget.focus();
+            return;
+          }
+          if (!mobileOtpVerified && !hasMobileCode) {
+            e.preventDefault();
+            showNotice('Tap Send OTP on your mobile number and enter the 6-digit OTP first.', true);
+            const focusTarget = document.getElementById('mobile-otp-verify-row').hidden
+              ? document.getElementById('send-mobile-otp-btn')
+              : regMobileOtpInput;
+            focusTarget.focus();
+            return;
+          }
         }
+        submitBtn.disabled = true;
+      });
+
+      window.addEventListener('pageshow', () => {
+        submitBtn.disabled = false;
       });
 
       syncAuthView();

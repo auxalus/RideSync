@@ -7,10 +7,11 @@
   {% elif active_section == 'vehicles' %}Vehicle Verification
   {% elif active_section == 'rides' %}Ride Management
   {% elif active_section == 'complaints' %}Complaints &amp; Transactions
+  {% elif active_section == 'email' %}Email OTP Settings
   {% else %}Admin Overview{% endif %}
 {% endblock %}
 
-{% block page_subheading %}IMCC Pune Campus Moderation · 5 Management Sections{% endblock %}
+{% block page_subheading %}{% if active_section == 'email' %}Configure Gmail SMTP delivery for account OTPs{% else %}IMCC Pune Campus Moderation · 5 Management Sections{% endif %}{% endblock %}
 
 {% block header_actions %}
 {% if active_section == 'students' or active_section == 'vehicles' or active_section == 'complaints' %}
@@ -382,6 +383,80 @@
       {% endfor %}
     </tbody>
   </table>
+</section>
+{% endif %}
+
+{% if active_section == 'email' %}
+<section class="max-w-3xl bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 lg:p-7">
+  <div class="flex items-start gap-3 pb-4 border-b border-light-outline-variant">
+    <span class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container inline-flex items-center justify-center shrink-0">
+      <span class="material-symbols-outlined" aria-hidden="true">mail</span>
+    </span>
+    <div>
+      <h2 class="font-title text-title-lg text-light-on-surface">Google Gmail SMTP</h2>
+      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+        OTP messages for registration, sign-in, and password reset use this sender when enabled.
+      </p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 py-4">
+    <div class="rounded-lg bg-light-surface-container-low p-3">
+      <p class="font-label text-label-sm text-light-on-surface-variant">Delivery</p>
+      <p class="font-title text-title-md {% if smtp_config.is_enabled %}text-park-green{% else %}text-light-on-surface{% endif %}">
+        {% if smtp_config.is_enabled %}Gmail SMTP enabled{% else %}Not enabled{% endif %}
+      </p>
+    </div>
+    <div class="rounded-lg bg-light-surface-container-low p-3">
+      <p class="font-label text-label-sm text-light-on-surface-variant">App password</p>
+      <p class="font-title text-title-md text-light-on-surface">
+        {% if smtp_app_password_set %}Saved securely{% else %}Not configured{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex flex-col gap-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_email_smtp">
+    <input type="hidden" name="section" value="email">
+    <input type="hidden" name="tab" value="pending">
+
+    <div>
+      <label for="gmail-sender-email" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Google account email</label>
+      <input id="gmail-sender-email" name="sender_email" type="email" required value="{{ smtp_config.sender_email|default:'' }}" autocomplete="username" placeholder="you@gmail.com" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+    </div>
+
+    <div>
+      <label for="gmail-app-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Google App Password</label>
+      <input id="gmail-app-password" name="app_password" type="password" maxlength="256" autocomplete="new-password" placeholder="{% if smtp_app_password_set %}Leave blank to keep the saved password{% else %}Paste the 16-character app password{% endif %}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+        Use a Google App Password, not your normal Google password. It is encrypted before storage and never shown again.
+      </p>
+    </div>
+
+    <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+      <input type="checkbox" name="smtp_enabled" class="accent-light-primary" {% if smtp_config.is_enabled %}checked{% endif %}>
+      Enable Gmail SMTP for OTP emails
+    </label>
+
+    <div class="flex flex-wrap gap-2 pt-2 border-t border-light-outline-variant">
+      <button type="submit" class="px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Save email settings</button>
+    </div>
+  </form>
+
+  <form method="POST" action="{% url 'notifications:admin_console' %}" class="pt-3">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="test_email_smtp">
+    <input type="hidden" name="section" value="email">
+    <input type="hidden" name="tab" value="pending">
+    <button type="submit" {% if not smtp_config.is_enabled %}disabled{% endif %} class="px-4 py-2.5 rounded-md border border-light-outline-variant font-label text-label-md enabled:hover:bg-light-surface-container-low disabled:opacity-50">
+      Send test email to configured Gmail account
+    </button>
+  </form>
+
+  <aside class="mt-4 rounded-lg bg-light-surface-container-low p-3.5 font-body text-body-sm text-light-on-surface-variant">
+    Enable 2-Step Verification on your Google account, then create an App Password in Google Account security settings. Gmail uses smtp.gmail.com on port 587 with TLS.
+  </aside>
 </section>
 {% endif %}
 

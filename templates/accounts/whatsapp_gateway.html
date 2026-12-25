@@ -1,0 +1,190 @@
+{% extends "base_admin.html" %}
+
+{% block title %}RideSync Admin — WhatsApp OTP (Baileys QR){% endblock %}
+
+{% block page_heading %}WhatsApp OTP Gateway (Baileys QR){% endblock %}
+
+{% block page_subheading %}Admin-only WhatsApp Linked Devices pairing for student OTP delivery{% endblock %}
+
+{% block header_actions %}
+<span id="gw-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm {% if gateway.status == 'connected' %}bg-light-secondary-container text-light-on-secondary-container{% elif gateway.status == 'qr_ready' %}bg-amber text-light-tertiary font-bold{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+  <span id="gw-status-dot" class="w-2 h-2 rounded-full {% if gateway.status == 'connected' %}bg-park-green{% elif gateway.status == 'qr_ready' %}bg-light-tertiary{% else %}bg-light-error{% endif %}"></span>
+  <span id="gw-status-text">{{ gateway.status|upper }}</span>
+</span>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <!-- Left: Admin-Only Live QR Pairing Card -->
+  <section class="lg:col-span-6 bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="font-title text-title-lg text-light-on-surface">Admin Device Pairing</h2>
+        <p class="font-mono text-body-sm text-light-on-surface-variant">{{ gateway_url }}</p>
+      </div>
+      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-navy-road text-amber font-label text-label-sm">
+        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">lock</span>
+        Admin Only
+      </span>
+    </div>
+
+    <!-- QR Image / Connected View / Offline State -->
+    <div class="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-6 flex flex-col items-center justify-center text-center min-h-[290px]">
+      <div id="gw-connected-box" {% if gateway.status != 'connected' %}hidden{% endif %} class="flex flex-col items-center gap-3">
+        <div class="w-16 h-16 rounded-full bg-light-secondary-container text-park-green flex items-center justify-center">
+          <span class="material-symbols-outlined text-[36px]" aria-hidden="true">verified_user</span>
+        </div>
+        <div>
+          <p class="font-headline text-title-lg text-light-on-surface">WhatsApp Linked &amp; Ready</p>
+          <p id="gw-connected-meta" class="font-body text-body-md text-light-on-surface-variant mt-1">
+            {{ gateway.connected_name|default:"RideSync WhatsApp" }}{% if gateway.connected_phone %} · +{{ gateway.connected_phone }}{% endif %}
+          </p>
+        </div>
+        <p class="font-body text-body-sm text-light-on-surface-variant max-w-xs">
+          Your linked WhatsApp account is actively sending 6-digit OTPs when students register or sign in with their mobile number.
+        </p>
+      </div>
+
+      <div id="gw-qr-box" {% if gateway.status != 'qr_ready' or not gateway.qr_data_url %}hidden{% endif %} class="flex flex-col items-center gap-3">
+        <img id="gw-qr-img" src="{{ gateway.qr_data_url|default:'' }}" alt="Baileys WhatsApp QR code" class="w-56 h-56 rounded-lg border border-light-outline-variant bg-white p-2 shadow-sm">
+        <p class="font-body text-body-sm text-light-on-surface-variant max-w-xs">
+          Open <strong>WhatsApp</strong> on your phone → <strong>Linked Devices</strong> → <strong>Link a Device</strong> and scan this QR code.
+        </p>
+      </div>
+
+      <div id="gw-waiting-box" {% if gateway.status == 'connected' or gateway.status == 'qr_ready' and gateway.qr_data_url %}hidden{% endif %} class="flex flex-col items-center gap-3">
+        <span class="material-symbols-outlined text-[40px] text-light-on-surface-variant" aria-hidden="true">sync_problem</span>
+        <p id="gw-waiting-title" class="font-headline text-title-md text-light-on-surface">
+          {% if gateway.status == 'offline' %}Baileys Gateway Service Offline{% else %}Waiting for QR Code...{% endif %}
+        </p>
+        <p id="gw-error-text" class="font-body text-body-sm text-light-on-surface-variant max-w-xs">
+          {{ gateway.last_error|default:"Start the Baileys Node server on port 3100 to display the live WhatsApp QR code." }}
+        </p>
+        <code class="px-3 py-1.5 rounded bg-navy-road text-amber font-mono text-body-sm">npm --prefix whatsapp_gateway start</code>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button type="button" id="gw-reconnect-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+        <span>Refresh QR</span>
+      </button>
+      <button type="button" id="gw-logout-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md hover:opacity-90 transition-opacity">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link_off</span>
+        <span>Unlink Device</span>
+      </button>
+    </div>
+    <p id="gw-action-status" hidden role="status" class="font-label text-label-sm text-light-primary"></p>
+  </section>
+
+  <!-- Right: Admin Test OTP & Pairing Notes -->
+  <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+    <section class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-4">
+      <h2 class="font-title text-title-lg text-light-on-surface">Send Test WhatsApp OTP</h2>
+      <p class="font-body text-body-sm text-light-on-surface-variant">
+        Verify delivery after scanning the QR code by sending a live 6-digit OTP to any WhatsApp number.
+      </p>
+      <form method="POST" action="{% url 'accounts:whatsapp_gateway' %}" class="flex flex-col gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="test_otp">
+        <div class="flex flex-col gap-1">
+          <label for="test-phone-input" class="font-label text-label-md text-light-on-surface">Recipient WhatsApp Number</label>
+          <input id="test-phone-input" name="test_phone" type="tel" required placeholder="+91 98450 21890" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+        </div>
+        <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-park-green text-white font-label text-label-md hover:opacity-95 transition-opacity">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          <span>Send Live WhatsApp OTP</span>
+        </button>
+      </form>
+    </section>
+
+    <section class="bg-[#0F172A] text-light-on-primary rounded-xl border border-light-on-primary/15 p-6 flex flex-col gap-3">
+      <h2 class="font-title text-title-lg text-amber">Admin-Only Security &amp; Flow</h2>
+      <ol class="list-decimal list-inside flex flex-col gap-2 font-body text-body-sm text-light-on-primary/85">
+        <li>This QR pairing panel is restricted strictly to authenticated <span class="font-mono text-amber">Admin (is_staff)</span> accounts and never appears on student login screens.</li>
+        <li>Once scanned, session credentials remain persisted locally in <span class="font-mono text-amber">whatsapp_gateway/auth_info_baileys/</span> so you stay paired across restarts.</li>
+        <li>Students entering their phone number on <span class="font-mono text-amber">/login/</span> automatically trigger OTP delivery from your paired WhatsApp session.</li>
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const badge = document.getElementById('gw-status-badge');
+    const dot = document.getElementById('gw-status-dot');
+    const statusText = document.getElementById('gw-status-text');
+    const connectedBox = document.getElementById('gw-connected-box');
+    const connectedMeta = document.getElementById('gw-connected-meta');
+    const qrBox = document.getElementById('gw-qr-box');
+    const qrImg = document.getElementById('gw-qr-img');
+    const waitingBox = document.getElementById('gw-waiting-box');
+    const waitingTitle = document.getElementById('gw-waiting-title');
+    const errorText = document.getElementById('gw-error-text');
+    const actionStatus = document.getElementById('gw-action-status');
+
+    function applyState(data) {
+      const st = data.status || 'offline';
+      statusText.textContent = st.toUpperCase();
+      if (st === 'connected') {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
+        dot.className = 'w-2 h-2 rounded-full bg-park-green';
+        connectedBox.hidden = false;
+        qrBox.hidden = true;
+        waitingBox.hidden = true;
+        connectedMeta.textContent = `${data.connected_name || 'RideSync WhatsApp'}${data.connected_phone ? ' · +' + data.connected_phone : ''}`;
+      } else if (st === 'qr_ready' && data.qr_data_url) {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-amber text-light-tertiary font-bold';
+        dot.className = 'w-2 h-2 rounded-full bg-light-tertiary';
+        connectedBox.hidden = true;
+        qrBox.hidden = false;
+        waitingBox.hidden = true;
+        if (qrImg.src !== data.qr_data_url) qrImg.src = data.qr_data_url;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+        dot.className = 'w-2 h-2 rounded-full bg-light-error';
+        connectedBox.hidden = true;
+        qrBox.hidden = true;
+        waitingBox.hidden = false;
+        waitingTitle.textContent = st === 'offline' ? 'Baileys Gateway Service Offline' : 'Generating Baileys QR...';
+        errorText.textContent = data.last_error || 'Waiting for Baileys gateway response...';
+      }
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch('{% url "accounts:whatsapp_status" %}', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        applyState(data);
+      } catch {
+        // Keep current view on transient poll errors
+      }
+    }
+
+    async function triggerAction(url) {
+      actionStatus.hidden = false;
+      actionStatus.textContent = 'Updating Baileys WhatsApp session...';
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': csrfToken },
+        });
+        const data = await res.json();
+        actionStatus.textContent = data.message || data.error || 'Updated.';
+        setTimeout(pollStatus, 700);
+      } catch (err) {
+        actionStatus.textContent = err.message || 'Gateway request failed.';
+      }
+    }
+
+    document.getElementById('gw-reconnect-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_reconnect" %}'));
+    document.getElementById('gw-logout-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_logout" %}'));
+
+    setInterval(pollStatus, 2500);
+  })();
+</script>
+{% endblock %}

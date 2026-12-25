@@ -1,5 +1,9 @@
+import smtplib
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import JsonResponse
@@ -9,9 +13,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import StudentUser
+from .email_delivery import EmailCredentialError, encrypt_app_password, send_email
 from rides.models import RideBooking, RidePool, Vehicle
 from wallet.models import WalletAccount, WalletTransaction
-from .models import ComplaintReport, Notification
+from .models import ComplaintReport, GmailSMTPConfiguration, Notification
 
 
 @login_required
@@ -68,7 +73,7 @@ def submit_report_view(request):
 
 @login_required
 def admin_console_view(request):
-    """Dedicated 5-section RideSync Admin Dashboard."""
+    """Dedicated RideSync Admin Dashboard."""
     if not request.user.is_staff:
         messages.error(
             request,
@@ -77,7 +82,9 @@ def admin_console_view(request):
         return redirect("rides:dashboard")
 
     active_section = request.GET.get("section", "overview")
-    if active_section not in ("overview", "students", "vehicles", "rides", "complaints"):
+    if active_section == "whatsapp":
+        return redirect("accounts:whatsapp_gateway")
+    if active_section not in ("overview", "students", "vehicles", "rides", "complaints", "email"):
         active_section = "overview"
 
     active_tab = request.GET.get("tab", "pending")
@@ -91,7 +98,7 @@ def admin_console_view(request):
         action = request.POST.get("action")
         return_section = request.POST.get("section", active_section)
         return_tab = request.POST.get("tab", "pending")
-        if return_section not in ("overview", "students", "vehicles", "rides", "complaints"):
+        if return_section not in ("overview", "students", "vehicles", "rides", "complaints", "email"):
             return_section = "overview"
         if return_tab not in ("pending", "verified"):
             return_tab = "pending"
@@ -188,6 +195,57 @@ def admin_console_view(request):
                 report.save(update_fields=["status", "admin_notes", "updated_at"])
                 messages.success(request, f"Report #{report.id} updated to {new_status}.")
 
+        elif action == "save_email_smtp":
+            config, _ = GmailSMTPConfiguration.objects.get_or_create(pk=1)
+            sender_email = request.POST.get("sender_email", "").strip().lower()
+            app_password = "".join(request.POST.get("app_password", "").split())
+            enabled = request.POST.get("smtp_enabled") == "on"
+
+            try:
+                if sender_email:
+                    validate_email(sender_email)
+                if enabled and not sender_email:
+                    raise ValidationError("Enter the Gmail address used to send OTP emails.")
+                if enabled and not app_password and not config.encrypted_app_password:
+                    raise ValidationError("Enter a Google App Password before enabling SMTP.")
+                if len(app_password) > 256:
+                    raise ValidationError("The Google App Password is too long.")
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                config.sender_email = sender_email
+                if app_password:
+                    config.encrypted_app_password = encrypt_app_password(app_password)
+                config.is_enabled = enabled
+                config.save()
+                messages.success(
+                    request,
+                    "Gmail SMTP settings saved. OTP emails will use this sender."
+                    if enabled
+                    else "Gmail SMTP settings saved and disabled.",
+                )
+
+        elif action == "test_email_smtp":
+            config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
+            if not config or not config.sender_email or not config.encrypted_app_password:
+                messages.error(request, "Save and enable Gmail SMTP settings before sending a test email.")
+            else:
+                try:
+                    sent, _ = send_email(
+                        "RideSync SMTP test",
+                        "Your Gmail SMTP configuration is working.",
+                        config.sender_email,
+                    )
+                except (EmailCredentialError, OSError, smtplib.SMTPException):
+                    sent = 0
+                if sent:
+                    messages.success(request, f"Test email sent to {config.sender_email}.")
+                else:
+                    messages.error(
+                        request,
+                        "SMTP test failed. Check the Gmail address and Google App Password.",
+                    )
+
         return redirect(f"{reverse('notifications:admin_console')}?section={return_section}&tab={return_tab}")
 
     all_students = StudentUser.objects.filter(is_staff=False).order_by("-date_joined")
@@ -220,6 +278,7 @@ def admin_console_view(request):
     recent_transactions = WalletTransaction.objects.select_related("wallet__user").order_by("-created_at")[:15]
     total_co2 = StudentUser.objects.aggregate(total=Sum("co2_saved_kg"))["total"] or 0
     total_wallet_volume = WalletTransaction.objects.aggregate(total=Sum("amount"))["total"] or 0
+    smtp_config = GmailSMTPConfiguration.objects.filter(pk=1).first()
 
     stats = {
         "total_students": all_students.count(),
@@ -260,5 +319,7 @@ def admin_console_view(request):
             "open_reports": open_reports,
             "resolved_reports": resolved_reports,
             "recent_transactions": recent_transactions,
+            "smtp_config": smtp_config,
+            "smtp_app_password_set": bool(smtp_config and smtp_config.encrypted_app_password),
         },
     )

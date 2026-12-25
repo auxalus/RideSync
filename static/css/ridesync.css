@@ -17,6 +17,20 @@
   display: none !important;
 }
 
+/* Validation styling only after interaction (:user-invalid + JS fallback) */
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+  border-color: #BA1A1A;
+  background-color: #FFF8F7;
+}
+
+.field-error-msg {
+  display: none;
+}
+
+.field-group:has(:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback)) .field-error-msg {
+  display: block;
+}
+
 .visually-hidden {
   position: absolute;
   clip-path: inset(50%);

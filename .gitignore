@@ -15,6 +15,10 @@ db.sqlite3
 media/
 staticfiles/
 
+# WhatsApp Baileys Gateway
+whatsapp_gateway/node_modules/
+whatsapp_gateway/auth_info_baileys/
+
 # OS & Editors
 .DS_Store
 .vscode/
