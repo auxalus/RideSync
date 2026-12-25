@@ -1,0 +1,760 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideSync — Sign In</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'navy-road': '#1D2948',
+        'amber': '#F9BB65',
+        'amber-deep': '#9F6D1D',
+        'park-green': '#437742',
+        'terracotta': '#E86A42',
+        'light-primary': '#071432',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D2948',
+        'light-on-primary-container': '#8590B5',
+        'light-secondary': '#366936',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B4EEAE',
+        'light-on-secondary-container': '#3A6E3A',
+        'light-tertiary': '#221300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#3D2500',
+        'light-on-tertiary-container': '#BD8736',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FC',
+        'light-on-background': '#1B1B1E',
+        'light-surface': '#FBF8FC',
+        'light-surface-dim': '#DBD9DC',
+        'light-surface-bright': '#FBF8FC',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F6',
+        'light-surface-container': '#F0EDF0',
+        'light-surface-container-high': '#EAE7EA',
+        'light-surface-container-highest': '#E4E2E5',
+        'light-on-surface': '#1B1B1E',
+        'light-surface-variant': '#E2E2EB',
+        'light-on-surface-variant': '#45464E',
+        'light-outline': '#76777E',
+        'light-outline-variant': '#C6C6CF',
+        'light-inverse-surface': '#303033',
+        'light-inverse-on-surface': '#F2F0F3',
+        'light-inverse-primary': '#BAC6ED',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#BAC6ED',
+        'dark-on-primary': '#242F4F',
+        'dark-primary-container': '#1D2948',
+        'dark-on-primary-container': '#8590B5',
+        'dark-secondary': '#9CD596',
+        'dark-on-secondary': '#01390C',
+        'dark-secondary-container': '#205323',
+        'dark-on-secondary-container': '#8EC689',
+        'dark-tertiary': '#F9BB65',
+        'dark-on-tertiary': '#452B00',
+        'dark-tertiary-container': '#3D2500',
+        'dark-on-tertiary-container': '#BD8736',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131316',
+        'dark-on-background': '#E4E2E5',
+        'dark-surface': '#131316',
+        'dark-surface-dim': '#131316',
+        'dark-surface-bright': '#39393B',
+        'dark-surface-container-lowest': '#0E0E10',
+        'dark-surface-container-low': '#1B1B1E',
+        'dark-surface-container': '#1F1F22',
+        'dark-surface-container-high': '#2A2A2C',
+        'dark-surface-container-highest': '#343437',
+        'dark-on-surface': '#E4E2E5',
+        'dark-surface-variant': '#45464E',
+        'dark-on-surface-variant': '#C6C6CF',
+        'dark-outline': '#8F9098',
+        'dark-outline-variant': '#45464E',
+        'dark-inverse-surface': '#E4E2E5',
+        'dark-inverse-on-surface': '#303033',
+        'dark-inverse-primary': '#525E80',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Sofia Sans Semi Condensed"', 'sans-serif'],
+        'headline': ['"Sofia Sans Semi Condensed"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.75px', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-sm': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Sofia+Sans+Semi+Condensed:wght@700;800&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    @keyframes roadScroll {
+      0% { transform: translateY(-50%); }
+      100% { transform: translateY(0%); }
+    }
+    @keyframes scooterFloat {
+      0%, 100% { transform: translate(-50%, -50%) translateY(0px) rotate(0deg); }
+      25% { transform: translate(-50%, -50%) translateY(-2px) rotate(-0.8deg); }
+      75% { transform: translate(-50%, -50%) translateY(2px) rotate(0.8deg); }
+    }
+    @keyframes beamPulse {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 0.92; }
+    }
+    .road-loop-track {
+      animation: roadScroll 8s linear infinite;
+      will-change: transform;
+    }
+    .scooter-rig {
+      transform: translate(-50%, -50%);
+    }
+    .headlight-beam {
+      animation: beamPulse 2.4s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .road-loop-track, .scooter-rig, .headlight-beam {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-[1024px] antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="relative min-h-[1024px] w-full overflow-hidden flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Seamless 8-Second Looping Top-Down Scooter Ride Background -->
+    <div class="absolute inset-0 overflow-hidden bg-navy-road pointer-events-none" aria-hidden="true">
+      <!-- Scrolling 200%-height world track for seamless 8s loop -->
+      <div class="road-loop-track absolute inset-x-0 top-0 h-[200%] w-full">
+        <!-- Tile 1 (Top half) -->
+        <svg viewBox="0 0 1280 1024" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <!-- Asphalt Road Base -->
+          <rect width="1280" height="1024" fill="#1D2948"></rect>
+          <!-- Left Sidewalk & Urban Buildings -->
+          <rect x="0" y="0" width="240" height="1024" fill="#2A375B"></rect>
+          <rect x="232" y="0" width="12" height="1024" fill="#46547C"></rect>
+          <!-- Building Blocks Left -->
+          <rect x="18" y="40" width="170" height="190" rx="8" fill="#E86A42"></rect>
+          <rect x="34" y="56" width="138" height="158" rx="4" fill="#D45732"></rect>
+          <rect x="18" y="270" width="185" height="220" rx="8" fill="#7C85A8"></rect>
+          <rect x="36" y="290" width="149" height="180" rx="4" fill="#636C8E"></rect>
+          <rect x="24" y="530" width="160" height="180" rx="8" fill="#E9B44C"></rect>
+          <rect x="40" y="548" width="128" height="144" rx="4" fill="#D59E38"></rect>
+          <rect x="18" y="750" width="180" height="230" rx="8" fill="#E86A42"></rect>
+          <rect x="36" y="770" width="144" height="190" rx="4" fill="#C94E2B"></rect>
+
+          <!-- Right Park & Sidewalk -->
+          <rect x="1020" y="0" width="260" height="1024" fill="#2F7A6F"></rect>
+          <rect x="1008" y="0" width="14" height="1024" fill="#46547C"></rect>
+          <!-- Park Trees & Streetlamps Right -->
+          <circle cx="1115" cy="110" r="56" fill="#437742"></circle>
+          <circle cx="1130" cy="95" r="38" fill="#599457"></circle>
+          <circle cx="1160" cy="340" r="64" fill="#366936"></circle>
+          <circle cx="1145" cy="328" r="42" fill="#4F834D"></circle>
+          <circle cx="1110" cy="610" r="52" fill="#437742"></circle>
+          <circle cx="1125" cy="596" r="34" fill="#599457"></circle>
+          <circle cx="1155" cy="860" r="60" fill="#366936"></circle>
+          <circle cx="1140" cy="848" r="40" fill="#4F834D"></circle>
+
+          <!-- Streetlamp warm pools -->
+          <circle cx="1015" cy="220" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="220" r="8" fill="#F9BB65"></circle>
+          <circle cx="1015" cy="730" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="730" r="8" fill="#F9BB65"></circle>
+
+          <!-- Center Lane Dashed Markings -->
+          <g fill="#F9BB65" opacity="0.82">
+            <rect x="636" y="30" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="158" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="286" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="414" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="542" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="670" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="798" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="926" width="8" height="72" rx="4"></rect>
+          </g>
+
+          <!-- Subtle Speed Streaks -->
+          <g opacity="0.35">
+            <rect x="360" y="90" width="4" height="58" rx="2" fill="#8590B5"></rect>
+            <rect x="470" y="320" width="4" height="84" rx="2" fill="#F9BB65"></rect>
+            <rect x="810" y="180" width="4" height="64" rx="2" fill="#8590B5"></rect>
+            <rect x="890" y="540" width="4" height="76" rx="2" fill="#E86A42"></rect>
+            <rect x="395" y="680" width="4" height="68" rx="2" fill="#F9BB65"></rect>
+            <rect x="760" y="840" width="4" height="54" rx="2" fill="#8590B5"></rect>
+          </g>
+        </svg>
+
+        <!-- Tile 2 (Bottom half — identical for seamless wrap) -->
+        <svg viewBox="0 0 1280 1024" preserveAspectRatio="xMidYMid slice" class="w-full h-1/2 block">
+          <rect width="1280" height="1024" fill="#1D2948"></rect>
+          <rect x="0" y="0" width="240" height="1024" fill="#2A375B"></rect>
+          <rect x="232" y="0" width="12" height="1024" fill="#46547C"></rect>
+          <rect x="18" y="40" width="170" height="190" rx="8" fill="#E86A42"></rect>
+          <rect x="34" y="56" width="138" height="158" rx="4" fill="#D45732"></rect>
+          <rect x="18" y="270" width="185" height="220" rx="8" fill="#7C85A8"></rect>
+          <rect x="36" y="290" width="149" height="180" rx="4" fill="#636C8E"></rect>
+          <rect x="24" y="530" width="160" height="180" rx="8" fill="#E9B44C"></rect>
+          <rect x="40" y="548" width="128" height="144" rx="4" fill="#D59E38"></rect>
+          <rect x="18" y="750" width="180" height="230" rx="8" fill="#E86A42"></rect>
+          <rect x="36" y="770" width="144" height="190" rx="4" fill="#C94E2B"></rect>
+
+          <rect x="1020" y="0" width="260" height="1024" fill="#2F7A6F"></rect>
+          <rect x="1008" y="0" width="14" height="1024" fill="#46547C"></rect>
+          <circle cx="1115" cy="110" r="56" fill="#437742"></circle>
+          <circle cx="1130" cy="95" r="38" fill="#599457"></circle>
+          <circle cx="1160" cy="340" r="64" fill="#366936"></circle>
+          <circle cx="1145" cy="328" r="42" fill="#4F834D"></circle>
+          <circle cx="1110" cy="610" r="52" fill="#437742"></circle>
+          <circle cx="1125" cy="596" r="34" fill="#599457"></circle>
+          <circle cx="1155" cy="860" r="60" fill="#366936"></circle>
+          <circle cx="1140" cy="848" r="40" fill="#4F834D"></circle>
+
+          <circle cx="1015" cy="220" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="220" r="8" fill="#F9BB65"></circle>
+          <circle cx="1015" cy="730" r="46" fill="#F9BB65" opacity="0.22"></circle>
+          <circle cx="1015" cy="730" r="8" fill="#F9BB65"></circle>
+
+          <g fill="#F9BB65" opacity="0.82">
+            <rect x="636" y="30" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="158" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="286" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="414" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="542" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="670" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="798" width="8" height="72" rx="4"></rect>
+            <rect x="636" y="926" width="8" height="72" rx="4"></rect>
+          </g>
+
+          <g opacity="0.35">
+            <rect x="360" y="90" width="4" height="58" rx="2" fill="#8590B5"></rect>
+            <rect x="470" y="320" width="4" height="84" rx="2" fill="#F9BB65"></rect>
+            <rect x="810" y="180" width="4" height="64" rx="2" fill="#8590B5"></rect>
+            <rect x="890" y="540" width="4" height="76" rx="2" fill="#E86A42"></rect>
+            <rect x="395" y="680" width="4" height="68" rx="2" fill="#F9BB65"></rect>
+            <rect x="760" y="840" width="4" height="54" rx="2" fill="#8590B5"></rect>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Top-Down Scooter with Captain & Pillion Rider (Fixed in place) -->
+      <div class="scooter-rig absolute left-[50%] top-[50%] w-40 h-64">
+        <svg viewBox="0 0 160 260" class="w-full h-full drop-shadow-xl">
+          <!-- Warm Headlight Cone -->
+          <polygon points="80,58 32,0 128,0" fill="#F9BB65" opacity="0.28" class="headlight-beam"></polygon>
+          <!-- Scooter Shadow -->
+          <ellipse cx="80" cy="148" rx="26" ry="56" fill="#0D1A39" opacity="0.55"></ellipse>
+          <!-- Front Wheel -->
+          <rect x="73" y="52" width="14" height="28" rx="6" fill="#131316"></rect>
+          <!-- Rear Wheel -->
+          <rect x="73" y="176" width="14" height="28" rx="6" fill="#131316"></rect>
+          <!-- Scooter Body -->
+          <path d="M58 92 C58 72, 102 72, 102 92 L106 168 C106 188, 54 188, 54 168 Z" fill="#F5F3F6"></path>
+          <path d="M64 102 L96 102 L98 164 L62 164 Z" fill="#1D2948"></path>
+          <!-- Handlebars & Mirrors -->
+          <rect x="44" y="78" width="72" height="7" rx="3.5" fill="#C6C6CF"></rect>
+          <circle cx="44" cy="76" r="5" fill="#1B1B1E"></circle>
+          <circle cx="116" cy="76" r="5" fill="#1B1B1E"></circle>
+          <!-- Headlight -->
+          <ellipse cx="80" cy="68" rx="9" ry="5" fill="#F9BB65"></ellipse>
+          <!-- Captain Shoulders & Helmet (Amber/Coral) -->
+          <ellipse cx="80" cy="116" rx="24" ry="14" fill="#3A4667"></ellipse>
+          <circle cx="80" cy="110" r="15" fill="#E86A42"></circle>
+          <path d="M69 102 Q80 94 91 102" stroke="#F9BB65" stroke-width="3" fill="none" stroke-linecap="round"></path>
+          <!-- Pillion Buddy Shoulders & Helmet (Park Green) -->
+          <ellipse cx="80" cy="154" rx="22" ry="13" fill="#46547C"></ellipse>
+          <circle cx="80" cy="148" r="14" fill="#437742"></circle>
+          <path d="M70 141 Q80 134 90 141" stroke="#B4EEAE" stroke-width="2.5" fill="none" stroke-linecap="round"></path>
+          <!-- Tail Light -->
+          <rect x="72" y="188" width="16" height="5" rx="2.5" fill="#BA1A1A"></rect>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Left Brand & Live Pool Telemetry Column -->
+    <div class="relative z-10 flex-1 flex flex-col justify-between p-8 lg:p-12 text-light-on-primary">
+      <header class="flex items-center justify-between">
+        <div class="inline-flex items-center gap-3 bg-navy-road/90 border border-light-on-primary/15 px-4 py-2.5 rounded-full">
+          <span class="w-8 h-8 rounded-full bg-amber text-light-tertiary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+          </span>
+          <span class="font-headline text-headline-sm text-light-on-primary tracking-tight">RideSync</span>
+        </div>
+
+        <div class="hidden sm:inline-flex items-center gap-2 bg-navy-road/90 border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Live network" class="inline-block w-2.5 h-2.5 rounded-full bg-park-green"></span>
+          <span class="font-mono text-mono-md text-light-on-primary tabular-nums">142 live bike pools</span>
+        </div>
+      </header>
+
+      <div class="max-w-sm mt-auto mb-6 py-6 px-6 rounded-xl bg-navy-road border border-light-on-primary/15">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber text-light-tertiary mb-4">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
+          <span class="font-label text-label-sm">Seamless 8s ride loop</span>
+        </div>
+        <h1 class="font-display text-display-lg text-light-on-primary text-balance mb-4">
+          Share the two-wheeler lane. Split every commute.
+        </h1>
+        <p class="font-body text-body-lg text-light-on-primary text-pretty">
+          Match with verified daily riders and bike owners along your exact corridor in under two minutes.
+        </p>
+      </div>
+
+      <footer class="flex flex-wrap items-center gap-3 text-light-on-primary">
+        <div class="flex items-center gap-2 bg-navy-road border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">verified_user</span>
+          <span class="font-body text-body-sm">Helmet-verified captains</span>
+        </div>
+        <div class="flex items-center gap-2 bg-navy-road border border-light-on-primary/15 px-3.5 py-2 rounded-full">
+          <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">eco</span>
+          <span class="font-body text-body-sm tabular-nums">68% lower commute cost</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Right Elevated Sign-In / Sign-Up Card -->
+    <main class="relative z-10 w-full lg:w-[500px] flex items-center justify-center p-6 lg:p-10">
+      <section class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-8 shadow-2xl flex flex-col gap-gutter-lg">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h2 id="auth-heading" class="font-headline text-headline-md text-light-on-surface">Sign in to RideSync</h2>
+            <p id="auth-subheading" class="font-body text-body-md text-light-on-surface-variant mt-1">Sign in with your student account to continue.</p>
+          </div>
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container shrink-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Pune</span>
+          </span>
+        </div>
+
+        <!-- Auth Form -->
+        <form id="login-form" onsubmit="handleSignIn(event)" class="flex flex-col gap-gutter-md">
+          <!-- Student Registration Fields (shown in Student Registration mode) -->
+          <div id="student-register-fields" hidden class="flex flex-col gap-gutter-md">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+              <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">First name</span>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">person</span>
+                  <input id="reg-first-name" type="text" placeholder="Enter first name" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+              </label>
+
+              <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Last name</span>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">person</span>
+                  <input id="reg-last-name" type="text" placeholder="Enter last name" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+              </label>
+            </div>
+
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Gender</span>
+              <div class="relative flex items-center">
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">wc</span>
+                <select id="reg-gender" class="w-full appearance-none bg-none pl-10 pr-10 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 cursor-pointer">
+                  <option value>Select gender</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                  <option value="other">Other</option>
+                  <option value="prefer_not">Prefer not to say</option>
+                </select>
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute right-3 pointer-events-none">expand_more</span>
+              </div>
+            </label>
+
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Campus / College</span>
+              <div class="relative flex items-center">
+                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">school</span>
+                <input id="reg-campus" type="text" placeholder="MES IMCC Pune" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </label>
+
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-college-email" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">College email</label>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">mail</span>
+                  <input id="reg-college-email" type="email" placeholder="you@mesimcc.edu.in" inputmode="email" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="send-otp-btn" onclick="sendCollegeOtp()" class="px-3.5 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
+                  Send OTP
+                </button>
+              </div>
+            </div>
+
+            <!-- OTP Verification Row -->
+            <div id="otp-verify-row" class="flex flex-col gap-gutter-xs w-full">
+              <div class="flex items-center justify-between">
+                <label for="reg-otp" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">College email OTP</label>
+                <span id="otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  Verified
+                </span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
+                  <input id="reg-otp" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="verify-otp-btn" onclick="verifyCollegeOtp()" class="px-3.5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
+                  Verify OTP
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs w-full">
+              <label for="reg-mobile" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Mobile number</label>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">smartphone</span>
+                  <input id="reg-mobile" type="tel" inputmode="tel" placeholder="+91 98450 •••••" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="send-mobile-otp-btn" onclick="sendMobileOtp()" class="px-3.5 py-2.5 rounded-md bg-light-surface-container text-light-primary border border-light-outline-variant font-label text-label-md shrink-0 hover:bg-light-surface-container-high transition-colors">
+                  Send OTP
+                </button>
+              </div>
+            </div>
+
+            <!-- Mobile OTP Verification Row -->
+            <div id="mobile-otp-verify-row" class="flex flex-col gap-gutter-xs w-full">
+              <div class="flex items-center justify-between">
+                <label for="reg-mobile-otp" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Mobile OTP</label>
+                <span id="mobile-otp-verified-pill" hidden class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                  Verified
+                </span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <div class="relative flex items-center flex-1">
+                  <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">pin</span>
+                  <input id="reg-mobile-otp" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit OTP" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md tracking-widest placeholder:font-body placeholder:tracking-normal placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+                </div>
+                <button type="button" id="verify-mobile-otp-btn" onclick="verifyMobileOtp()" class="px-3.5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:bg-navy-road transition-colors">
+                  Verify OTP
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <label id="email-field-wrap" data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Email or phone number</span>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">mail</span>
+              <input id="email-input" type="email" required placeholder="you@mesimcc.edu.in" inputmode="email" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+            </div>
+          </label>
+
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs w-full">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Password</span>
+              <a href="#forgot" onclick="openForgotPassword(); return false;" class="font-label text-label-sm text-light-primary hover:underline">Forgot password?</a>
+            </div>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">lock</span>
+              <input id="password-input" type="password" required placeholder="Enter your password" autocomplete="current-password" class="w-full pl-10 pr-11 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <button type="button" onclick="togglePassword()" aria-label="Toggle password visibility" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
+                <span id="pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-navy-road focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+            <span id="submit-label" data-design-text-token="label-lg">Sign in as Student</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </button>
+        </form>
+
+        <!-- Forgot Password Panel -->
+        <form id="forgot-password-panel" hidden onsubmit="sendPasswordResetLink(event)" class="flex flex-col gap-gutter-md">
+          <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs w-full">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Registered email</span>
+            <div class="relative flex items-center">
+              <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3.5 pointer-events-none">mail</span>
+              <input id="forgot-email-input" type="email" required placeholder="you@mesimcc.edu.in" inputmode="email" class="w-full pl-10 pr-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+            </div>
+          </label>
+
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-navy-road focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+            <span>Send password change link</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          </button>
+
+          <button type="button" onclick="closeForgotPassword()" class="font-label text-label-md text-light-primary hover:underline text-center">
+            Back to sign in
+          </button>
+        </form>
+
+        <div id="status-banner" hidden role="status" class="p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2">
+          <span id="status-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span>
+          <span id="status-text" class="font-label text-label-md">Signed in! Opening dashboard...</span>
+        </div>
+
+        <p id="auth-mode-footer" class="font-body text-body-sm text-light-on-surface-variant text-center">
+          <span id="mode-prompt">New student?</span>
+          <button type="button" onclick="toggleAuthMode()" id="mode-toggle-btn" class="font-label text-label-md text-light-primary hover:underline">Student registration</button>
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let isSignUp = false;
+    let collegeOtpSent = false;
+    let collegeOtpVerified = false;
+    let mobileOtpSent = false;
+    let mobileOtpVerified = false;
+
+    function syncAuthView() {
+      document.getElementById('submit-label').textContent = isSignUp ? 'Register as Student' : 'Sign in as Student';
+      document.getElementById('student-register-fields').hidden = !isSignUp;
+      document.getElementById('email-field-wrap').hidden = isSignUp;
+      document.getElementById('email-input').required = !isSignUp;
+      ['reg-first-name', 'reg-last-name', 'reg-gender', 'reg-campus', 'reg-college-email', 'reg-mobile'].forEach((id) => {
+        document.getElementById(id).required = isSignUp;
+      });
+    }
+
+    function sendCollegeOtp() {
+      const emailEl = document.getElementById('reg-college-email');
+      const emailVal = emailEl.value.trim();
+      if (!emailVal || !emailVal.includes('@')) {
+        showNotice('Enter a valid college email address first.');
+        emailEl.focus();
+        return;
+      }
+      collegeOtpSent = true;
+      collegeOtpVerified = false;
+      document.getElementById('otp-verify-row').hidden = false;
+      document.getElementById('otp-verified-pill').hidden = true;
+      document.getElementById('send-otp-btn').textContent = 'Resend OTP';
+      document.getElementById('verify-otp-btn').disabled = false;
+      document.getElementById('verify-otp-btn').textContent = 'Verify OTP';
+      document.getElementById('reg-otp').focus();
+      showNotice('Verification OTP sent to ' + emailVal + '.');
+    }
+
+    function verifyCollegeOtp() {
+      const otpInput = document.getElementById('reg-otp');
+      const code = otpInput.value.trim();
+      if (code.length < 4) {
+        showNotice('Enter the 6-digit OTP sent to your college email.');
+        otpInput.focus();
+        return;
+      }
+      collegeOtpVerified = true;
+      document.getElementById('otp-verified-pill').hidden = false;
+      document.getElementById('verify-otp-btn').textContent = 'Verified';
+      document.getElementById('verify-otp-btn').disabled = true;
+      showNotice(mobileOtpVerified
+        ? 'College email & mobile verified! Click Register as Student to finish.'
+        : 'College email verified! Now verify your mobile number with OTP.');
+    }
+
+    function sendMobileOtp() {
+      const mobileEl = document.getElementById('reg-mobile');
+      const mobileVal = mobileEl.value.trim();
+      if (mobileVal.length < 7) {
+        showNotice('Enter a valid mobile number first.');
+        mobileEl.focus();
+        return;
+      }
+      mobileOtpSent = true;
+      mobileOtpVerified = false;
+      document.getElementById('mobile-otp-verify-row').hidden = false;
+      document.getElementById('mobile-otp-verified-pill').hidden = true;
+      document.getElementById('send-mobile-otp-btn').textContent = 'Resend OTP';
+      document.getElementById('verify-mobile-otp-btn').disabled = false;
+      document.getElementById('verify-mobile-otp-btn').textContent = 'Verify OTP';
+      document.getElementById('reg-mobile-otp').focus();
+      const maskedMobile = mobileVal.length > 5 ? mobileVal.slice(0, -5) + '•••••' : '•••••';
+      showNotice('Verification OTP sent to ' + maskedMobile + '.');
+    }
+
+    function verifyMobileOtp() {
+      const otpInput = document.getElementById('reg-mobile-otp');
+      const code = otpInput.value.trim();
+      if (code.length < 4) {
+        showNotice('Enter the 6-digit OTP sent to your mobile number.');
+        otpInput.focus();
+        return;
+      }
+      mobileOtpVerified = true;
+      document.getElementById('mobile-otp-verified-pill').hidden = false;
+      document.getElementById('verify-mobile-otp-btn').textContent = 'Verified';
+      document.getElementById('verify-mobile-otp-btn').disabled = true;
+      showNotice(collegeOtpVerified
+        ? 'Mobile & college email verified! Click Register as Student to finish.'
+        : 'Mobile number verified! Now verify your college email with OTP.');
+    }
+
+    function togglePassword() {
+      const input = document.getElementById('password-input');
+      const eye = document.getElementById('pw-eye');
+      if (input.type === 'password') {
+        input.type = 'text';
+        eye.textContent = 'visibility_off';
+      } else {
+        input.type = 'password';
+        eye.textContent = 'visibility';
+      }
+    }
+
+    function toggleAuthMode() {
+      isSignUp = !isSignUp;
+      document.getElementById('auth-heading').textContent = isSignUp ? 'Student registration' : 'Sign in to RideSync';
+      document.getElementById('auth-subheading').textContent = isSignUp
+        ? 'Verify your college email and mobile number with OTP to register.'
+        : 'Sign in with your student account to continue.';
+      document.getElementById('mode-prompt').textContent = isSignUp ? 'Already registered?' : 'New student?';
+      document.getElementById('mode-toggle-btn').textContent = isSignUp ? 'Sign in instead' : 'Student registration';
+      syncAuthView();
+    }
+
+    const registeredEmails = new Set();
+
+    function showNotice(msg, isError) {
+      const banner = document.getElementById('status-banner');
+      const icon = document.getElementById('status-icon');
+      document.getElementById('status-text').textContent = msg;
+      banner.className = isError
+        ? 'p-3 rounded-md bg-light-error-container text-light-on-error-container flex items-center gap-2'
+        : 'p-3 rounded-md bg-light-secondary-container text-light-on-secondary-container flex items-center gap-2';
+      if (icon) icon.textContent = isError ? 'error' : 'check_circle';
+      banner.hidden = false;
+    }
+
+    function openForgotPassword() {
+      document.getElementById('login-form').hidden = true;
+      document.getElementById('auth-mode-footer').hidden = true;
+      document.getElementById('forgot-password-panel').hidden = false;
+      document.getElementById('status-banner').hidden = true;
+      document.getElementById('auth-heading').textContent = 'Reset your password';
+      document.getElementById('auth-subheading').textContent = 'Enter your registered email to receive a password change link.';
+      const currentEmail = document.getElementById('email-input').value.trim();
+      const forgotInput = document.getElementById('forgot-email-input');
+      if (currentEmail && !forgotInput.value) forgotInput.value = currentEmail;
+      forgotInput.focus();
+    }
+
+    function closeForgotPassword() {
+      document.getElementById('forgot-password-panel').hidden = true;
+      document.getElementById('login-form').hidden = false;
+      document.getElementById('auth-mode-footer').hidden = false;
+      document.getElementById('status-banner').hidden = true;
+      document.getElementById('auth-heading').textContent = isSignUp ? 'Student registration' : 'Sign in to RideSync';
+      document.getElementById('auth-subheading').textContent = isSignUp
+        ? 'Verify your college email and mobile number with OTP to register.'
+        : 'Sign in with your student account to continue.';
+    }
+
+    function sendPasswordResetLink(e) {
+      e.preventDefault();
+      const email = document.getElementById('forgot-email-input').value.trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showNotice('Enter a valid email address.', true);
+        return;
+      }
+      if (registeredEmails.has(email) || email.endsWith('@mesimcc.edu.in')) {
+        showNotice('Password change link sent to ' + email + '.', false);
+      } else {
+        showNotice('No student account found for ' + email + '.', true);
+      }
+    }
+
+    function handleSignIn(e) {
+      e.preventDefault();
+      if (isSignUp && !collegeOtpVerified) {
+        showNotice(collegeOtpSent
+          ? 'Please enter and verify your college email OTP before registering.'
+          : 'Please send and verify your college email OTP before registering.', true);
+        return;
+      }
+      if (isSignUp && !mobileOtpVerified) {
+        showNotice(mobileOtpSent
+          ? 'Please enter and verify your mobile OTP before registering.'
+          : 'Please send and verify your mobile OTP before registering.', true);
+        return;
+      }
+      if (isSignUp) {
+        const regEmail = document.getElementById('reg-college-email').value.trim().toLowerCase();
+        if (regEmail) registeredEmails.add(regEmail);
+      }
+      showNotice(isSignUp
+        ? 'Student registered & verified — ready for your dashboard.'
+        : 'Authenticated as Student — ready for your dashboard.', false);
+    }
+  </script>
+
+
+</body></html>
