@@ -87,7 +87,8 @@ async function startBaileys() {
       lastError: null,
     });
 
-    const { state: authState, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state: authState, saveCreds } =
+      await useMultiFileAuthState(AUTH_DIR);
     let version;
     try {
       const latest = await fetchLatestWaWebVersion({});
@@ -114,18 +115,30 @@ async function startBaileys() {
 
       if (qr) {
         try {
-          const qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+          const qrDataUrl = await QRCode.toDataURL(qr, {
+            width: 280,
+            margin: 2,
+          });
           updateState({
             status: "qr_ready",
             qrText: qr,
             qrDataUrl,
             lastError: null,
           });
-          const terminalQr = await QRCode.toString(qr, { type: "terminal", small: true });
-          console.log("\n[RideSync Baileys] Scan this QR code in WhatsApp -> Linked Devices:\n");
+          const terminalQr = await QRCode.toString(qr, {
+            type: "terminal",
+            small: true,
+          });
+          console.log(
+            "\n[RideSync Baileys] Scan this QR code in WhatsApp -> Linked Devices:\n",
+          );
           console.log(terminalQr);
         } catch (err) {
-          updateState({ status: "qr_ready", qrText: qr, lastError: err.message });
+          updateState({
+            status: "qr_ready",
+            qrText: qr,
+            lastError: err.message,
+          });
         }
       }
 
@@ -140,7 +153,9 @@ async function startBaileys() {
           connectedName: sock.user?.name || "RideSync WhatsApp",
           lastError: null,
         });
-        console.log(`[RideSync Baileys] Connected as ${phone || "WhatsApp device"}`);
+        console.log(
+          `[RideSync Baileys] Connected as ${phone || "WhatsApp device"}`,
+        );
       }
 
       if (connection === "close") {
@@ -154,15 +169,22 @@ async function startBaileys() {
           connectedName: null,
           qrText: null,
           qrDataUrl: null,
-          lastError: isLoggedOut ? "WhatsApp device unlinked. Scan a new QR code." : message,
+          lastError: isLoggedOut
+            ? "WhatsApp device unlinked. Scan a new QR code."
+            : message,
         });
 
         if (isLoggedOut) {
           await clearAuthState();
         }
-        reconnectTimer = setTimeout(() => {
-          startBaileys().catch((err) => updateState({ lastError: err.message }));
-        }, isLoggedOut ? 800 : 2000);
+        reconnectTimer = setTimeout(
+          () => {
+            startBaileys().catch((err) =>
+              updateState({ lastError: err.message }),
+            );
+          },
+          isLoggedOut ? 800 : 2000,
+        );
       }
     });
   } catch (err) {
@@ -176,7 +198,9 @@ async function startBaileys() {
 }
 
 function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -204,13 +228,19 @@ function readJsonBody(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${HOST}:${PORT}`);
 
-  if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/status")) {
+  if (
+    req.method === "GET" &&
+    (url.pathname === "/health" || url.pathname === "/status")
+  ) {
     return sendJson(res, 200, { ok: true, ...state });
   }
 
   if (req.method === "POST" && url.pathname === "/reconnect") {
     startBaileys().catch((err) => updateState({ lastError: err.message }));
-    return sendJson(res, 200, { ok: true, message: "Reconnecting Baileys gateway..." });
+    return sendJson(res, 200, {
+      ok: true,
+      message: "Reconnecting Baileys gateway...",
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/logout") {
@@ -221,7 +251,10 @@ const server = http.createServer(async (req, res) => {
       await closeActiveSocket();
       await clearAuthState();
       startBaileys().catch((err) => updateState({ lastError: err.message }));
-      return sendJson(res, 200, { ok: true, message: "WhatsApp session cleared. Generating fresh QR..." });
+      return sendJson(res, 200, {
+        ok: true,
+        message: "WhatsApp session cleared. Generating fresh QR...",
+      });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }
@@ -232,7 +265,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 503, {
         ok: false,
         code: "not_connected",
-        error: "WhatsApp Baileys session is not linked yet. Scan the QR code first.",
+        error:
+          "WhatsApp Baileys session is not linked yet. Scan the QR code first.",
       });
     }
 
@@ -246,7 +280,10 @@ const server = http.createServer(async (req, res) => {
     const digits = normalizePhoneDigits(body.phone);
     const otp = String(body.otp || "").trim();
     if (digits.length < 10 || !otp) {
-      return sendJson(res, 400, { ok: false, error: "Valid phone number and OTP are required." });
+      return sendJson(res, 400, {
+        ok: false,
+        error: "Valid phone number and OTP are required.",
+      });
     }
 
     try {
