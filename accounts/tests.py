@@ -154,3 +154,84 @@ class AccountsFlowTests(TestCase):
         user.refresh_from_db()
         self.assertEqual(user.first_name, "Tanvi")
         self.assertEqual(user.preferred_role, "owner")
+
+    def test_inline_otp_registration_prn_role_and_duplicate_checks(self):
+        res_get = self.client.get(reverse("accounts:login") + "?mode=register")
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, "Student registration")
+
+        # Issue OTPs for email and formatted mobile number
+        self.assertEqual(
+            self.client.post(
+                reverse("accounts:send_otp"),
+                data=json.dumps({
+                    "channel": "college_email",
+                    "target": "Sneha.Patel@imcc.edu.in",
+                    "purpose": "register",
+                }),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("accounts:send_otp"),
+                data=json.dumps({
+                    "channel": "mobile",
+                    "target": "+91 98220 55441",
+                    "purpose": "register",
+                }),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        email_otp = OTPVerification.objects.get(channel="college_email", target="sneha.patel@imcc.edu.in")
+        mob_otp = OTPVerification.objects.get(channel="mobile", target="+91 98220 55441")
+
+        # Submit registration directly with inline OTP codes & normalized phone format
+        res = self.client.post(
+            reverse("accounts:login"),
+            {
+                "action": "register",
+                "first_name": "Sneha",
+                "last_name": "Patel",
+                "gender": "female",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-MCA-2026-099",
+                "preferred_role": "owner",
+                "college_email": "Sneha.Patel@imcc.edu.in",
+                "mobile": "9822055441",
+                "email_otp": email_otp.code,
+                "mobile_otp": mob_otp.code,
+                "password": "hostpassword99",
+            },
+        )
+        self.assertRedirects(res, "/dashboard/?role=owner")
+        created = StudentUser.objects.get(email="sneha.patel@imcc.edu.in")
+        self.assertEqual(created.student_id_number, "IMCC-MCA-2026-099")
+        self.assertEqual(created.preferred_role, "owner")
+        self.assertTrue(WalletAccount.objects.filter(user=created, balance=200).exists())
+
+        # Sending registration OTP for existing email or normalized phone should reject
+        self.client.post(reverse("accounts:logout"))
+        dup_email_otp = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({
+                "channel": "college_email",
+                "target": "sneha.patel@imcc.edu.in",
+                "purpose": "register",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(dup_email_otp.status_code, 400)
+
+        dup_phone_otp = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({
+                "channel": "mobile",
+                "target": "+91 98220-55441",
+                "purpose": "register",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(dup_phone_otp.status_code, 400)
