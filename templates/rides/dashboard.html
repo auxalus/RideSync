@@ -1,0 +1,550 @@
+{% extends "base_app.html" %}
+
+{% block title %}RideSync — Commute Pool Finder{% endblock %}
+
+{% block page_heading %}{% if active_role == 'owner' %}Ride Host · Seat Sharing{% else %}Commute Pool Finder{% endif %}{% endblock %}
+{% block page_subheading %}{% if active_role == 'owner' %}{% if user_vehicle %}{{ user_vehicle.make_model }} · {{ user_vehicle.plate_number }}{% else %}Host campus pool{% endif %} · {% if host_pool %}{{ host_pool.origin }} → {{ host_pool.destination }}{% else %}FC Road → Hinjawadi Phase 1{% endif %}{% else %}{{ pickup }} → {{ drop }} · 12.4 km{% endif %}{% endblock %}
+
+{% block header_actions %}
+<div role="tablist" aria-label="Dashboard perspective" class="inline-flex p-1 rounded-md bg-light-on-primary/10 border border-light-on-primary/15 gap-1">
+  <button role="tab" type="button" id="dash-tab-rider" aria-selected="{% if active_role == 'rider' %}true{% else %}false{% endif %}"
+    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm font-label text-label-md transition-colors duration-state-change ease-state-change {% if active_role == 'rider' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_pin_circle</span>
+    <span>Ride</span>
+  </button>
+  <button role="tab" type="button" id="dash-tab-owner" aria-selected="{% if active_role == 'owner' %}true{% else %}false{% endif %}"
+    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm font-label text-label-md transition-colors duration-state-change ease-state-change {% if active_role == 'owner' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">two_wheeler</span>
+    <span>Ride Host</span>
+  </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- KPI Metrics Row -->
+<section id="kpi-row" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+  {% for kpi in rider_kpis %}
+  <article data-kpi-role="rider" {% if active_role != 'rider' %}hidden{% endif %} class="kpi-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-gutter-xs">
+    <div class="flex items-center justify-between">
+      <span class="font-label text-label-md text-light-on-surface-variant">{{ kpi.label }}</span>
+      <span class="material-symbols-outlined text-[20px] {{ kpi.icon_class }}" aria-hidden="true">{{ kpi.icon }}</span>
+    </div>
+    <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ kpi.val }}</p>
+    <p class="font-body text-body-sm {{ kpi.sub_class }}">{{ kpi.sub }}</p>
+  </article>
+  {% endfor %}
+
+  {% for kpi in host_kpis %}
+  <article data-kpi-role="owner" {% if active_role != 'owner' %}hidden{% endif %} class="kpi-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-gutter-xs">
+    <div class="flex items-center justify-between">
+      <span class="font-label text-label-md text-light-on-surface-variant">{{ kpi.label }}</span>
+      <span class="material-symbols-outlined text-[20px] {{ kpi.icon_class }}" aria-hidden="true">{{ kpi.icon }}</span>
+    </div>
+    <p class="font-headline text-headline-lg text-light-on-surface tabular-nums">{{ kpi.val }}</p>
+    <p class="font-body text-body-sm {{ kpi.sub_class }}">{{ kpi.sub }}</p>
+  </article>
+  {% endfor %}
+</section>
+
+<!-- Two-Column Interactive Map + Action Panel -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+  <!-- Left 7 Cols: Pickup/Drop Location Finder (Ride) or Host Route Card + Live Corridor Map -->
+  <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+
+    <!-- Ride Pickup & Drop Location Card -->
+    <section id="ride-location-card" {% if active_role != 'rider' %}hidden{% endif %} aria-label="Search commute pools" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+      <search>
+        <form id="ride-search-form" method="GET" action="{% url 'rides:dashboard' %}" class="flex flex-col gap-3">
+          <input type="hidden" name="role" value="rider">
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-end gap-2.5">
+            <div>
+              <label for="ride-pickup-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup location</label>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
+                <input id="ride-pickup-input" name="pickup" type="text" value="{{ pickup }}" placeholder="Enter pickup location" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              </div>
+            </div>
+
+            <button type="button" id="swap-ride-btn" aria-label="Swap pickup and drop locations" class="hidden md:inline-flex items-center justify-center w-9 h-[38px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">swap_horiz</span>
+            </button>
+
+            <div>
+              <label for="ride-drop-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Drop location</label>
+              <div class="relative flex items-center">
+                <span class="material-symbols-outlined text-[18px] text-light-error absolute left-3 pointer-events-none" aria-hidden="true">location_on</span>
+                <input id="ride-drop-input" name="drop" type="text" value="{{ drop }}" placeholder="Enter drop location" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-end justify-between gap-2.5 pt-2 border-t border-light-outline-variant">
+            <div class="min-w-[190px] flex-1 max-w-xs">
+              <label for="ride-gender-select" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender match</label>
+              <select id="ride-gender-select" name="gender_match" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <option value="no" {% if gender_match != 'yes' %}selected{% endif %}>No</option>
+                <option value="yes" {% if gender_match == 'yes' %}selected{% endif %}>Yes</option>
+              </select>
+            </div>
+
+            <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 h-[38px] rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+              <span>Find pools</span>
+            </button>
+          </div>
+        </form>
+      </search>
+    </section>
+
+    <!-- Ride Host Route Card -->
+    <section id="host-route-card" {% if active_role != 'owner' %}hidden{% endif %} aria-label="Set host route from and to" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+      <form id="host-route-form" method="POST" action="{% url 'rides:host_route' %}" class="flex flex-col gap-3">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-end gap-2.5">
+          <div>
+            <label for="host-from-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">From (Starting point)</label>
+            <div class="relative flex items-center">
+              <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
+              <input id="host-from-input" name="origin" type="text" value="{{ host_pool.origin|default:'FC Road, Shivajinagar' }}" placeholder="Where are you starting?" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            </div>
+          </div>
+
+          <button type="button" id="swap-host-btn" aria-label="Swap host starting point and destination" class="hidden md:inline-flex items-center justify-center w-9 h-[38px] rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">swap_horiz</span>
+          </button>
+
+          <div>
+            <label for="host-to-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Going to (Destination)</label>
+            <div class="relative flex items-center">
+              <span class="material-symbols-outlined text-[18px] text-light-error absolute left-3 pointer-events-none" aria-hidden="true">location_on</span>
+              <input id="host-to-input" name="destination" type="text" value="{{ host_pool.destination|default:'Hinjawadi Phase 1' }}" placeholder="Where are you going?" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 items-end gap-2.5 pt-2 border-t border-light-outline-variant">
+          <div>
+            <label for="host-seats-select" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Available seats</label>
+            <select id="host-seats-select" name="available_seats" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              <option value="1" {% if not host_pool or host_pool.available_seats == 1 %}selected{% endif %}>1 seat</option>
+              <option value="2" {% if host_pool and host_pool.available_seats == 2 %}selected{% endif %}>2 seats</option>
+              <option value="0" {% if host_pool and host_pool.available_seats == 0 %}selected{% endif %}>0 (Paused)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="host-fare-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Split fare (₹)</label>
+            <input id="host-fare-input" name="fare_per_seat" type="text" inputmode="numeric" value="{{ host_pool.fare_per_seat|default:'45' }}" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface">
+          </div>
+
+          <div>
+            <label for="host-gender-select" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender match</label>
+            <select id="host-gender-select" name="gender_match" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              <option value="no" {% if not host_pool or host_pool.gender_preference == 'any' %}selected{% endif %}>No</option>
+              <option value="yes" {% if host_pool and host_pool.gender_preference != 'any' %}selected{% endif %}>Yes</option>
+            </select>
+          </div>
+
+          <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 h-[38px] rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">alt_route</span>
+            <span>Set route</span>
+          </button>
+        </div>
+
+        <label class="inline-flex items-center gap-2 pt-1 cursor-pointer">
+          <input type="checkbox" name="is_recurring" value="true" {% if host_pool and host_pool.is_recurring %}checked{% endif %} class="rounded border-light-outline-variant text-navy-road focus:ring-amber">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Repeat daily on college schedule (Mon–Fri)</span>
+        </label>
+      </form>
+    </section>
+
+    <!-- Live Corridor Map -->
+    <section class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden flex flex-col">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot"></span>
+          <h2 class="font-title text-title-lg text-light-on-surface">Pune Corridor Map</h2>
+          <span class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
+        </div>
+        <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+      </div>
+
+      <div class="relative w-full h-80 bg-light-surface-container overflow-hidden">
+        <svg id="pune-gmap-svg" viewBox="0 0 700 340" class="w-full h-full transition-transform duration-state-change ease-state-change" style="transform-origin: center;" role="img" aria-label="Interactive Pune commute corridor map from FC Road to Hinjawadi Phase 1">
+          <rect width="700" height="340" fill="#F1EFEA"></rect>
+          <path d="M210,165 Q280,145 340,185 Q360,245 295,275 Q225,260 210,165 Z" fill="#C8E6C9"></path>
+          <rect x="30" y="20" width="120" height="75" rx="12" fill="#C8E6C9"></rect>
+          <rect x="460" y="210" width="150" height="90" rx="10" fill="#CBE6C2"></rect>
+          <path d="M0,295 Q160,260 310,295 T700,275 L700,315 Q510,330 310,315 T0,320 Z" fill="#AADAFF"></path>
+          <g fill="none" stroke="#DADCE0" stroke-width="8" stroke-linecap="round">
+            <line x1="90" y1="0" x2="90" y2="340"></line>
+            <line x1="260" y1="0" x2="260" y2="340"></line>
+            <line x1="420" y1="0" x2="420" y2="340"></line>
+            <line x1="0" y1="110" x2="700" y2="110"></line>
+            <line x1="0" y1="220" x2="700" y2="220"></line>
+          </g>
+          <g fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round">
+            <line x1="90" y1="0" x2="90" y2="340"></line>
+            <line x1="260" y1="0" x2="260" y2="340"></line>
+            <line x1="420" y1="0" x2="420" y2="340"></line>
+            <line x1="0" y1="110" x2="700" y2="110"></line>
+            <line x1="0" y1="220" x2="700" y2="220"></line>
+          </g>
+          <g fill="none" stroke="#F29900" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity="0.65">
+            <polyline points="550,340 550,220 420,165 260,110 110,60 0,30"></polyline>
+            <line x1="160" y1="0" x2="160" y2="340"></line>
+          </g>
+          <g fill="none" stroke="#FDE293" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="550,340 550,220 420,165 260,110 110,60 0,30"></polyline>
+            <line x1="160" y1="0" x2="160" y2="340"></line>
+          </g>
+          <g font-family="Manrope, sans-serif" font-size="11" font-weight="600" fill="#5F6368">
+            <text x="580" y="260" text-anchor="middle">Shivajinagar</text>
+            <text x="275" y="215" text-anchor="middle">Vetal Tekdi</text>
+            <text x="418" y="142" text-anchor="middle">University Chowk</text>
+            <text x="260" y="88" text-anchor="middle">Baner Rd</text>
+            <text x="160" y="205" text-anchor="middle">Wakad</text>
+            <text x="72" y="54" text-anchor="middle">Hinjawadi Ph 1</text>
+          </g>
+          <polyline points="550,248 550,220 420,165 260,110 110,60 88,68" fill="none" stroke="#174EA6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"></polyline>
+          <polyline points="550,248 550,220 420,165 260,110 110,60 88,68" fill="none" stroke="#1A73E8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+
+          <g>
+            <circle cx="550" cy="248" r="9" fill="#1E8E3E" stroke="#FFFFFF" stroke-width="3"></circle>
+            <rect x="502" y="262" width="96" height="22" rx="4" fill="#FFFFFF" stroke="#DADCE0"></rect>
+            <text x="550" y="277" text-anchor="middle" fill="#202124" font-size="11" font-family="Manrope" font-weight="700">FC Road</text>
+          </g>
+
+          <g>
+            <path d="M88,42 C79,42 72,49 72,58 C72,70 88,82 88,82 C88,82 104,70 104,58 C104,49 97,42 88,42 Z" fill="#D93025" stroke="#FFFFFF" stroke-width="2"></path>
+            <circle cx="88" cy="58" r="5" fill="#FFFFFF"></circle>
+            <rect x="34" y="88" width="108" height="22" rx="4" fill="#FFFFFF" stroke="#DADCE0"></rect>
+            <text x="88" y="103" text-anchor="middle" fill="#202124" font-size="11" font-family="Manrope" font-weight="700">Hinjawadi Ph 1</text>
+          </g>
+
+          <!-- Interactive Live Pooled Bike Markers -->
+          {% for pool in matched_pools %}
+          <g class="bike-pin-pulse map-pool-pin cursor-pointer" data-pool-index="{{ forloop.counter0 }}" tabindex="0" role="button" aria-label="Highlight {{ pool.host.display_name }} bike pool">
+            <circle cx="{{ pool.map_x }}" cy="{{ pool.map_y }}" r="15" fill="{% if pool.is_ev %}#1A73E8{% elif pool.gender_preference == 'women_only' %}#1E8E3E{% else %}#F9BB65{% endif %}" opacity="0.25"></circle>
+            <circle cx="{{ pool.map_x }}" cy="{{ pool.map_y }}" r="9" fill="{% if pool.is_ev %}#1D2948{% elif pool.gender_preference == 'women_only' %}#437742{% else %}#F9BB65{% endif %}" stroke="{% if pool.is_ev or pool.gender_preference == 'women_only' %}#FFFFFF{% else %}#1D2948{% endif %}" stroke-width="2.5"></circle>
+          </g>
+          {% endfor %}
+
+          <g>
+            <animateMotion dur="11s" repeatCount="indefinite" rotate="auto" path="M 550 248 L 550 220 L 420 165 L 260 110 L 110 60 L 88 68"></animateMotion>
+            <polygon points="10,0 32,-12 32,12" fill="#F9BB65" opacity="0.38"></polygon>
+            <rect x="-12" y="-5.5" width="22" height="11" rx="5.5" fill="#1D2948" stroke="#FFFFFF" stroke-width="1.8"></rect>
+            <circle cx="0" cy="0" r="3.5" fill="#F9BB65"></circle>
+          </g>
+        </svg>
+
+        <!-- Google Maps Style Zoom & Recenter Controls -->
+        <div class="absolute bottom-3 right-3 flex flex-col gap-1.5">
+          <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col shadow-sm">
+            <button type="button" id="map-zoom-in" aria-label="Zoom in map" class="w-8 h-8 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low border-b border-light-outline-variant">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            </button>
+            <button type="button" id="map-zoom-out" aria-label="Zoom out map" class="w-8 h-8 flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+            </button>
+          </div>
+          <button type="button" id="map-reset-btn" aria-label="Recenter map on Pune" class="w-8 h-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low shadow-sm">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Route Summary Bar -->
+      <div class="bg-light-surface-container-lowest border-t border-light-outline-variant px-5 py-3.5 flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-[20px] text-park-green" aria-hidden="true">alt_route</span>
+          <span class="font-label text-label-md text-light-on-surface">Via Ganeshkhind &amp; Baner Rd · 22 min ETA</span>
+        </div>
+        <span class="font-mono text-mono-md text-light-primary tabular-nums">{% if matched_pools %}{{ matched_pools.0.computed_score }}%{% else %}94%{% endif %} route match</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Right 5 Cols: Role-Specific Interactive Feed -->
+  <section class="lg:col-span-5 flex flex-col gap-gutter-md">
+
+    <!-- RIDER VIEW -->
+    <div id="panel-rider" {% if active_role != 'rider' %}hidden{% endif %} class="flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-primary">Matched Bike Pools</h2>
+        <span id="pool-count-label" class="font-label text-label-md text-amber tabular-nums">{{ matched_pools|length }} captain{{ matched_pools|length|pluralize }} nearby</span>
+      </div>
+
+      <!-- Quick Filter Pills -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" data-filter-tag="all" class="d-filter-btn px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm">All ({{ matched_pools|length }})</button>
+        <button type="button" data-filter-tag="ev" class="d-filter-btn px-3 py-1 rounded-full bg-light-on-primary/10 text-light-on-primary/80 border border-light-on-primary/15 font-label text-label-sm hover:bg-light-on-primary/15">Electric</button>
+        <button type="button" data-filter-tag="women" class="d-filter-btn px-3 py-1 rounded-full bg-light-on-primary/10 text-light-on-primary/80 border border-light-on-primary/15 font-label text-label-sm hover:bg-light-on-primary/15">Women-only</button>
+        <button type="button" data-filter-tag="men" class="d-filter-btn px-3 py-1 rounded-full bg-light-on-primary/10 text-light-on-primary/80 border border-light-on-primary/15 font-label text-label-sm hover:bg-light-on-primary/15">Men-only</button>
+        <button type="button" data-filter-tag="under40" class="d-filter-btn px-3 py-1 rounded-full bg-light-on-primary/10 text-light-on-primary/80 border border-light-on-primary/15 font-label text-label-sm hover:bg-light-on-primary/15">Under ₹40</button>
+      </div>
+
+      {% for pool in matched_pools %}
+      <article id="pool-card-{{ forloop.counter0 }}" data-pool-tags="{{ pool.filter_tags }}" class="d-pool-card bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm transition-all">
+        <header class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h3 class="font-title text-title-lg text-light-on-surface">{{ pool.host.display_name }} · {{ pool.vehicle.make_model|default:"Two-Wheeler" }}</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant">
+              {{ pool.vehicle.plate_number|default:"MH-12" }} ·
+              {% if pool.gender_preference == 'women_only' %}Women-only pool{% elif pool.gender_preference == 'men_only' %}Men-only pool{% else %}Spare helmet ready{% endif %}
+            </p>
+          </div>
+          <span role="status" class="inline-flex items-center px-2.5 py-1 rounded-full {% if pool.gender_preference == 'women_only' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber text-light-tertiary{% endif %} shrink-0">
+            <span class="font-label text-label-sm tabular-nums">{{ pool.computed_score }}% match</span>
+          </span>
+        </header>
+        <p class="font-body text-body-md text-light-on-surface-variant tabular-nums">
+          {{ pool.pickup_eta_minutes }} min pickup · {{ pool.trip_duration_minutes }} min trip · Split fare ₹{{ pool.fare_per_seat }}
+        </p>
+        <footer class="flex items-center justify-between gap-gutter-sm pt-2 border-t border-light-outline-variant">
+          <span class="font-label text-label-sm text-park-green">
+            {% if pool.spare_helmet_ready %}ISI Helmet Verified{% else %}Bring Own Helmet{% endif %}
+          </span>
+          {% if pool.user_booking %}
+          <a href="{% url 'rides:commutes' %}" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md">
+            Boarding PIN {{ pool.user_booking.boarding_pin }} · Confirmed
+          </a>
+          {% else %}
+          <form method="POST" action="{% url 'rides:join_pool' pool.id %}" class="join-pool-form">
+            {% csrf_token %}
+            <input type="hidden" name="pickup_point" value="{{ pickup }}">
+            <input type="hidden" name="drop_point" value="{{ drop }}">
+            <button type="submit" class="px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-navy-road">
+              Join pool · ₹{{ pool.fare_per_seat }}
+            </button>
+          </form>
+          {% endif %}
+        </footer>
+      </article>
+      {% empty %}
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-6 text-center">
+        <p class="font-title text-title-md text-light-on-surface">No active pools match right now</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Try swapping routes or switch to Ride Host to publish your own commute.</p>
+      </article>
+      {% endfor %}
+    </div>
+
+    <!-- RIDE HOST VIEW -->
+    <div id="panel-owner" {% if active_role != 'owner' %}hidden{% endif %} class="flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-primary">Incoming Pillion Requests</h2>
+        <span id="captain-toggle" class="px-3 py-1.5 rounded-full font-label text-label-sm {% if host_pool and host_pool.status == 'paused' %}bg-light-surface-container text-light-on-surface-variant{% else %}bg-light-secondary-container text-light-on-secondary-container{% endif %}">
+          {% if host_pool and host_pool.status == 'paused' %}Paused · Offline{% else %}Online · Sharing {{ host_pool.available_seats|default:1 }} seat{% endif %}
+        </span>
+      </div>
+
+      {% for req in incoming_requests %}
+      <article class="pillion-request-card bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm">
+        <header class="flex items-start justify-between">
+          <div>
+            <h3 class="font-title text-title-lg text-light-on-surface">{{ req.rider.display_name }} · {{ req.rider.rating_avg }} ★</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Pickup at {{ req.pickup_point }} (+{{ req.detour_meters }}m detour)</p>
+          </div>
+          <span class="font-mono text-mono-md text-park-green tabular-nums">+₹{{ req.fare_amount }}</span>
+        </header>
+        <p class="font-body text-body-md text-light-on-surface-variant">
+          {% if req.carries_own_helmet %}Carries own helmet{% else %}Needs spare helmet{% endif %} · Drop at {{ req.drop_point }}
+        </p>
+        <footer class="flex items-center justify-end gap-gutter-sm pt-2 border-t border-light-outline-variant">
+          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="decline">
+            <button type="submit" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low">Decline</button>
+          </form>
+          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+            {% csrf_token %}
+            <input type="hidden" name="decision" value="accept">
+            <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Accept pillion</button>
+          </form>
+        </footer>
+      </article>
+      {% empty %}
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 text-center">
+        <p class="font-title text-title-md text-light-on-surface">No pending pillion requests</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Keep your host route online to receive student requests along your corridor.</p>
+      </article>
+      {% endfor %}
+    </div>
+
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    let mapZoom = 1;
+    const svg = document.getElementById('pune-gmap-svg');
+
+    document.getElementById('map-zoom-in')?.addEventListener('click', () => {
+      mapZoom = Math.min(1.6, mapZoom + 0.15);
+      if (svg) svg.style.transform = `scale(${mapZoom.toFixed(2)})`;
+    });
+    document.getElementById('map-zoom-out')?.addEventListener('click', () => {
+      mapZoom = Math.max(0.85, mapZoom - 0.15);
+      if (svg) svg.style.transform = `scale(${mapZoom.toFixed(2)})`;
+    });
+    document.getElementById('map-reset-btn')?.addEventListener('click', () => {
+      mapZoom = 1;
+      if (svg) svg.style.transform = 'scale(1)';
+    });
+
+    function switchDashboardRole(role) {
+      ['rider', 'owner'].forEach((r) => {
+        const btn = document.getElementById('dash-tab-' + r);
+        const panel = document.getElementById('panel-' + r);
+        const active = r === role;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        panel.hidden = !active;
+        btn.className = active
+          ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-amber text-light-tertiary font-label text-label-md transition-colors duration-state-change ease-state-change'
+          : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-light-on-primary/80 font-label text-label-md transition-colors duration-state-change ease-state-change hover:text-light-on-primary';
+      });
+      document.querySelectorAll('.kpi-card').forEach((card) => {
+        card.hidden = card.getAttribute('data-kpi-role') !== role;
+      });
+      const locCard = document.getElementById('ride-location-card');
+      if (locCard) locCard.hidden = role !== 'rider';
+      const hostCard = document.getElementById('host-route-card');
+      if (hostCard) hostCard.hidden = role !== 'owner';
+      document.getElementById('page-title').textContent = role === 'owner' ? 'Ride Host · Seat Sharing' : 'Commute Pool Finder';
+    }
+
+    document.getElementById('dash-tab-rider')?.addEventListener('click', () => switchDashboardRole('rider'));
+    document.getElementById('dash-tab-owner')?.addEventListener('click', () => switchDashboardRole('owner'));
+
+    document.getElementById('swap-ride-btn')?.addEventListener('click', () => {
+      const p = document.getElementById('ride-pickup-input');
+      const d = document.getElementById('ride-drop-input');
+      [p.value, d.value] = [d.value, p.value];
+    });
+
+    document.getElementById('swap-host-btn')?.addEventListener('click', () => {
+      const f = document.getElementById('host-from-input');
+      const t = document.getElementById('host-to-input');
+      [f.value, t.value] = [t.value, f.value];
+    });
+
+    // Map marker click/keyboard highlight
+    document.querySelectorAll('.map-pool-pin').forEach((pin) => {
+      const activate = () => {
+        const idx = pin.getAttribute('data-pool-index');
+        document.querySelectorAll('.d-pool-card').forEach((c) => c.classList.remove('ring-2', 'ring-amber'));
+        const card = document.getElementById('pool-card-' + idx);
+        if (card) {
+          card.hidden = false;
+          card.classList.add('ring-2', 'ring-amber');
+          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      };
+      pin.addEventListener('click', activate);
+      pin.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activate();
+        }
+      });
+    });
+
+    // Filter pills
+    document.querySelectorAll('.d-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.getAttribute('data-filter-tag');
+        document.querySelectorAll('.d-filter-btn').forEach((b) => {
+          b.className = 'd-filter-btn px-3 py-1 rounded-full bg-light-on-primary/10 text-light-on-primary/80 border border-light-on-primary/15 font-label text-label-sm hover:bg-light-on-primary/15';
+        });
+        btn.className = 'd-filter-btn px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm';
+
+        let visible = 0;
+        document.querySelectorAll('.d-pool-card').forEach((card) => {
+          const tags = (card.getAttribute('data-pool-tags') || '').split(' ');
+          const show = tag === 'all' || tags.includes(tag);
+          card.hidden = !show;
+          if (show) visible++;
+        });
+        const lbl = document.getElementById('pool-count-label');
+        if (lbl) lbl.textContent = visible + (visible === 1 ? ' captain nearby' : ' captains nearby');
+      });
+    });
+
+    // Join pool via AJAX with graceful form fallback
+    document.querySelectorAll('.join-pool-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+          const payload = {
+            pickup_point: form.querySelector('[name="pickup_point"]')?.value || '',
+            drop_point: form.querySelector('[name="drop_point"]')?.value || '',
+          };
+          const data = await window.RideSync.postJson(form.action, payload);
+          btn.textContent = data.message;
+          btn.className = 'px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md';
+          window.RideSync.showToast('Booked! Boarding PIN ' + data.pin + ' saved to My Commutes.');
+        } catch (err) {
+          btn.disabled = false;
+          window.RideSync.showToast(err.message, 'error');
+        }
+      });
+    });
+
+    // Host route save via AJAX
+    const hostForm = document.getElementById('host-route-form');
+    hostForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const data = await window.RideSync.postJson(hostForm.action, {
+          origin: document.getElementById('host-from-input').value,
+          destination: document.getElementById('host-to-input').value,
+          available_seats: document.getElementById('host-seats-select').value,
+          fare_per_seat: document.getElementById('host-fare-input').value,
+          gender_match: document.getElementById('host-gender-select').value,
+          is_recurring: hostForm.querySelector('[name="is_recurring"]').checked,
+        });
+        const badge = document.getElementById('captain-toggle');
+        if (badge) {
+          const paused = data.status === 'paused';
+          badge.textContent = paused ? 'Paused · Offline' : `Online · Sharing ${data.seats} seat`;
+          badge.className = paused
+            ? 'px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm'
+            : 'px-3 py-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm';
+        }
+        document.getElementById('page-subtitle').textContent = `${data.vehicle_label} · ${data.origin} → ${data.destination}`;
+        window.RideSync.showToast('Host route updated in MySQL.');
+      } catch (err) {
+        window.RideSync.showToast(err.message, 'error');
+      }
+    });
+
+    // Respond to pillion request via AJAX
+    document.querySelectorAll('.respond-pillion-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const card = form.closest('.pillion-request-card');
+        const decision = form.querySelector('[name="decision"]').value;
+        try {
+          const data = await window.RideSync.postJson(form.action, { decision });
+          if (decision === 'decline') {
+            card?.remove();
+          } else {
+            const btn = form.querySelector('button[type="submit"]');
+            btn.textContent = data.message;
+            btn.disabled = true;
+            card?.querySelectorAll('button').forEach((b) => { if (b !== btn) b.hidden = true; });
+          }
+          window.RideSync.showToast(data.message);
+        } catch (err) {
+          window.RideSync.showToast(err.message, 'error');
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

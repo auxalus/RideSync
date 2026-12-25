@@ -1,0 +1,97 @@
+{% extends "base_app.html" %}
+
+{% block title %}RideSync — Student Profile{% endblock %}
+
+{% block page_heading %}Student Profile &amp; Trust{% endblock %}
+{% block page_subheading %}College verification status, emergency SOS contact, and received ratings{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <!-- Profile Form -->
+  <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-light-outline-variant">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-full bg-amber text-light-tertiary font-headline text-title-lg flex items-center justify-center">{{ user.initials }}</div>
+        <div>
+          <h2 class="font-title text-title-lg text-light-on-surface">{{ user.display_name }}</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">{{ user.email }} · {{ user.phone|default:"No mobile" }}</p>
+        </div>
+      </div>
+      <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/20 text-light-tertiary{% endif %}">
+        {{ user.get_verification_status_display }}
+      </span>
+    </div>
+
+    <form method="POST" action="{% url 'accounts:profile' %}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {% csrf_token %}
+      <div>
+        <label for="prof-first" class="block font-label text-label-sm text-light-on-surface-variant mb-1">First name</label>
+        <input id="prof-first" name="first_name" type="text" required value="{{ user.first_name }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      </div>
+      <div>
+        <label for="prof-last" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Last name</label>
+        <input id="prof-last" name="last_name" type="text" required value="{{ user.last_name }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      </div>
+      <div>
+        <label for="prof-campus" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Campus / College</label>
+        <input id="prof-campus" name="campus" type="text" required value="{{ user.campus }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      </div>
+      <div>
+        <label for="prof-id" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Student ID Number</label>
+        <input id="prof-id" name="student_id_number" type="text" value="{{ user.student_id_number }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md">
+      </div>
+      <div>
+        <label for="prof-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender</label>
+        <select id="prof-gender" name="gender" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <option value="male" {% if user.gender == 'male' %}selected{% endif %}>Male</option>
+          <option value="female" {% if user.gender == 'female' %}selected{% endif %}>Female</option>
+          <option value="other" {% if user.gender == 'other' %}selected{% endif %}>Other</option>
+          <option value="prefer_not" {% if user.gender == 'prefer_not' %}selected{% endif %}>Prefer not to say</option>
+        </select>
+      </div>
+      <div>
+        <label for="prof-role" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Default mode</label>
+        <select id="prof-role" name="preferred_role" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <option value="rider" {% if user.preferred_role == 'rider' %}selected{% endif %}>Ride</option>
+          <option value="owner" {% if user.preferred_role == 'owner' %}selected{% endif %}>Ride Host</option>
+        </select>
+      </div>
+      <div>
+        <label for="prof-sos-name" class="block font-label text-label-sm text-light-on-surface-variant mb-1">SOS Contact Name</label>
+        <input id="prof-sos-name" name="sos_contact_name" type="text" value="{{ user.sos_contact_name }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      </div>
+      <div>
+        <label for="prof-sos-phone" class="block font-label text-label-sm text-light-on-surface-variant mb-1">SOS Phone</label>
+        <input id="prof-sos-phone" name="sos_contact_phone" type="tel" value="{{ user.sos_contact_phone }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md">
+      </div>
+      <div class="sm:col-span-2 flex justify-end pt-2 border-t border-light-outline-variant">
+        <button type="submit" class="px-5 py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+          Save profile
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Received Ratings & Feedback -->
+  <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
+    <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+      <h2 class="font-title text-title-lg text-light-on-surface">Ratings &amp; Reviews</h2>
+      <span class="font-headline text-title-lg text-amber-deep tabular-nums">{{ user.rating_avg }} ★</span>
+    </div>
+    <ul class="flex flex-col gap-3">
+      {% for fb in feedbacks %}
+      <li class="p-3.5 rounded-lg bg-light-surface-container-low flex flex-col gap-1">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-md text-light-on-surface">{{ fb.reviewer.display_name }}</span>
+          <span class="font-mono text-mono-md text-amber-deep tabular-nums">{{ fb.rating }} ★</span>
+        </div>
+        {% if fb.tags %}<p class="font-label text-label-sm text-park-green">{{ fb.tags }}</p>{% endif %}
+        {% if fb.comment %}<p class="font-body text-body-sm text-light-on-surface-variant">{{ fb.comment }}</p>{% endif %}
+      </li>
+      {% empty %}
+      <li class="text-body-sm text-light-on-surface-variant py-4 text-center">No ride reviews received yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,228 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}RideSync — Campus Ride-Sharing{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="{% static 'js/tailwind-config.js' %}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
+  <script type="module" src="{% static 'js/ridesync.js' %}"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased pb-20 lg:pb-0">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-amber focus:text-light-tertiary focus:font-label focus:text-label-md">
+    Skip to main content
+  </a>
+
+  <div class="min-h-screen flex">
+    <!-- Persistent Left Navigation Rail (Desktop) -->
+    <aside class="hidden lg:flex w-64 shrink-0 bg-navy-road border-r border-light-on-primary/15 p-5 flex-col justify-between min-h-screen text-light-on-primary sticky top-0 h-screen overflow-y-auto">
+      <div class="flex flex-col gap-gutter-lg">
+        <!-- Brand Mark -->
+        <a href="{% url 'rides:dashboard' %}" class="inline-flex items-center gap-3 bg-light-on-primary/5 border border-light-on-primary/15 px-3.5 py-2.5 rounded-full hover:border-amber/50 transition-colors">
+          <span class="w-8 h-8 rounded-full bg-amber text-light-tertiary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+          </span>
+          <div class="min-w-0">
+            <span class="font-headline text-headline-sm text-light-on-primary block leading-none">RideSync</span>
+            <span class="font-body text-body-sm text-light-on-primary/70">Campus Pool Network</span>
+          </div>
+        </a>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary" class="flex flex-col gap-gutter-xs">
+          <a href="{% url 'rides:dashboard' %}"
+             {% if active_nav == 'pools' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'pools' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">explore</span>
+            <span>Live Pools</span>
+          </a>
+          <a href="{% url 'rides:explore' %}"
+             {% if active_nav == 'explore' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'explore' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bolt</span>
+            <span>Quick Ride &amp; Host</span>
+          </a>
+          <a href="{% url 'rides:commutes' %}"
+             {% if active_nav == 'trips' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'trips' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">route</span>
+            <span>My Commutes</span>
+          </a>
+          <a href="{% url 'rides:garage' %}"
+             {% if active_nav == 'garage' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'garage' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_motorsports</span>
+            <span>Helmet &amp; Bike</span>
+          </a>
+          <a href="{% url 'wallet:wallet' %}"
+             {% if active_nav == 'savings' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'savings' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+            <span>Split Wallet</span>
+          </a>
+          {% if user.is_staff %}
+          <a href="{% url 'notifications:admin_console' %}"
+             {% if active_nav == 'admin' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_nav == 'admin' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">admin_panel_settings</span>
+            <span>Admin Console</span>
+          </a>
+          {% endif %}
+        </nav>
+      </div>
+
+      <!-- Green Commute Streak & Student Profile Block -->
+      <div class="flex flex-col gap-3">
+        <div class="rounded-lg bg-amber/15 border border-amber/30 px-3.5 py-2.5 flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-[20px] text-amber shrink-0" aria-hidden="true">local_fire_department</span>
+          <div class="min-w-0">
+            <p class="font-label text-label-md text-amber leading-tight tabular-nums">{{ user.green_streak_days }}-day green streak</p>
+            <p class="font-body text-body-sm text-light-on-primary/75 tabular-nums">{{ user.co2_saved_kg }} kg CO2 saved</p>
+          </div>
+        </div>
+        <div class="pt-4 border-t border-light-on-primary/15 flex items-center justify-between gap-2">
+          <a href="{% url 'accounts:profile' %}" class="flex items-center gap-3 min-w-0 hover:opacity-90">
+            <div class="w-10 h-10 rounded-full bg-amber text-light-tertiary flex items-center justify-center font-headline text-title-md shrink-0">{{ user.initials }}</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-primary truncate">{{ user.display_name }}</p>
+              <p class="font-body text-body-sm text-light-on-primary/70 tabular-nums truncate">{{ user.rating_avg }} ★ · {{ user.total_pools }} pools</p>
+            </div>
+          </a>
+          <form method="POST" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" aria-label="Sign out" title="Sign out" class="w-8 h-8 rounded-md text-light-on-primary/70 hover:text-amber hover:bg-light-on-primary/10 inline-flex items-center justify-center transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0 bg-navy-road">
+      <!-- Top Bar -->
+      <header class="bg-navy-road border-b border-light-on-primary/15 px-4 lg:px-6 py-4 flex flex-wrap items-center justify-between gap-gutter-md text-light-on-primary sticky top-0 z-20">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="{% url 'rides:dashboard' %}" class="lg:hidden w-9 h-9 rounded-full bg-amber text-light-tertiary flex items-center justify-center shrink-0" aria-label="RideSync Home">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+          </a>
+          <div class="min-w-0">
+            <h1 id="page-title" class="font-headline text-headline-sm lg:text-headline-md text-light-on-primary truncate">{% block page_heading %}RideSync{% endblock %}</h1>
+            <p id="page-subtitle" class="font-body text-body-sm text-light-on-primary/75 truncate">{% block page_subheading %}College Student Ride-Sharing Platform{% endblock %}</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          {% block header_actions %}{% endblock %}
+
+          <!-- Notification Bell with Viewport-Aware Popover -->
+          <button id="notif-bell-btn" type="button" popovertarget="notifications-popover" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-on-primary/10 text-light-on-primary border border-light-on-primary/15 hover:bg-light-on-primary/15 transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            {% if unread_notifications_count > 0 %}
+            <span id="notif-unread-badge" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber text-light-tertiary font-label text-label-sm flex items-center justify-center tabular-nums">{{ unread_notifications_count }}</span>
+            {% endif %}
+          </button>
+
+          <a href="{% url 'accounts:profile' %}" class="lg:hidden w-9 h-9 rounded-full bg-amber text-light-tertiary font-headline text-label-md flex items-center justify-center shrink-0" aria-label="Profile">
+            {{ user.initials }}
+          </a>
+        </div>
+      </header>
+
+      <!-- Native Popover Notification Center -->
+      <div id="notifications-popover" popover="auto" class="w-80 sm:w-96 rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl text-light-on-surface p-0 overflow-hidden">
+        <div class="px-4 py-3 border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low">
+          <span class="font-title text-title-md">Notifications</span>
+          <form id="mark-read-form" method="POST" action="{% url 'notifications:mark_read' %}">
+            {% csrf_token %}
+            <button type="submit" class="font-label text-label-sm text-light-primary hover:underline">Mark all read</button>
+          </form>
+        </div>
+        <ul class="divide-y divide-light-outline-variant max-h-80 overflow-y-auto">
+          {% for n in shell_notifications %}
+          <li class="px-4 py-3 hover:bg-light-surface-container-low transition-colors">
+            <a href="{{ n.link_url|default:'/commutes/' }}" class="flex items-start gap-2.5">
+              {% if not n.is_read %}
+              <span class="notif-unread-dot w-2 h-2 rounded-full bg-amber mt-1.5 shrink-0"></span>
+              {% endif %}
+              <div class="min-w-0 flex-1">
+                <p class="font-label text-label-md text-light-on-surface">{{ n.title }}</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">{{ n.message }}</p>
+              </div>
+            </a>
+          </li>
+          {% empty %}
+          <li class="px-4 py-6 text-center font-body text-body-sm text-light-on-surface-variant">You're all caught up!</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <!-- Main Content -->
+      <main id="main-content" tabindex="-1" class="p-4 lg:p-6 flex flex-col gap-gutter-lg focus:outline-none">
+        {% if messages %}
+        <div class="flex flex-col gap-2" role="status" aria-live="polite">
+          {% for message in messages %}
+          <div class="px-4 py-3 rounded-lg border flex items-center justify-between gap-3 {% if message.tags == 'error' %}bg-light-error-container text-light-on-error-container border-light-error/30{% else %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% endif %}">
+            <span class="font-label text-label-md">{{ message }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Fixed Mobile Bottom Navigation -->
+  <nav aria-label="Mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-navy-road/95 backdrop-blur border-t border-light-on-primary/15 px-3 py-2 grid {% if user.is_staff %}grid-cols-5{% else %}grid-cols-4{% endif %} gap-1">
+    <a href="{% url 'rides:dashboard' %}" {% if active_nav == 'pools' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'pools' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+      <span class="font-label text-label-sm">Pools</span>
+    </a>
+    <a href="{% url 'rides:commutes' %}" {% if active_nav == 'trips' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'trips' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">route</span>
+      <span class="font-label text-label-sm">Trips</span>
+    </a>
+    <a href="{% url 'rides:garage' %}" {% if active_nav == 'garage' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'garage' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">sports_motorsports</span>
+      <span class="font-label text-label-sm">Garage</span>
+    </a>
+    <a href="{% url 'wallet:wallet' %}" {% if active_nav == 'savings' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'savings' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">account_balance_wallet</span>
+      <span class="font-label text-label-sm">Wallet</span>
+    </a>
+    {% if user.is_staff %}
+    <a href="{% url 'notifications:admin_console' %}" {% if active_nav == 'admin' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'admin' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">admin_panel_settings</span>
+      <span class="font-label text-label-sm">Admin</span>
+    </a>
+    {% endif %}
+  </nav>
+
+  <!-- Toast Status Region (Modern Web Guidance popover="manual") -->
+  <div role="region" aria-label="Status updates">
+    <p class="visually-hidden">Screen reader status updates</p>
+    <div id="ridesync-live-announcer" aria-live="polite" class="visually-hidden"></div>
+    <div id="ridesync-toast" popover="manual" class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl px-4 py-3 text-light-on-surface max-w-sm">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="material-symbols-outlined text-[20px] text-park-green shrink-0" aria-hidden="true">check_circle</span>
+          <span id="ridesync-toast-text" class="font-label text-label-md"></span>
+        </div>
+        <button type="button" popovertarget="ridesync-toast" popovertargetaction="hide" aria-label="Close notification" class="w-7 h-7 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

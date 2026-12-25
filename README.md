@@ -1,54 +1,76 @@
-# RideSync 🚗
+# RideSync
 
 ### College Student Ride-Sharing Platform
 
 RideSync is a college-focused ride-sharing platform designed to connect students travelling on similar routes at compatible times. The platform helps students coordinate shared rides, manage bookings, and share travel expenses conveniently.
 
-The project aims to make daily college commuting more affordable, convenient, and efficient by making better use of available seats in private vehicles.
+The project aims to make daily college commuting more affordable, convenient, and efficient by making better use of available seats in private two-wheelers and cars.
 
 ## 🎯 Project Objectives
 
-- Connect college students travelling on similar routes.
-- Match students based on pickup locations, destinations, and travel schedules.
+- Connect college students travelling on similar routes across Pune corridors.
+- Match students based on pickup locations, destinations, gender preferences, and travel schedules.
 - Support recurring rides for regular college schedules.
-- Enable students to create, search, join, and manage rides.
-- Calculate and share travel expenses among passengers.
-- Provide student verification, ratings, and feedback to improve trust.
-- Reduce individual commuting costs and unnecessary vehicle usage.
+- Enable students to create, search, join, and manage rides with 4-digit boarding PINs.
+- Calculate and share travel expenses among passengers via Split Wallet and Campus Passes.
+- Provide student OTP verification, vehicle/helmet checks, ratings, and feedback to improve trust.
+- Reduce individual commuting costs, carbon emissions, and unnecessary vehicle usage.
 
-## ✨ Key Features
+## ✨ Implemented Modules
 
-The planned system includes the following modules:
-
-1. **User Registration and Student Verification** — Student registration, login, profile management, and identity verification.
-2. **My Rides Management** — Create rides, manage available seats, handle ride requests, and view ride history.
-3. **Ride Search and Smart Matching** — Find suitable rides based on routes, timings, and seat availability.
-4. **Expense Sharing and Settlement** — Calculate shared travel expenses and track settlements.
-5. **Feedback and Rating Management** — Rate drivers and passengers and submit feedback after rides.
-6. **Admin Management** — Manage student accounts, verification requests, complaints, and reported activities.
-7. **Notification and Alert Management** — Notify students about ride requests, confirmations, cancellations, upcoming rides, and payment updates.
+1. **User Registration & Student Verification** (`accounts`) — College email + mobile 6-digit OTP verification, student sign-in, profile management, and emergency SOS contact.
+2. **Commute Pool Finder & Ride Host** (`rides`) — Live Pune Corridor Map, smart route matching, gender-match & EV filters, Ride Host route publishing, and pillion request approvals.
+3. **My Commutes & Ratings** (`rides`) — Active boarding pass with 4-digit PIN, scheduled rides, ride history ledger, and post-ride star ratings & feedback.
+4. **Helmet & Bike Garage** (`rides`) — Two-wheeler / EV registration, driving license & RC document uploads, ISI helmet checklist, and Campus SOS settings.
+5. **Split Wallet & Campus Pass** (`wallet`) — Instant UPI top-ups, automatic split-fare debit/host fuel offset payouts, Weekly Student Bundle pass, and transaction ledger.
+6. **Notifications & Admin Management** (`notifications`) — Live notification popover, safety/fare complaint reporting, and Admin Console for student/vehicle verification and report resolution.
 
 ## 🛠️ Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| HTML5 | Web page structure |
-| CSS3 | Styling and user interface |
-| JavaScript | Frontend interactivity |
-| Python | Backend programming |
-| Django | Web application framework |
-| MySQL | Database management |
+| HTML5 & Tailwind CSS | Web structure and responsive UI |
+| JavaScript (ES Modules) | Client interactivity, native `<dialog>` & Popover API |
+| Python & Django 6 | Full-stack web framework & ORM |
+| MySQL 8 | Relational database (`ridesync_db`) |
 | Git & GitHub | Version control and collaboration |
-| Visual Studio Code | Development environment |
 
-## ⚙️ Expected Workflow
+## 🚀 Local Setup & Run Instructions
 
-1. A student registers and verifies their college identity.
-2. The student creates a ride or searches for an available ride.
-3. RideSync identifies compatible rides based on routes and travel times.
-4. Students send, accept, or reject ride requests.
-5. Available seats and shared travel expenses are managed.
-6. After completing a ride, students can submit ratings and reviews.
+### 1. Prerequisites
+- Python 3.12+
+- MySQL 8 server running locally (`127.0.0.1:3306`)
+
+### 2. Configure Database & Environment
+```bash
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS ridesync_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+cp .env.example .env
+# Edit .env if your MySQL root user has a password
+```
+
+### 3. Install Dependencies, Migrate & Seed Data
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_ridesync
+```
+
+### 4. Run the Development Server
+```bash
+python manage.py runserver
+```
+Open http://127.0.0.1:8000/login/ in your browser.
+
+**Demo Student Account (pre-seeded):**
+- **Email:** `aarav.mehta@imcc.edu.in`
+- **Password:** `ridepool2026`
+
+### 5. Run Automated Tests
+```bash
+python manage.py test
+```
 
 ## 🎓 Project Information
 
@@ -59,86 +81,6 @@ The planned system includes the following modules:
 - **Project Track:** Artificial Intelligence & Machine Learning
 - **Project Category:** Capstone Team Project
 
-## 🚀 Project Goal
-
-To develop a functional web-based ride-sharing platform that helps college students coordinate shared transportation, find compatible rides, and reduce their individual commuting expenses.
-
-## 📌 Project Status
-
-Currently in the project development and implementation phase. Features will be developed progressively according to the approved project scope.
-
 ---
 
 *RideSync — Connecting students, sharing rides, simplifying college commutes.*
-
-### College Student Ride-Sharing Platform
-
-RideSync is a college-focused ride-sharing platform designed to connect students travelling on similar routes at compatible times. The platform helps students coordinate shared rides, manage bookings, and share travel expenses conveniently.
-
-The project aims to make daily college commuting more affordable, convenient, and efficient by making better use of available seats in private vehicles.
-
-## 🎯 Project Objectives
-
-- Connect college students travelling on similar routes.
-- Match students based on pickup locations, destinations, and travel schedules.
-- Support recurring rides for regular college schedules.
-- Enable students to create, search, join, and manage rides.
-- Calculate and share travel expenses among passengers.
-- Provide student verification, ratings, and feedback to improve trust.
-- Reduce individual commuting costs and unnecessary vehicle usage.
-
-## ✨ Key Features
-
-The planned system includes the following modules:
-
-1. **User Registration and Student Verification** — Student registration, login, profile management, and identity verification.
-2. **My Rides Management** — Create rides, manage available seats, handle ride requests, and view ride history.
-3. **Ride Search and Smart Matching** — Find suitable rides based on routes, timings, and seat availability.
-4. **Expense Sharing and Settlement** — Calculate shared travel expenses and track settlements.
-5. **Feedback and Rating Management** — Rate drivers and passengers and submit feedback after rides.
-6. **Admin Management** — Manage student accounts, verification requests, complaints, and reported activities.
-7. **Notification and Alert Management** — Notify students about ride requests, confirmations, cancellations, upcoming rides, and payment updates.
-
-## 🛠️ Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| HTML5 | Web page structure |
-| CSS3 | Styling and user interface |
-| JavaScript | Frontend interactivity |
-| Python | Backend programming |
-| Django | Web application framework |
-| MySQL | Database management |
-| Git & GitHub | Version control and collaboration |
-| Visual Studio Code | Development environment |
-
-## ⚙️ Expected Workflow
-
-1. A student registers and verifies their college identity.
-2. The student creates a ride or searches for an available ride.
-3. RideSync identifies compatible rides based on routes and travel times.
-4. Students send, accept, or reject ride requests.
-5. Available seats and shared travel expenses are managed.
-6. After completing a ride, students can submit ratings and reviews.
-
-## 🎓 Project Information
-
-- **Project Name:** RideSync
-- **Project Type:** MCA Capstone Team Project
-- **Institution:** Institute of Management and Career Courses (IMCC), Pune
-- **Team Name:** Team Ekta
-- **Project Track:** Artificial Intelligence & Machine Learning
-- **Project Category:** Capstone Team Project
-
-## 🚀 Project Goal
-
-To develop a functional web-based ride-sharing platform that helps college students coordinate shared transportation, find compatible rides, and reduce their individual commuting expenses.
-
-## 📌 Project Status
-
-Currently in the project development and implementation phase. Features will be developed progressively according to the approved project scope.
-
----
-
-*RideSync — Connecting students, sharing rides, simplifying college commutes.*
-

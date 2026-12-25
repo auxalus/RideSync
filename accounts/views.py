@@ -64,15 +64,26 @@ def _ensure_student_wallet_and_welcome(user):
     return wallet
 
 
+def _normalize_digits(value):
+    return "".join(ch for ch in (value or "") if ch.isdigit())
+
+
 def _find_user_by_identifier(identifier):
     cleaned = (identifier or "").strip()
     if not cleaned:
         return None
-    normalized_phone = "".join(ch for ch in cleaned if ch.isdigit() or ch == "+")
-    query = Q(email__iexact=cleaned) | Q(username__iexact=cleaned)
-    if len(normalized_phone) >= 7:
-        query |= Q(phone__icontains=normalized_phone[-10:])
-    return StudentUser.objects.filter(query).first()
+    user = StudentUser.objects.filter(
+        Q(email__iexact=cleaned) | Q(username__iexact=cleaned) | Q(phone__iexact=cleaned)
+    ).first()
+    if user:
+        return user
+    digits = _normalize_digits(cleaned)
+    if len(digits) >= 7:
+        tail = digits[-10:]
+        for candidate in StudentUser.objects.exclude(phone=""):
+            if _normalize_digits(candidate.phone).endswith(tail):
+                return candidate
+    return None
 
 
 def login_register_view(request):
