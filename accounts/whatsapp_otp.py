@@ -9,9 +9,13 @@ from django.conf import settings
 
 def _gateway_request(path, payload=None, timeout=3.0):
     base_url = getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100").rstrip("/")
+    token = getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip()
+    if not token:
+        raise urllib.error.URLError("BAILEYS_GATEWAY_TOKEN is not configured.")
+
     url = f"{base_url}{path}"
     data = None
-    headers = {}
+    headers = {"Authorization": f"Bearer {token}"}
     method = "GET"
     if payload is not None:
         method = "POST"
@@ -34,6 +38,15 @@ def get_gateway_status():
             "connected_phone": None,
             "connected_name": None,
             "last_error": "Baileys gateway is disabled in settings.",
+        }
+    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+        return {
+            "reachable": False,
+            "status": "disabled",
+            "qr_data_url": None,
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": "BAILEYS_GATEWAY_TOKEN is not configured.",
         }
 
     try:
@@ -61,6 +74,8 @@ def trigger_gateway_action(action):
     """Trigger reconnect or logout on the Baileys WhatsApp gateway."""
     if action not in ("reconnect", "logout"):
         return False, "Unsupported gateway action."
+    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+        return False, "BAILEYS_GATEWAY_TOKEN is not configured."
     try:
         _, body = _gateway_request(f"/{action}", payload={}, timeout=3.0)
         return bool(body.get("ok")), body.get("message", "Done")
@@ -81,6 +96,8 @@ def send_whatsapp_otp(phone, otp_code, purpose="login"):
     """
     if not getattr(settings, "BAILEYS_GATEWAY_ENABLED", True):
         return False, "disabled", "Baileys gateway disabled."
+    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+        return False, "not_configured", "BAILEYS_GATEWAY_TOKEN is not configured."
 
     try:
         _, body = _gateway_request(

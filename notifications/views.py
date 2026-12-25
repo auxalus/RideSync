@@ -17,6 +17,13 @@ from .email_delivery import EmailCredentialError, encrypt_app_password, send_ema
 from rides.models import RideBooking, RidePool, Vehicle
 from wallet.models import WalletAccount, WalletTransaction
 from .models import ComplaintReport, GmailSMTPConfiguration, Notification
+from ridesync_project.http_security import safe_redirect_target
+
+
+def _redirect_to_referer(request, fallback):
+    return redirect(
+        safe_redirect_target(request, request.META.get("HTTP_REFERER"), fallback)
+    )
 
 
 @login_required
@@ -31,7 +38,7 @@ def mark_notifications_read(request):
 
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"ok": True, "unread_count": 0})
-    return redirect(request.META.get("HTTP_REFERER") or "rides:dashboard")
+    return _redirect_to_referer(request, "rides:dashboard")
 
 
 @login_required
@@ -44,14 +51,26 @@ def submit_report_view(request):
     booking = None
     reported_user = None
 
+    if category not in dict(ComplaintReport.CATEGORY_CHOICES):
+        messages.error(request, "Choose a valid report category.")
+        return _redirect_to_referer(request, "rides:commutes")
+    if len(description) > 5000:
+        messages.error(request, "Report descriptions must be 5,000 characters or fewer.")
+        return _redirect_to_referer(request, "rides:commutes")
+
     if booking_id:
+        if not booking_id.isascii() or not booking_id.isdecimal():
+            messages.error(request, "The selected ride booking is invalid.")
+            return _redirect_to_referer(request, "rides:commutes")
         booking = RideBooking.objects.select_related("pool__host", "rider").filter(id=booking_id).first()
-        if booking:
-            reported_user = booking.pool.host if booking.rider_id == request.user.id else booking.rider
+        if not booking or (request.user != booking.rider and request.user != booking.pool.host):
+            messages.error(request, "You can only report a booking you participated in.")
+            return _redirect_to_referer(request, "rides:commutes")
+        reported_user = booking.pool.host if request.user == booking.rider else booking.rider
 
     if not description:
         messages.error(request, "Please describe the issue before submitting your report.")
-        return redirect(request.META.get("HTTP_REFERER") or "rides:commutes")
+        return _redirect_to_referer(request, "rides:commutes")
 
     ComplaintReport.objects.create(
         reporter=request.user,
@@ -68,7 +87,7 @@ def submit_report_view(request):
         link_url="/commutes/",
     )
     messages.success(request, "Report submitted. RideSync Campus Admin will review it shortly.")
-    return redirect(request.META.get("HTTP_REFERER") or "rides:commutes")
+    return _redirect_to_referer(request, "rides:commutes")
 
 
 @login_required

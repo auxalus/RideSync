@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from notifications.models import Notification
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
+from ridesync_project.http_security import safe_redirect_target
 from .models import RideBooking, RideFeedback, RidePool, Vehicle
 
 
@@ -21,6 +22,7 @@ def _wants_json(request):
     return (
         request.headers.get("X-Requested-With") == "XMLHttpRequest"
         or "application/json" in request.headers.get("Accept", "")
+        or bool(request.content_type and "application/json" in request.content_type)
     )
 
 
@@ -32,10 +34,26 @@ def _ensure_wallet(user):
 def _parse_payload(request):
     if request.content_type and "application/json" in request.content_type:
         try:
-            return json.loads(request.body.decode("utf-8") or "{}")
+            data = json.loads(request.body.decode("utf-8") or "{}")
         except (ValueError, UnicodeDecodeError):
-            return {}
+            raise ValueError("Invalid JSON payload.") from None
+        if not isinstance(data, dict) or any(
+            value is not None and not isinstance(value, (str, int, float, bool))
+            for value in data.values()
+        ):
+            raise ValueError("A JSON object with scalar values is required.")
+        return {key: "" if value is None else str(value) for key, value in data.items()}
     return request.POST
+
+
+def _invalid_payload_response(request):
+    message = "The request payload is invalid. Check the submitted fields and try again."
+    if _wants_json(request):
+        return JsonResponse({"ok": False, "error": message}, status=400)
+    messages.error(request, message)
+    return redirect(
+        safe_redirect_target(request, request.META.get("HTTP_REFERER"), "rides:dashboard")
+    )
 
 
 @login_required
@@ -295,12 +313,17 @@ def explore_view(request):
 @require_POST
 def host_route_view(request):
     """Create or update a student's hosted ride pool (from Host Mode form or Host a Ride modal)."""
-    data = _parse_payload(request)
+    try:
+        data = _parse_payload(request)
+    except ValueError:
+        return _invalid_payload_response(request)
     user = request.user
 
     origin = (data.get("origin") or "").strip() or "FC Road, Shivajinagar"
     destination = (data.get("destination") or "").strip() or "Hinjawadi Phase 1"
     corridor_via = (data.get("corridor_via") or "").strip() or "Ganeshkhind & Baner Rd"
+    if max(len(origin), len(destination), len(corridor_via)) > 160:
+        return _invalid_payload_response(request)
     seats_raw = str(data.get("available_seats", "1")).strip()
     try:
         seats = max(0, min(4, int(seats_raw.split()[0])))
@@ -342,18 +365,28 @@ def host_route_view(request):
     vehicle_id = data.get("vehicle_id")
     vehicle = None
     if vehicle_id:
-        vehicle = Vehicle.objects.filter(id=vehicle_id, owner=user).first()
+        if not vehicle_id.isascii() or not vehicle_id.isdecimal():
+            return _invalid_payload_response(request)
+        vehicle = Vehicle.objects.filter(id=int(vehicle_id), owner=user).first()
+        if not vehicle:
+            return _invalid_payload_response(request)
     if vehicle is None:
         vehicle = Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at").first()
 
     status = "paused" if seats == 0 else "active"
     mode = data.get("mode", "update_or_create")
+    if mode not in ("create", "update_or_create", "update_latest"):
+        return _invalid_payload_response(request)
     pool_id = data.get("pool_id")
 
     pool = None
     if mode != "create":
         if pool_id:
-            pool = RidePool.objects.filter(id=pool_id, host=user).first()
+            if not pool_id.isascii() or not pool_id.isdecimal():
+                return _invalid_payload_response(request)
+            pool = RidePool.objects.filter(id=int(pool_id), host=user).first()
+            if not pool:
+                return _invalid_payload_response(request)
         elif mode == "update_latest":
             pool = RidePool.objects.filter(host=user).exclude(status="cancelled").order_by("-created_at").first()
 
@@ -506,15 +539,24 @@ def join_pool_view(request, pool_id):
             messages.error(request, "This pool has no remaining seats.")
             return redirect("rides:dashboard")
 
-        data = _parse_payload(request)
+        try:
+            data = _parse_payload(request)
+        except ValueError:
+            return _invalid_payload_response(request)
         pickup = (data.get("pickup_point") or pool.origin).strip()
         drop = (data.get("drop_point") or pool.destination).strip()
         carries_own_helmet = str(data.get("carries_own_helmet", "")).lower() in ("true", "1", "yes", "on")
         payment_choice = (data.get("payment_source") or "auto").lower()
+        if (
+            len(pickup) > 160
+            or len(drop) > 160
+            or payment_choice not in ("auto", "wallet")
+        ):
+            return _invalid_payload_response(request)
         pin = f"{secrets.randbelow(9000) + 1000}"
 
-        wallet = _ensure_wallet(user)
-        active_pass = CampusPass.objects.filter(
+        wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=user)
+        active_pass = CampusPass.objects.select_for_update().filter(
             user=user, is_active=True, rides_remaining__gt=0
         ).first()
 
@@ -527,6 +569,12 @@ def join_pool_view(request, pool_id):
             payment_method = "Campus Pass"
             used_pass = True
         else:
+            if wallet.balance < pool.fare_per_seat:
+                message = "Your wallet balance is too low to book this ride."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("wallet:wallet")
             wallet.balance -= pool.fare_per_seat
             payment_method = "Wallet"
 
@@ -543,7 +591,7 @@ def join_pool_view(request, pool_id):
             balance_after=wallet.balance,
         )
 
-        host_wallet = _ensure_wallet(pool.host)
+        host_wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=pool.host)
         host_wallet.balance += pool.fare_per_seat
         host_wallet.host_earnings_total += pool.fare_per_seat
         host_wallet.save()
@@ -607,7 +655,10 @@ def join_pool_view(request, pool_id):
 @require_POST
 def respond_pillion_request(request, booking_id):
     """Host accepts or declines an incoming pillion request."""
-    data = _parse_payload(request)
+    try:
+        data = _parse_payload(request)
+    except ValueError:
+        return _invalid_payload_response(request)
     decision = (data.get("decision") or "").lower()
     if decision not in ("accept", "decline"):
         return JsonResponse({"ok": False, "error": "Invalid decision."}, status=400)
@@ -927,7 +978,7 @@ def garage_view(request):
 
         next_url = request.POST.get("next")
         if next_url:
-            return redirect(next_url)
+            return redirect(safe_redirect_target(request, next_url, "rides:garage"))
         return redirect("rides:garage")
 
     return render(

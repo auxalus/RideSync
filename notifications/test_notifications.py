@@ -1,12 +1,14 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import StudentUser
 from notifications.email_delivery import decrypt_app_password
 from notifications.models import ComplaintReport, GmailSMTPConfiguration, Notification
-from rides.models import RidePool, Vehicle
+from rides.models import RideBooking, RidePool, Vehicle
 
 
 class NotificationsAndAdminTests(TestCase):
@@ -160,7 +162,6 @@ class NotificationsAndAdminTests(TestCase):
         self.assertIn(report, complaints_after.context["resolved_reports"])
 
         # Admin Ride Management pause
-        from django.utils import timezone
         pool = RidePool.objects.create(
             host=self.student,
             vehicle=self.vehicle,
@@ -179,6 +180,52 @@ class NotificationsAndAdminTests(TestCase):
         )
         pool.refresh_from_db()
         self.assertEqual(pool.status, "paused")
+
+    def test_report_requires_booking_participant_and_valid_category(self):
+        participant = StudentUser.objects.create_user(
+            username="ride_participant",
+            email="participant@imcc.edu.in",
+            password="pass12345",
+        )
+        attacker = StudentUser.objects.create_user(
+            username="unrelated_student",
+            email="unrelated@imcc.edu.in",
+            password="pass12345",
+        )
+        pool = RidePool.objects.create(
+            host=self.student,
+            origin="IMCC Kothrud",
+            destination="FC Road",
+            departure_time=timezone.now() + timedelta(days=1),
+        )
+        booking = RideBooking.objects.create(
+            pool=pool,
+            rider=participant,
+            pickup_point="IMCC Kothrud",
+            drop_point="FC Road",
+            boarding_pin="1234",
+            fare_amount=35,
+        )
+        self.client.force_login(attacker)
+
+        unrelated_report = self.client.post(
+            reverse("notifications:submit_report"),
+            {
+                "booking_id": booking.pk,
+                "category": "safety",
+                "description": "Unrelated booking report.",
+            },
+        )
+        invalid_category = self.client.post(
+            reverse("notifications:submit_report"),
+            {"category": "arbitrary", "description": "Invalid category."},
+            HTTP_REFERER="https://attacker.example",
+        )
+
+        self.assertEqual(unrelated_report.status_code, 302)
+        self.assertEqual(invalid_category.status_code, 302)
+        self.assertEqual(invalid_category["Location"], reverse("rides:commutes"))
+        self.assertFalse(ComplaintReport.objects.exists())
 
     @patch("notifications.views.send_email", return_value=(1, "smtp"))
     def test_staff_can_save_encrypted_gmail_settings_and_send_test(self, mock_send_email):

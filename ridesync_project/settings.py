@@ -3,16 +3,25 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.getenv(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-ridesync-dev-fallback-key",
-)
-
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY and DEBUG:
+    SECRET_KEY = "django-insecure-ridesync-dev-fallback-key"
+if not SECRET_KEY:
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be configured when DJANGO_DEBUG is False.")
+if not DEBUG and (
+    SECRET_KEY.startswith("django-insecure-")
+    or SECRET_KEY == "change-me-in-production"
+    or len(SECRET_KEY) < 50
+):
+    raise ImproperlyConfigured(
+        "Set DJANGO_SECRET_KEY to a unique, random value of at least 50 characters in production."
+    )
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -48,6 +57,17 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "False").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "0"))
 
 ROOT_URLCONF = "ridesync_project.urls"
 
@@ -133,3 +153,10 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "RideSync <no-reply@ridesyn
 
 BAILEYS_GATEWAY_ENABLED = os.getenv("BAILEYS_GATEWAY_ENABLED", "True").lower() in ("1", "true", "yes")
 BAILEYS_GATEWAY_URL = os.getenv("BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100").rstrip("/")
+BAILEYS_GATEWAY_TOKEN = os.getenv("BAILEYS_GATEWAY_TOKEN", "")
+if BAILEYS_GATEWAY_TOKEN and len(BAILEYS_GATEWAY_TOKEN) < 32:
+    raise ImproperlyConfigured("BAILEYS_GATEWAY_TOKEN must be at least 32 characters.")
+if not DEBUG and BAILEYS_GATEWAY_ENABLED and not BAILEYS_GATEWAY_TOKEN:
+    raise ImproperlyConfigured(
+        "Set BAILEYS_GATEWAY_TOKEN or disable the WhatsApp gateway in production."
+    )

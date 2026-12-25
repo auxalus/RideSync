@@ -1,5 +1,5 @@
 import json
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import StudentUser
@@ -16,6 +16,7 @@ class WalletTests(TestCase):
         self.wallet = WalletAccount.objects.create(user=self.user, balance=100)
         self.client.force_login(self.user)
 
+    @override_settings(DEBUG=True)
     def test_topup_and_buy_campus_pass(self):
         # Insufficient balance for pass initially
         fail_pass = self.client.post(reverse("wallet:buy_pass"))
@@ -41,3 +42,17 @@ class WalletTests(TestCase):
         active_pass = CampusPass.objects.get(user=self.user, is_active=True)
         self.assertEqual(active_pass.rides_remaining, 10)
         self.assertEqual(WalletTransaction.objects.filter(wallet=self.wallet).count(), 2)
+
+    @override_settings(DEBUG=False)
+    def test_topup_fails_closed_without_payment_verification(self):
+        response = self.client.post(
+            reverse("wallet:topup"),
+            data=json.dumps({"amount": 250}),
+            content_type="application/json",
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance, 100)
+        self.assertFalse(WalletTransaction.objects.filter(wallet=self.wallet).exists())
