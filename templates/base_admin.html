@@ -80,14 +80,16 @@
             <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.open_reports }}</span>
             {% endif %}
           </a>
+          <a href="{% url 'accounts:whatsapp_gateway' %}"
+             {% if active_section == 'whatsapp' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'whatsapp' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>
+            <span>WhatsApp OTP (QR)</span>
+          </a>
         </nav>
       </div>
 
       <div class="flex flex-col gap-3">
-        <a href="{% url 'accounts:whatsapp_gateway' %}" class="flex items-center gap-2.5 px-3.5 py-2 rounded-md border border-light-on-primary/15 text-light-on-primary/90 hover:text-amber hover:border-amber/40 font-label text-label-md transition-colors">
-          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">qr_code_scanner</span>
-          <span>WhatsApp OTP (Baileys)</span>
-        </a>
         <a href="/admin/" class="flex items-center gap-2.5 px-3.5 py-2 rounded-md border border-light-on-primary/15 text-light-on-primary/80 hover:text-amber font-label text-label-md transition-colors">
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
           <span>Django DB Admin</span>
@@ -144,26 +146,30 @@
   </div>
 
   <!-- Mobile Admin Bottom Nav -->
-  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-5 gap-1">
+  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-6 gap-1">
     <a href="{% url 'notifications:admin_console' %}?section=overview" class="flex flex-col items-center py-1 {% if active_section == 'overview' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
-      <span class="font-label text-label-sm">Overview</span>
+      <span class="font-label text-[10px]">Overview</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=students" class="flex flex-col items-center py-1 {% if active_section == 'students' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">how_to_reg</span>
-      <span class="font-label text-label-sm">Students</span>
+      <span class="font-label text-[10px]">Students</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=vehicles" class="flex flex-col items-center py-1 {% if active_section == 'vehicles' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
-      <span class="font-label text-label-sm">Vehicles</span>
+      <span class="font-label text-[10px]">Vehicles</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=rides" class="flex flex-col items-center py-1 {% if active_section == 'rides' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">alt_route</span>
-      <span class="font-label text-label-sm">Rides</span>
+      <span class="font-label text-[10px]">Rides</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=complaints" class="flex flex-col items-center py-1 {% if active_section == 'complaints' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
-      <span class="font-label text-label-sm">Reports</span>
+      <span class="font-label text-[10px]">Reports</span>
+    </a>
+    <a href="{% url 'accounts:whatsapp_gateway' %}" class="flex flex-col items-center py-1 {% if active_section == 'whatsapp' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>
+      <span class="font-label text-[10px]">OTP QR</span>
     </a>
   </nav>
 

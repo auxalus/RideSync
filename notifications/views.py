@@ -77,6 +77,8 @@ def admin_console_view(request):
         return redirect("rides:dashboard")
 
     active_section = request.GET.get("section", "overview")
+    if active_section == "whatsapp":
+        return redirect("accounts:whatsapp_gateway")
     if active_section not in ("overview", "students", "vehicles", "rides", "complaints"):
         active_section = "overview"
 

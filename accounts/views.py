@@ -15,14 +15,16 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from notifications.models import Notification
+from notifications.models import ComplaintReport, Notification
+from rides.models import RidePool, Vehicle
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action
 
 
 def _can_manage_whatsapp_gateway(request):
-    return bool(settings.DEBUG or (request.user.is_authenticated and request.user.is_staff))
+    """Baileys QR pairing and session controls belong strictly to Admin (is_staff)."""
+    return bool(request.user.is_authenticated and request.user.is_staff)
 
 
 def _parse_json_or_post(request):
@@ -283,7 +285,6 @@ def login_register_view(request):
                         return redirect("notifications:admin_console")
                     return redirect("/dashboard/?role=owner" if login_role == "owner" else "rides:dashboard")
 
-    baileys_status = get_gateway_status()
     return render(
         request,
         "accounts/login.html",
@@ -296,8 +297,6 @@ def login_register_view(request):
             "form_data": form_data,
             "email_otp_verified": email_otp_verified,
             "mobile_otp_verified": mobile_otp_verified,
-            "baileys_status": baileys_status,
-            "can_manage_whatsapp": _can_manage_whatsapp_gateway(request),
         },
     )
 
@@ -355,7 +354,7 @@ def send_otp_api(request):
                 {
                     "ok": True,
                     "delivery": "whatsapp",
-                    "message": f"WhatsApp OTP sent to {target} via Baileys QR.",
+                    "message": f"WhatsApp OTP sent to {target}.",
                 }
             )
         if wa_code == "not_on_whatsapp":
@@ -369,13 +368,11 @@ def send_otp_api(request):
             "ok": True,
             "delivery": "fallback",
             "gateway_status": wa_code,
-            "message": f"OTP generated for {target} (WhatsApp gateway {wa_code}; link Baileys QR for live delivery).",
+            "message": f"Verification OTP generated for {target}.",
         }
         if settings.DEBUG:
             payload["dev_otp"] = code
-            payload["message"] = (
-                f"WhatsApp Baileys {wa_code.replace('_', ' ')} — Demo OTP for {target}: {code}."
-            )
+            payload["message"] = f"Verification OTP for {target} (Demo OTP: {code})."
         return JsonResponse(payload)
 
     payload = {
@@ -450,10 +447,10 @@ def profile_view(request):
 
 
 def whatsapp_gateway_view(request):
-    """Baileys QR setup & live WhatsApp OTP gateway management page."""
-    if not _can_manage_whatsapp_gateway(request):
-        if not request.user.is_authenticated:
-            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+    """Admin-only Baileys QR setup & live WhatsApp OTP gateway section."""
+    if not request.user.is_authenticated:
+        return redirect(f"{reverse('accounts:login')}?next={request.path}")
+    if not request.user.is_staff:
         messages.error(request, "Admin access is required to manage the WhatsApp OTP gateway.")
         return redirect("rides:dashboard")
 
@@ -492,10 +489,19 @@ def whatsapp_gateway_view(request):
         return redirect("accounts:whatsapp_gateway")
 
     gateway = get_gateway_status()
+    stats = {
+        "pending_students": StudentUser.objects.filter(
+            is_staff=False, verification_status="pending"
+        ).count(),
+        "pending_vehicles": Vehicle.objects.filter(verification_status="pending").count(),
+        "open_reports": ComplaintReport.objects.filter(status__in=["open", "investigating"]).count(),
+    }
     return render(
         request,
         "accounts/whatsapp_gateway.html",
         {
+            "active_section": "whatsapp",
+            "stats": stats,
             "gateway": gateway,
             "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
         },

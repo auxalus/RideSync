@@ -340,7 +340,7 @@ class BaileysWhatsAppOTPTests(TestCase):
         otp.refresh_from_db()
         self.assertTrue(otp.is_verified)
 
-    @override_settings(DEBUG=False)
+    @override_settings(DEBUG=True)
     @patch(
         "accounts.views.get_gateway_status",
         return_value={
@@ -357,23 +357,39 @@ class BaileysWhatsAppOTPTests(TestCase):
         return_value=(True, "Reconnecting Baileys gateway..."),
     )
     def test_whatsapp_gateway_permissions_and_status_api(self, mock_action, _mock_status):
-        # Anonymous users get non-sensitive status only and cannot reconnect
+        # Login screen never leaks QR links to students or unauthenticated visitors
+        login_res = self.client.get(reverse("accounts:login"))
+        self.assertEqual(login_res.status_code, 200)
+        self.assertNotContains(login_res, "whatsapp-gateway")
+        self.assertNotContains(login_res, "Link QR")
+
+        # Even with DEBUG=True, anonymous visitors cannot view QR or control gateway
+        anon_page = self.client.get(reverse("accounts:whatsapp_gateway"))
+        self.assertRedirects(
+            anon_page, f"{reverse('accounts:login')}?next={reverse('accounts:whatsapp_gateway')}"
+        )
         anon_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertEqual(anon_status["status"], "qr_ready")
         self.assertNotIn("qr_data_url", anon_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
 
-        # Regular student cannot access gateway page when DEBUG=False
+        # Regular student cannot access gateway page or controls even with DEBUG=True
         self.client.force_login(self.student)
         denied_page = self.client.get(reverse("accounts:whatsapp_gateway"))
         self.assertRedirects(denied_page, reverse("rides:dashboard"))
+        student_status = self.client.get(reverse("accounts:whatsapp_status")).json()
+        self.assertNotIn("qr_data_url", student_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_logout")).status_code, 403)
 
-        # Staff admin can view QR page, inspect qr_data_url, and trigger reconnect
+        # Staff admin accesses QR inside Admin Console, sees qr_data_url, and can reconnect
         self.client.force_login(self.staff)
+        admin_alias = self.client.get(reverse("notifications:admin_console") + "?section=whatsapp")
+        self.assertRedirects(admin_alias, reverse("accounts:whatsapp_gateway"))
         admin_page = self.client.get(reverse("accounts:whatsapp_gateway"))
         self.assertEqual(admin_page.status_code, 200)
         self.assertContains(admin_page, "data:image/png;base64,FAKEQR")
+        self.assertContains(admin_page, "Admin Console")
+        self.assertContains(admin_page, "WhatsApp OTP (QR)")
 
         staff_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertEqual(staff_status["qr_data_url"], "data:image/png;base64,FAKEQR")
