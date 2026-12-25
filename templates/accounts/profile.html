@@ -7,8 +7,67 @@
 
 {% block content %}
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+  <section class="lg:hidden" aria-labelledby="profile-hub-title">
+    <h2 id="profile-hub-title" class="sr-only">Profile</h2>
+    <div class="overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest shadow-xl">
+      <a href="#profile-settings" class="flex items-center gap-3 p-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <div class="w-12 h-12 rounded-full bg-amber text-light-tertiary font-headline text-title-lg flex items-center justify-center shrink-0">{{ user.initials }}</div>
+        <div class="min-w-0 flex-1">
+          <p class="font-title text-title-md truncate">{{ user.display_name }}</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant truncate">{{ user.phone|default:user.email }}</p>
+        </div>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+      <div class="mx-4 border-t border-light-outline-variant"></div>
+      <a href="#profile-ratings" class="flex items-center gap-3 p-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[24px] text-amber-deep" aria-hidden="true">star</span>
+        <span class="flex-1 font-label text-label-md"><strong>{{ user.rating_avg|floatformat:2 }}</strong> My Rating</span>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+    </div>
+
+    <nav aria-label="Profile modules" class="mt-4 overflow-hidden rounded-xl bg-light-surface-container-lowest">
+      <a href="{% url 'rides:commutes' %}" class="flex items-center gap-4 border-b border-light-outline-variant px-4 py-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[23px] text-light-on-surface-variant" aria-hidden="true">history</span>
+        <span class="flex-1 font-label text-label-md">My Rides</span>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+      <a href="{% url 'rides:garage' %}" class="flex items-center gap-4 border-b border-light-outline-variant px-4 py-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[23px] text-light-on-surface-variant" aria-hidden="true">sports_motorsports</span>
+        <span class="flex-1 font-label text-label-md">My Garage</span>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+      <a href="{% url 'wallet:wallet' %}" class="flex items-center gap-4 border-b border-light-outline-variant px-4 py-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[23px] text-light-on-surface-variant" aria-hidden="true">account_balance_wallet</span>
+        <span class="flex-1 font-label text-label-md">Wallet &amp; Campus Pass</span>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+      <a href="#profile-emergency-contact" class="flex items-center gap-4 border-b border-light-outline-variant px-4 py-4 text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[23px] text-light-on-surface-variant" aria-hidden="true">shield</span>
+        <span class="flex-1 font-label text-label-md">Safety &amp; Emergency Contact</span>
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </a>
+      <button type="button" popovertarget="notifications-popover" class="flex w-full items-center gap-4 border-b border-light-outline-variant px-4 py-4 text-left text-light-on-surface hover:bg-light-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-[23px] text-light-on-surface-variant" aria-hidden="true">notifications</span>
+        <span class="flex-1 font-label text-label-md">Notifications</span>
+        {% if unread_notifications_count > 0 %}
+        <span class="rounded-full bg-amber px-2 py-0.5 font-mono text-label-sm text-light-tertiary">{{ unread_notifications_count }}</span>
+        {% endif %}
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+      </button>
+      <form method="POST" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="flex w-full items-center gap-4 px-4 py-4 text-left text-light-error hover:bg-light-error-container/40 transition-colors">
+          <span class="material-symbols-outlined text-[23px]" aria-hidden="true">logout</span>
+          <span class="flex-1 font-label text-label-md">Sign out</span>
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chevron_right</span>
+        </button>
+      </form>
+    </nav>
+  </section>
+
   <!-- Personal, College & Verification Settings -->
-  <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-5">
+  <section id="profile-settings" class="lg:col-span-7 scroll-mt-24 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-5">
     <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-light-outline-variant">
       <div class="flex items-center gap-3">
         <div class="w-12 h-12 rounded-full bg-amber text-light-tertiary font-headline text-title-lg flex items-center justify-center">{{ user.initials }}</div>
@@ -65,7 +124,7 @@
           <option value="owner" {% if user.preferred_role == 'owner' %}selected{% endif %}>Host Mode (Ride Host)</option>
         </select>
       </div>
-      <div>
+      <div id="profile-emergency-contact" class="scroll-mt-24">
         <label for="prof-sos-name" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Emergency SOS Contact Name</label>
         <input id="prof-sos-name" name="sos_contact_name" type="text" value="{{ user.sos_contact_name }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
       </div>
@@ -85,7 +144,7 @@
   </section>
 
   <!-- Received Ratings & Reviews -->
-  <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
+  <section id="profile-ratings" class="lg:col-span-5 scroll-mt-24 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
     <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
       <h2 class="font-title text-title-lg text-light-on-surface">Ratings &amp; Reviews</h2>
       <span class="font-headline text-title-lg text-amber-deep tabular-nums">{{ user.rating_avg }} ★</span>
