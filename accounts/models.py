@@ -66,17 +66,25 @@ class StudentUser(AbstractUser):
 
 
 class OTPVerification(models.Model):
-    """Stores 6-digit OTP challenges for college email and mobile verification."""
+    """Stores hashed OTP challenges for college email and mobile verification."""
 
+    PURPOSE_CHOICES = [
+        ("register", "Registration"),
+        ("login", "Login"),
+        ("password_reset", "Password reset"),
+        ("gateway_test", "Gateway test"),
+    ]
     CHANNEL_CHOICES = [
         ("college_email", "College Email"),
         ("mobile", "Mobile"),
     ]
 
     channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES)
+    purpose = models.CharField(max_length=20, choices=PURPOSE_CHOICES, default="register")
     target = models.CharField(max_length=150)
-    code = models.CharField(max_length=6)
+    code = models.CharField(max_length=128)
     is_verified = models.BooleanField(default=False)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
 
@@ -88,3 +96,24 @@ class OTPVerification(models.Model):
 
     def __str__(self):
         return f"{self.channel}: {self.target} ({'verified' if self.is_verified else 'pending'})"
+
+
+class ApiRateLimitBucket(models.Model):
+    """Persist fixed-window API counters across application workers."""
+
+    scope = models.CharField(max_length=80)
+    key_hash = models.CharField(max_length=64)
+    window_start = models.DateTimeField()
+    request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("scope", "key_hash", "window_start"),
+                name="unique_api_rate_limit_bucket",
+            )
+        ]
+        indexes = [models.Index(fields=("window_start",))]
+
+    def __str__(self):
+        return f"{self.scope} ({self.window_start})"

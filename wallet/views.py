@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -7,6 +8,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
 
 from notifications.models import Notification
 from rides.models import RideBooking
@@ -21,6 +23,7 @@ def _wants_json(request):
 
 
 @login_required
+@never_cache
 def wallet_view(request):
     """Split Wallet, Host Fuel Offsets, Campus Pass, and Transaction Ledger."""
     wallet, _ = WalletAccount.objects.get_or_create(user=request.user)
@@ -46,14 +49,27 @@ def wallet_view(request):
 
 
 @login_required
+@never_cache
 @require_POST
 def topup_wallet_view(request):
     """Add funds to Split Wallet via UPI top-up."""
+    if not settings.DEBUG:
+        message = "Wallet top-ups are unavailable until a payment provider is configured."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": message}, status=503)
+        messages.error(request, message)
+        return redirect("wallet:wallet")
+
     if request.content_type and "application/json" in request.content_type:
         try:
             data = json.loads(request.body.decode("utf-8") or "{}")
         except (ValueError, UnicodeDecodeError):
-            data = {}
+            return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
+        if not isinstance(data, dict) or any(
+            value is not None and not isinstance(value, (str, int, float, bool))
+            for value in data.values()
+        ):
+            return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
     else:
         data = request.POST
 
@@ -68,7 +84,13 @@ def topup_wallet_view(request):
         messages.error(request, "Enter an amount between ₹10 and ₹10,000.")
         return redirect("wallet:wallet")
 
-    upi_app = (data.get("method") or "UPI · GPay").strip()
+    upi_app = data.get("method") or "UPI · GPay"
+    if not isinstance(upi_app, str):
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": "Invalid payment method."}, status=400)
+        messages.error(request, "Invalid payment method.")
+        return redirect("wallet:wallet")
+    upi_app = upi_app.strip()[:40]
 
     with transaction.atomic():
         wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=request.user)

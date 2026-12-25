@@ -5,13 +5,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="mapbox-public-token" content="{{ mapbox_public_token|default:'' }}">
   <title>{% block title %}RideSync — Campus Ride-Sharing{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="{% static 'js/tailwind-config.js' %}"></script>
+  {% if mapbox_public_token %}
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css" rel="stylesheet">
+  {% endif %}
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
   <script type="module" src="{% static 'js/ridesync.js' %}"></script>
+  <script type="module" src="{% static 'js/mapbox-maps.js' %}"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased pb-20 lg:pb-0">
@@ -133,9 +138,6 @@
             {% endif %}
           </button>
 
-          <a href="{% url 'accounts:profile' %}" class="lg:hidden w-9 h-9 rounded-full bg-amber text-light-tertiary font-headline text-label-md flex items-center justify-center shrink-0" aria-label="My Profile">
-            {{ user.initials }}
-          </a>
         </div>
       </header>
 
@@ -185,7 +187,7 @@
   </div>
 
   <!-- Fixed Mobile Bottom Navigation -->
-  <nav aria-label="Mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-navy-road/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-5 gap-1">
+  <nav aria-label="Mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-navy-road/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-4 gap-1">
     <a href="{% url 'rides:dashboard' %}" {% if active_nav == 'pools' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'pools' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[21px]" aria-hidden="true">home</span>
       <span class="font-label text-label-sm">Home</span>
@@ -198,13 +200,9 @@
       <span class="material-symbols-outlined text-[21px]" aria-hidden="true">route</span>
       <span class="font-label text-label-sm">Trips</span>
     </a>
-    <a href="{% url 'rides:garage' %}" {% if active_nav == 'garage' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'garage' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">sports_motorsports</span>
-      <span class="font-label text-label-sm">Garage</span>
-    </a>
-    <a href="{% url 'wallet:wallet' %}" {% if active_nav == 'savings' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'savings' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
-      <span class="font-label text-label-sm">Wallet</span>
+    <a href="{% url 'accounts:profile' %}" {% if active_nav == 'profile' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'profile' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">person</span>
+      <span class="font-label text-label-sm">Profile</span>
     </a>
   </nav>
 
