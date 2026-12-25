@@ -138,9 +138,6 @@
             {% endif %}
           </button>
 
-          <a href="{% url 'accounts:profile' %}" class="lg:hidden w-9 h-9 rounded-full bg-amber text-light-tertiary font-headline text-label-md flex items-center justify-center shrink-0" aria-label="My Profile">
-            {{ user.initials }}
-          </a>
         </div>
       </header>
 
@@ -190,7 +187,7 @@
   </div>
 
   <!-- Fixed Mobile Bottom Navigation -->
-  <nav aria-label="Mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-navy-road/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-5 gap-1">
+  <nav aria-label="Mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-navy-road/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-4 gap-1">
     <a href="{% url 'rides:dashboard' %}" {% if active_nav == 'pools' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'pools' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[21px]" aria-hidden="true">home</span>
       <span class="font-label text-label-sm">Home</span>
@@ -203,13 +200,9 @@
       <span class="material-symbols-outlined text-[21px]" aria-hidden="true">route</span>
       <span class="font-label text-label-sm">Trips</span>
     </a>
-    <a href="{% url 'rides:garage' %}" {% if active_nav == 'garage' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'garage' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">sports_motorsports</span>
-      <span class="font-label text-label-sm">Garage</span>
-    </a>
-    <a href="{% url 'wallet:wallet' %}" {% if active_nav == 'savings' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'savings' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">account_balance_wallet</span>
-      <span class="font-label text-label-sm">Wallet</span>
+    <a href="{% url 'accounts:profile' %}" {% if active_nav == 'profile' %}aria-current="page"{% endif %} class="flex flex-col items-center py-1 {% if active_nav == 'profile' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[21px]" aria-hidden="true">person</span>
+      <span class="font-label text-label-sm">Profile</span>
     </a>
   </nav>
 
