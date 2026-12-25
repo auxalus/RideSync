@@ -82,20 +82,20 @@ RideSync/
 │   │                            password-reset APIs, logout, profile)
 │   ├── urls.py
 │   ├── admin.py
-│   ├── tests.py
+│   ├── test_accounts.py
 │   └── management/commands/seed_ridesync.py
 ├── rides/                     (Pools, matching, bookings, garage, feedback)
 │   ├── models.py              (Vehicle, RidePool, RideBooking, RideFeedback)
 │   ├── views.py               (Dashboard, Explore, Commutes, Garage, APIs)
 │   ├── urls.py
 │   ├── admin.py
-│   └── tests.py
+│   └── test_rides.py
 ├── wallet/                    (Split Wallet, mock UPI top-up, Campus Pass)
 │   ├── models.py              (WalletAccount, CampusPass, WalletTransaction)
 │   ├── views.py               (Wallet overview, top-up API, Campus Pass purchase)
 │   ├── urls.py
 │   ├── admin.py
-│   └── tests.py
+│   └── test_wallet.py
 ├── notifications/             (Notifications, complaints, Gmail SMTP,
 │                                separate Admin UI)
 │   ├── models.py              (Notification, ComplaintReport)
@@ -106,7 +106,7 @@ RideSync/
 │   │                            Gmail SMTP settings and test email)
 │   ├── urls.py
 │   ├── admin.py
-│   └── tests.py
+│   └── test_notifications.py
 ├── static/
 │   ├── css/ridesync.css       (Animations, dialog/popover CSS, reduced motion)
 │   └── js/
@@ -246,13 +246,13 @@ a dedicated Admin layout (templates/base_admin.html):
 9. VERIFICATION & TEST COVERAGE
 --------------------------------------------------------------------------------
 Automated tests cover two-student and admin workflows against MySQL:
-- accounts/tests.py: OTP registration gating, phone login, profile updates,
+- accounts/test_accounts.py: OTP registration gating, phone login, profile updates,
   email SMTP delivery, and two-channel password reset.
-- rides/tests.py: Join pool -> Boarding PIN -> wallet split -> complete ->
+- rides/test_rides.py: Join pool -> Boarding PIN -> wallet split -> complete ->
   rate; Host Mode create/pause/resume/cancel pool; Explore filters; multi-
   vehicle garage; full 2-student + 1-admin role separation & page render check.
-- wallet/tests.py: Simulated UPI top-up, insufficient balance guard, Campus Pass.
-- notifications/tests.py: Notifications mark-read, non-staff guard, complaint
+- wallet/test_wallet.py: Simulated UPI top-up, insufficient balance guard, Campus Pass.
+- notifications/test_notifications.py: Notifications mark-read, non-staff guard, complaint
   submission, Pending->Verified/Resolved transitions, suspend/reactivate, and
   admin ride pause, plus encrypted Gmail SMTP configuration and test-email
   action.
