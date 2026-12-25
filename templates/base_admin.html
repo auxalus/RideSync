@@ -33,7 +33,7 @@
           </div>
         </a>
 
-        <!-- 5 Admin Management Sections -->
+        <!-- Admin management and integration settings -->
         <nav aria-label="Admin sections" class="flex flex-col gap-gutter-xs">
           <a href="{% url 'notifications:admin_console' %}?section=overview"
              {% if active_section == 'overview' %}aria-current="page"{% endif %}
@@ -79,6 +79,12 @@
             {% if stats.open_reports > 0 %}
             <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.open_reports }}</span>
             {% endif %}
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=email"
+             {% if active_section == 'email' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'email' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mail</span>
+            <span>Email OTP (SMTP)</span>
           </a>
           <a href="{% url 'accounts:whatsapp_gateway' %}"
              {% if active_section == 'whatsapp' %}aria-current="page"{% endif %}
@@ -146,7 +152,7 @@
   </div>
 
   <!-- Mobile Admin Bottom Nav -->
-  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-6 gap-1">
+  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-7 gap-1">
     <a href="{% url 'notifications:admin_console' %}?section=overview" class="flex flex-col items-center py-1 {% if active_section == 'overview' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
       <span class="font-label text-[10px]">Overview</span>
@@ -166,6 +172,10 @@
     <a href="{% url 'notifications:admin_console' %}?section=complaints" class="flex flex-col items-center py-1 {% if active_section == 'complaints' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
       <span class="font-label text-[10px]">Reports</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=email" class="flex flex-col items-center py-1 {% if active_section == 'email' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mail</span>
+      <span class="font-label text-[10px]">Email OTP</span>
     </a>
     <a href="{% url 'accounts:whatsapp_gateway' %}" class="flex flex-col items-center py-1 {% if active_section == 'whatsapp' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>

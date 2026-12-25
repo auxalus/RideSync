@@ -1,8 +1,11 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import StudentUser
-from notifications.models import ComplaintReport, Notification
+from notifications.email_delivery import decrypt_app_password
+from notifications.models import ComplaintReport, GmailSMTPConfiguration, Notification
 from rides.models import RidePool, Vehicle
 
 
@@ -176,3 +179,50 @@ class NotificationsAndAdminTests(TestCase):
         )
         pool.refresh_from_db()
         self.assertEqual(pool.status, "paused")
+
+    @patch("notifications.views.send_email", return_value=(1, "smtp"))
+    def test_staff_can_save_encrypted_gmail_settings_and_send_test(self, mock_send_email):
+        self.client.force_login(self.staff)
+        settings_url = reverse("notifications:admin_console")
+        page = self.client.get(settings_url, {"section": "email"})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Google Gmail SMTP")
+
+        app_password = "abcd efgh ijkl mnop"
+        saved = self.client.post(
+            settings_url,
+            {
+                "action": "save_email_smtp",
+                "section": "email",
+                "sender_email": "ridesync.sender@gmail.com",
+                "app_password": app_password,
+                "smtp_enabled": "on",
+            },
+        )
+        self.assertRedirects(saved, f"{settings_url}?section=email&tab=pending")
+
+        config = GmailSMTPConfiguration.objects.get(pk=1)
+        self.assertTrue(config.is_enabled)
+        self.assertNotIn(app_password, config.encrypted_app_password)
+        self.assertEqual(
+            decrypt_app_password(config.encrypted_app_password),
+            "abcdefghijklmnop",
+        )
+
+        page = self.client.get(settings_url, {"section": "email"})
+        self.assertContains(page, "Saved securely")
+        self.assertNotContains(page, app_password)
+
+        tested = self.client.post(
+            settings_url,
+            {
+                "action": "test_email_smtp",
+                "section": "email",
+            },
+        )
+        self.assertRedirects(tested, f"{settings_url}?section=email&tab=pending")
+        mock_send_email.assert_called_once_with(
+            "RideSync SMTP test",
+            "Your Gmail SMTP configuration is working.",
+            "ridesync.sender@gmail.com",
+        )

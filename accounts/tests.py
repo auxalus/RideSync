@@ -1,11 +1,133 @@
 import json
 from unittest.mock import patch
 
+from django.core import mail
+from django.core.mail.backends.locmem import EmailBackend as LocmemEmailBackend
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import OTPVerification, StudentUser
+from notifications.email_delivery import encrypt_app_password
+from notifications.models import GmailSMTPConfiguration
 from wallet.models import WalletAccount
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class GmailEmailOTPTests(TestCase):
+    @patch("notifications.email_delivery.get_connection")
+    def test_email_otp_uses_saved_gmail_sender(self, mock_get_connection):
+        GmailSMTPConfiguration.objects.create(
+            pk=1,
+            sender_email="ridesync.sender@gmail.com",
+            encrypted_app_password=encrypt_app_password("abcd efgh ijkl mnop"),
+            is_enabled=True,
+        )
+        mock_get_connection.return_value = LocmemEmailBackend()
+
+        response = self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps(
+                {
+                    "channel": "college_email",
+                    "target": "student@imcc.edu.in",
+                    "purpose": "register",
+                }
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["delivery"], "smtp")
+        self.assertNotIn("dev_otp", response.json())
+        self.assertEqual(mail.outbox[0].from_email, "ridesync.sender@gmail.com")
+        self.assertEqual(mail.outbox[0].to, ["student@imcc.edu.in"])
+        mock_get_connection.assert_called_once_with(
+            backend="django.core.mail.backends.smtp.EmailBackend",
+            host="smtp.gmail.com",
+            port=587,
+            username="ridesync.sender@gmail.com",
+            password="abcd efgh ijkl mnop",
+            use_tls=True,
+            timeout=10,
+            fail_silently=False,
+        )
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.user = StudentUser.objects.create_user(
+            username="reset_student",
+            email="reset.student@imcc.edu.in",
+            password="OriginalPassword!2026",
+            phone="+91 98450 21890",
+            college_email_verified=True,
+            mobile_verified=True,
+        )
+
+    @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
+    def test_password_reset_requires_both_codes_and_updates_password(self, mock_send):
+        send_response = self.client.post(
+            reverse("accounts:password_reset_send_otp"),
+            data=json.dumps({"identifier": self.user.email}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(send_response.status_code, 200)
+        self.assertTrue(send_response.json()["ok"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+
+        email_otp = OTPVerification.objects.get(
+            channel="college_email", target=self.user.email
+        )
+        mobile_otp = OTPVerification.objects.get(
+            channel="mobile", target=self.user.phone
+        )
+        mock_send.assert_called_once_with(
+            self.user.phone, mobile_otp.code, purpose="password_reset"
+        )
+
+        reset_url = reverse("accounts:password_reset_confirm")
+        payload = {
+            "identifier": self.user.email,
+            "email_code": email_otp.code,
+            "mobile_code": "000000" if mobile_otp.code != "000000" else "000001",
+            "password": "NewRiverstone!2032",
+            "password_confirm": "NewRiverstone!2032",
+        }
+        rejected = self.client.post(
+            reset_url, data=json.dumps(payload), content_type="application/json"
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("OriginalPassword!2026"))
+
+        payload["mobile_code"] = mobile_otp.code
+        reset = self.client.post(
+            reset_url, data=json.dumps(payload), content_type="application/json"
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertTrue(reset.json()["ok"])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewRiverstone!2032"))
+        self.assertFalse(OTPVerification.objects.filter(pk__in=[email_otp.pk, mobile_otp.pk]).exists())
+
+    @patch(
+        "accounts.views.send_whatsapp_otp",
+        return_value=(False, "offline", "WhatsApp gateway is offline."),
+    )
+    def test_password_reset_cleans_up_codes_when_whatsapp_delivery_fails(self, _mock_send):
+        response = self.client.post(
+            reverse("accounts:password_reset_send_otp"),
+            data=json.dumps({"identifier": self.user.email}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.json()["ok"])
+        self.assertFalse(OTPVerification.objects.exists())
+        self.assertFalse(mail.outbox)
 
 
 @override_settings(BAILEYS_GATEWAY_ENABLED=False)

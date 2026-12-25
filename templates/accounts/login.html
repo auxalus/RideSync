@@ -496,6 +496,52 @@
     </main>
   </div>
 
+  <dialog id="password-reset-dialog" closedby="any" aria-labelledby="password-reset-title" class="w-[calc(100%-2rem)] max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+    <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+      <div>
+        <h2 id="password-reset-title" class="font-headline text-headline-sm">Reset your password</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">We’ll send separate codes to your registered email and WhatsApp.</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" aria-label="Close password reset" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </form>
+    </div>
+
+    <div class="flex flex-col gap-3.5 pt-4">
+      <div>
+        <label for="password-reset-identifier" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Account email or mobile number</label>
+        <div class="flex items-center gap-2">
+          <input id="password-reset-identifier" type="text" autocomplete="username" placeholder="Email or mobile number" class="min-w-0 flex-1 px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <button type="button" id="send-password-reset-otps" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">Send codes</button>
+        </div>
+      </div>
+
+      <div id="password-reset-codes" hidden class="flex flex-col gap-3.5">
+        <div>
+          <label for="password-reset-email-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Email OTP</label>
+          <input id="password-reset-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit email code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
+        </div>
+        <div>
+          <label for="password-reset-mobile-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">WhatsApp OTP</label>
+          <input id="password-reset-mobile-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit WhatsApp code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
+        </div>
+        <div>
+          <label for="password-reset-new-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">New password</label>
+          <input id="password-reset-new-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a new password" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        </div>
+        <div>
+          <label for="password-reset-confirm-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Confirm new password</label>
+          <input id="password-reset-confirm-password" type="password" autocomplete="new-password" minlength="8" placeholder="Enter it again" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        </div>
+        <button type="button" id="confirm-password-reset" class="w-full px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Reset password</button>
+      </div>
+
+      <p id="password-reset-status" hidden role="status" aria-live="polite" class="font-label text-label-sm"></p>
+    </div>
+  </dialog>
+
   <script>
     (() => {
       let isSignUp = "{{ initial_mode }}" === "register";
@@ -516,6 +562,9 @@
       const pwBtn = document.getElementById('toggle-pw-btn');
       const pwEye = document.getElementById('pw-eye');
       const forgotPwBtn = document.getElementById('forgot-pw-btn');
+      const passwordResetDialog = document.getElementById('password-reset-dialog');
+      const passwordResetIdentifier = document.getElementById('password-reset-identifier');
+      const passwordResetStatus = document.getElementById('password-reset-status');
       const otpLoginBtn = document.getElementById('otp-login-toggle-btn');
       const regEmailInput = document.getElementById('reg-college-email');
       const regMobileInput = document.getElementById('reg-mobile');
@@ -592,6 +641,10 @@
           },
           body: JSON.stringify(body),
         });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error(`Verification request failed (HTTP ${res.status}). Please refresh the page and try again.`);
+        }
         const data = await res.json();
         if (!res.ok || !data.ok) {
           throw new Error(data.error || 'Verification request failed');
@@ -770,7 +823,73 @@
       });
 
       forgotPwBtn.addEventListener('click', () => {
-        showNotice('Password reset instructions sent to your registered college email.');
+        passwordResetIdentifier.value = emailInput.value.trim();
+        document.getElementById('password-reset-email-code').value = '';
+        document.getElementById('password-reset-mobile-code').value = '';
+        document.getElementById('password-reset-new-password').value = '';
+        document.getElementById('password-reset-confirm-password').value = '';
+        passwordResetStatus.hidden = true;
+        document.getElementById('password-reset-codes').hidden = true;
+        passwordResetDialog.showModal();
+        passwordResetIdentifier.focus();
+      });
+
+      document.getElementById('send-password-reset-otps').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const codesPanel = document.getElementById('password-reset-codes');
+        button.disabled = true;
+        try {
+          const data = await postAuthApi('{% url "accounts:password_reset_send_otp" %}', {
+            identifier: passwordResetIdentifier.value.trim(),
+          });
+          document.getElementById('password-reset-email-code').value = '';
+          document.getElementById('password-reset-mobile-code').value = '';
+          document.getElementById('password-reset-new-password').value = '';
+          document.getElementById('password-reset-confirm-password').value = '';
+          codesPanel.hidden = false;
+          passwordResetStatus.textContent = data.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-on-surface-variant';
+          passwordResetStatus.hidden = false;
+        } catch (err) {
+          passwordResetStatus.textContent = err.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-error';
+          passwordResetStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById('confirm-password-reset').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const identifier = passwordResetIdentifier.value.trim();
+        button.disabled = true;
+        try {
+          const data = await postAuthApi('{% url "accounts:password_reset_confirm" %}', {
+            identifier,
+            email_code: document.getElementById('password-reset-email-code').value.trim(),
+            mobile_code: document.getElementById('password-reset-mobile-code').value.trim(),
+            password: document.getElementById('password-reset-new-password').value,
+            password_confirm: document.getElementById('password-reset-confirm-password').value,
+          });
+          passwordResetDialog.close();
+          emailInput.value = identifier;
+          pwInput.value = '';
+          showNotice(data.message);
+        } catch (err) {
+          passwordResetStatus.textContent = err.message;
+          passwordResetStatus.className = 'font-label text-label-sm text-light-error';
+          passwordResetStatus.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      passwordResetDialog.addEventListener('close', () => {
+        ['password-reset-identifier', 'password-reset-email-code', 'password-reset-mobile-code',
+          'password-reset-new-password', 'password-reset-confirm-password'].forEach((id) => {
+          document.getElementById(id).value = '';
+        });
+        passwordResetStatus.hidden = true;
       });
 
       document.getElementById('send-otp-btn').addEventListener('click', async () => {

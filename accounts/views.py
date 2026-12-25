@@ -1,12 +1,15 @@
 import json
 import re
 import secrets
+import smtplib
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
@@ -16,6 +19,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from notifications.models import ComplaintReport, Notification
+from notifications.email_delivery import EmailCredentialError, send_email
 from rides.models import RidePool, Vehicle
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
@@ -375,15 +379,179 @@ def send_otp_api(request):
             payload["message"] = f"Verification OTP for {target} (Demo OTP: {code})."
         return JsonResponse(payload)
 
+    purpose_text = "student registration" if purpose == "register" else "account sign-in"
+    try:
+        sent, email_delivery = send_email(
+            "RideSync verification code",
+            f"Your RideSync OTP for {purpose_text} is {code}. "
+            "It expires in 10 minutes. Do not share this code with anyone.",
+            target,
+        )
+    except (EmailCredentialError, OSError, smtplib.SMTPException):
+        otp_record.delete()
+        return JsonResponse(
+            {"ok": False, "error": "Could not deliver the email OTP. Please try again."},
+            status=503,
+        )
+    if not sent:
+        otp_record.delete()
+        return JsonResponse(
+            {"ok": False, "error": "Could not deliver the email OTP. Please try again."},
+            status=503,
+        )
+
     payload = {
         "ok": True,
-        "delivery": "email_fallback",
+        "delivery": email_delivery,
         "message": f"Verification OTP sent to {target}.",
     }
-    if settings.DEBUG:
+    if settings.DEBUG and email_delivery == "console":
         payload["dev_otp"] = code
         payload["message"] = f"Verification OTP sent to {target} (Demo OTP: {code})."
     return JsonResponse(payload)
+
+
+@require_POST
+def send_password_reset_otp_api(request):
+    """Send independent password-reset OTPs to a verified email and WhatsApp number."""
+    data = _parse_json_or_post(request)
+    identifier = (data.get("identifier") or "").strip()
+    user = _find_user_by_identifier(identifier)
+    if (
+        not user
+        or not user.is_active
+        or not user.email
+        or not user.phone
+        or not user.college_email_verified
+        or not user.mobile_verified
+    ):
+        return JsonResponse(
+            {"ok": False, "error": "No eligible account matched those details."},
+            status=400,
+        )
+
+    email_code = f"{secrets.randbelow(900000) + 100000}"
+    mobile_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = timezone.now() + timedelta(minutes=10)
+    email_otp = OTPVerification.objects.create(
+        channel="college_email",
+        target=user.email.lower(),
+        code=email_code,
+        expires_at=expires_at,
+    )
+    mobile_otp = OTPVerification.objects.create(
+        channel="mobile",
+        target=user.phone,
+        code=mobile_code,
+        expires_at=expires_at,
+    )
+
+    wa_delivered, _, _ = send_whatsapp_otp(
+        user.phone, mobile_code, purpose="password_reset"
+    )
+    if not wa_delivered:
+        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
+        return JsonResponse(
+            {"ok": False, "error": "Could not deliver the WhatsApp OTP. Please try again."},
+            status=503,
+        )
+
+    try:
+        sent, email_delivery = send_email(
+            "RideSync password reset code",
+            f"Your RideSync password reset OTP is {email_code}. It expires in 10 minutes. "
+            "Do not share this code with anyone.",
+            user.email,
+        )
+    except (EmailCredentialError, OSError, smtplib.SMTPException):
+        sent = 0
+        email_delivery = "unavailable"
+
+    if not sent:
+        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
+        return JsonResponse(
+            {"ok": False, "error": "Could not deliver the email OTP. Please try again."},
+            status=503,
+        )
+
+    message = (
+        "Separate password-reset codes were sent to your registered email and WhatsApp."
+    )
+    if email_delivery == "console":
+        message = (
+            "WhatsApp OTP sent. Email OTP is in the development server output; "
+            "configure SMTP to receive it in your inbox."
+        )
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": message,
+        }
+    )
+
+
+@require_POST
+def complete_password_reset_api(request):
+    """Change a student's password only after both latest reset OTPs are supplied."""
+    data = _parse_json_or_post(request)
+    identifier = (data.get("identifier") or "").strip()
+    email_code = (data.get("email_code") or "").strip()
+    mobile_code = (data.get("mobile_code") or "").strip()
+    password = data.get("password") or ""
+    password_confirm = data.get("password_confirm") or ""
+    user = _find_user_by_identifier(identifier)
+
+    if (
+        not user
+        or not user.is_active
+        or not user.college_email_verified
+        or not user.mobile_verified
+    ):
+        return JsonResponse({"ok": False, "error": "The reset request is invalid or expired."}, status=400)
+    if len(email_code) != 6 or len(mobile_code) != 6:
+        return JsonResponse({"ok": False, "error": "Enter both 6-digit OTPs."}, status=400)
+    if not password or password != password_confirm:
+        return JsonResponse({"ok": False, "error": "The new passwords do not match."}, status=400)
+
+    try:
+        validate_password(password, user)
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": " ".join(exc.messages)}, status=400)
+
+    with transaction.atomic():
+        locked_user = StudentUser.objects.select_for_update().get(pk=user.pk)
+        email_otp = (
+            OTPVerification.objects.select_for_update()
+            .filter(channel="college_email", target__iexact=locked_user.email)
+            .order_by("-created_at")
+            .first()
+        )
+        mobile_otp = (
+            OTPVerification.objects.select_for_update()
+            .filter(channel="mobile", target=locked_user.phone)
+            .order_by("-created_at")
+            .first()
+        )
+        if (
+            not email_otp
+            or not mobile_otp
+            or email_otp.code != email_code
+            or mobile_otp.code != mobile_code
+            or email_otp.is_expired()
+            or mobile_otp.is_expired()
+        ):
+            return JsonResponse(
+                {"ok": False, "error": "The reset codes are incorrect or expired. Request new codes."},
+                status=400,
+            )
+
+        locked_user.set_password(password)
+        locked_user.save(update_fields=["password"])
+        email_otp.delete()
+        mobile_otp.delete()
+
+    return JsonResponse({"ok": True, "message": "Password reset successfully. Sign in with your new password."})
 
 
 @require_POST

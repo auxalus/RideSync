@@ -34,7 +34,15 @@ The project aims to make daily college commuting more affordable, convenient, an
 mysql -u root -e "CREATE DATABASE IF NOT EXISTS ridesync_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 cp .env.example .env
 # Edit .env if your MySQL root user has a password
+# For HTTPS proxies/tunnels, set DJANGO_CSRF_TRUSTED_ORIGINS to comma-separated origins
 ```
+To deliver OTPs to email inboxes, sign in as Campus Admin and open
+`/admin-panel/?section=email`. Enable Google 2-Step Verification, create a
+Google App Password, enter the Gmail address and App Password, save, then use
+the test-email button. The App Password is encrypted in the database with
+`DJANGO_SECRET_KEY`; keep that key stable and private. The development console
+email backend prints OTP messages to the server output until Gmail SMTP is
+enabled. WhatsApp OTP delivery uses the linked Baileys gateway.
 
 ### 3. Install Dependencies, Migrate & Seed Data
 ```bash

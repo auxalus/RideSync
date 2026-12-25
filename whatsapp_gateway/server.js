@@ -265,7 +265,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       const purposeText =
-        body.purpose === "register" ? "student registration" : "account sign-in";
+        body.purpose === "register"
+          ? "student registration"
+          : body.purpose === "password_reset"
+            ? "password reset"
+            : "account sign-in";
       const text =
         body.message ||
         `*RideSync Verification*\nYour 6-digit OTP for ${purposeText} is: *${otp}*\nValid for 10 minutes. Do not share this code with anyone.`;
