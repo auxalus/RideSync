@@ -1,0 +1,455 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RideSync — Student Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'navy-road': '#1D2948',
+        'amber': '#F9BB65',
+        'amber-deep': '#9F6D1D',
+        'park-green': '#437742',
+        'terracotta': '#E86A42',
+        'light-primary': '#071432',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D2948',
+        'light-on-primary-container': '#8590B5',
+        'light-secondary': '#366936',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B4EEAE',
+        'light-on-secondary-container': '#3A6E3A',
+        'light-tertiary': '#221300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#3D2500',
+        'light-on-tertiary-container': '#BD8736',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF8FC',
+        'light-on-background': '#1B1B1E',
+        'light-surface': '#FBF8FC',
+        'light-surface-dim': '#DBD9DC',
+        'light-surface-bright': '#FBF8FC',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F6',
+        'light-surface-container': '#F0EDF0',
+        'light-surface-container-high': '#EAE7EA',
+        'light-surface-container-highest': '#E4E2E5',
+        'light-on-surface': '#1B1B1E',
+        'light-surface-variant': '#E2E2EB',
+        'light-on-surface-variant': '#45464E',
+        'light-outline': '#76777E',
+        'light-outline-variant': '#C6C6CF',
+        'light-inverse-surface': '#303033',
+        'light-inverse-on-surface': '#F2F0F3',
+        'light-inverse-primary': '#BAC6ED',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#BAC6ED',
+        'dark-on-primary': '#242F4F',
+        'dark-primary-container': '#1D2948',
+        'dark-on-primary-container': '#8590B5',
+        'dark-secondary': '#9CD596',
+        'dark-on-secondary': '#01390C',
+        'dark-secondary-container': '#205323',
+        'dark-on-secondary-container': '#8EC689',
+        'dark-tertiary': '#F9BB65',
+        'dark-on-tertiary': '#452B00',
+        'dark-tertiary-container': '#3D2500',
+        'dark-on-tertiary-container': '#BD8736',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131316',
+        'dark-on-background': '#E4E2E5',
+        'dark-surface': '#131316',
+        'dark-surface-dim': '#131316',
+        'dark-surface-bright': '#39393B',
+        'dark-surface-container-lowest': '#0E0E10',
+        'dark-surface-container-low': '#1B1B1E',
+        'dark-surface-container': '#1F1F22',
+        'dark-surface-container-high': '#2A2A2C',
+        'dark-surface-container-highest': '#343437',
+        'dark-on-surface': '#E4E2E5',
+        'dark-surface-variant': '#45464E',
+        'dark-on-surface-variant': '#C6C6CF',
+        'dark-outline': '#8F9098',
+        'dark-outline-variant': '#45464E',
+        'dark-inverse-surface': '#E4E2E5',
+        'dark-inverse-on-surface': '#303033',
+        'dark-inverse-primary': '#525E80',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Sofia Sans Semi Condensed"', 'sans-serif'],
+        'headline': ['"Sofia Sans Semi Condensed"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.75px', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-sm': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Sofia+Sans+Semi+Condensed:wght@700;800&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-[1024px] antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-screen flex" data-stitch-vh="min-h-screen===min-h-screen">
+
+    <!-- Persistent Left Navigation Rail -->
+    <aside class="w-60 shrink-0 bg-navy-road border-r border-light-on-primary/15 p-5 flex flex-col justify-between min-h-[1024px] text-light-on-primary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <!-- Brand Mark -->
+        <div class="inline-flex items-center gap-3 bg-light-on-primary/5 border border-light-on-primary/15 px-3.5 py-2.5 rounded-full">
+          <span class="w-8 h-8 rounded-full bg-amber text-light-tertiary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+          </span>
+          <div class="min-w-0">
+            <span class="font-headline text-headline-sm text-light-on-primary block leading-none">RideSync</span>
+            <span class="font-body text-body-sm text-light-on-primary/70">MES IMCC Pune</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Main navigation" class="flex flex-col gap-gutter-xs">
+          <a href="#home" class="flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-lg">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span>Student Home</span>
+          </a>
+          <a href="../dashboard-desktop/RideBuddyDashboardDesktop.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">explore</span>
+            <span>Live Pools</span>
+          </a>
+          <a href="../commutes-desktop/RideBuddyCommutesDesktop.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">route</span>
+            <span>My Commutes</span>
+          </a>
+          <a href="../garage-desktop/RideBuddyGarageDesktop.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_motorsports</span>
+            <span>Helmet &amp; Bike</span>
+          </a>
+          <a href="../wallet-desktop/RideBuddyWalletDesktop.html" class="flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance_wallet</span>
+            <span>Split Wallet</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Green Commute Streak & User Profile Block -->
+      <div class="flex flex-col gap-3">
+        <div class="rounded-lg bg-amber/15 border border-amber/30 px-3.5 py-2.5 flex items-center gap-2.5">
+          <span class="material-symbols-outlined text-[20px] text-amber shrink-0" aria-hidden="true">local_fire_department</span>
+          <div class="min-w-0">
+            <p class="font-label text-label-md text-amber leading-tight">5-day green streak</p>
+            <p class="font-body text-body-sm text-light-on-primary/75">18.4 kg CO2 saved</p>
+          </div>
+        </div>
+        <div class="pt-4 border-t border-light-on-primary/15 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-amber text-light-tertiary flex items-center justify-center font-headline text-title-md shrink-0">AM</div>
+          <div class="min-w-0">
+            <p class="font-label text-label-md text-light-on-primary">Aarav Mehta</p>
+            <p class="font-body text-body-sm text-light-on-primary/70 tabular-nums">4.92 ★ · 64 pools</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0 bg-navy-road">
+      <!-- Top Bar -->
+      <header class="bg-navy-road border-b border-light-on-primary/15 px-6 py-4 flex flex-wrap items-center justify-between gap-gutter-md text-light-on-primary">
+        <div>
+          <h1 class="font-headline text-headline-md text-light-on-primary">Student Dashboard</h1>
+          <p class="font-body text-body-sm text-light-on-primary/75">MES IMCC Pune · Verified Campus Bike Pool Network</p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
+            <span class="w-2 h-2 rounded-full bg-park-green"></span>
+            <span>Campus ID Verified</span>
+          </span>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-on-primary/10 text-light-on-primary border border-light-on-primary/15 hover:bg-light-on-primary/15">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber text-light-tertiary font-label text-label-sm flex items-center justify-center tabular-nums">3</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main id="home" class="p-6 flex flex-col gap-gutter-lg">
+
+        <!-- 1. Welcome Message Banner -->
+        <section aria-label="Welcome message" class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 p-6 flex flex-wrap items-center justify-between gap-gutter-md text-light-on-primary">
+          <div class="flex flex-col gap-1.5 max-w-xl">
+            <div class="inline-flex items-center gap-2 text-amber font-label text-label-md">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">waving_hand</span>
+              <span>Good afternoon, Aarav Mehta</span>
+            </div>
+            <h2 class="font-headline text-headline-lg text-light-on-primary">Ready for your next campus commute?</h2>
+            <p class="font-body text-body-md text-light-on-primary/75">
+              14 verified MES IMCC bike pools are active near Kothrud and FC Road right now. Book a seat or host a pillion to split fuel.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="px-4 py-3 rounded-lg bg-light-on-primary/10 border border-light-on-primary/15">
+              <span class="block font-label text-label-sm text-light-on-primary/70">Saved this month</span>
+              <span class="font-headline text-headline-md text-amber tabular-nums">₹2,940</span>
+            </div>
+            <div class="px-4 py-3 rounded-lg bg-light-on-primary/10 border border-light-on-primary/15">
+              <span class="block font-label text-label-sm text-light-on-primary/70">Pooled rides</span>
+              <span class="font-headline text-headline-md text-light-on-primary tabular-nums">24</span>
+            </div>
+            <div class="px-4 py-3 rounded-lg bg-light-on-primary/10 border border-light-on-primary/15">
+              <span class="block font-label text-label-sm text-light-on-primary/70">Wallet balance</span>
+              <span class="font-headline text-headline-md text-light-on-primary tabular-nums">₹640</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2 & 3. Find a Ride + Offer a Ride Options -->
+        <section aria-label="Choose Find a Ride or Offer a Ride" class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+
+          <!-- Find a Ride Option -->
+          <a href="../find-ride-desktop/RideBuddyFindRideDesktop.html" class="group bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex items-center justify-between gap-4 hover:border-amber transition-colors">
+            <div class="flex items-start gap-4">
+              <span class="w-12 h-12 rounded-full bg-amber text-light-tertiary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search</span>
+              </span>
+              <div>
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber/20 text-light-tertiary font-label text-label-sm mb-1.5">Pillion Rider</span>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">Find a Ride</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">Browse available student rides by route, date, time, and price per passenger.</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant group-hover:text-light-primary transition-colors shrink-0" aria-hidden="true">arrow_forward</span>
+          </a>
+
+          <!-- Offer a Ride Option -->
+          <a href="../offer-ride-desktop/RideBuddyOfferRideDesktop.html" class="group bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex items-center justify-between gap-4 hover:border-light-primary transition-colors">
+            <div class="flex items-start gap-4">
+              <span class="w-12 h-12 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">two_wheeler</span>
+              </span>
+              <div>
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm mb-1.5">Ride Host</span>
+                <h2 class="font-headline text-headline-sm text-light-on-surface">Offer a Ride</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">Share your spare pillion seat on your bike or EV and set your fare per passenger.</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-light-on-surface-variant group-hover:text-light-primary transition-colors shrink-0" aria-hidden="true">arrow_forward</span>
+          </a>
+        </section>
+
+        <!-- 4 & 5. Upcoming Rides + Recent Activity -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+          <!-- Upcoming Rides (6 cols) -->
+          <div class="lg:col-span-6 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-title text-title-lg text-light-on-primary">Upcoming Rides</h2>
+              <a href="../commutes-desktop/RideBuddyCommutesDesktop.html" class="font-label text-label-md text-amber hover:underline">View all commutes</a>
+            </div>
+
+            <div class="flex flex-col gap-3">
+              <!-- Upcoming Ride 1 -->
+              <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Today · 5:30 PM</span>
+                      <span class="font-mono text-mono-md text-light-primary">PIN 4821</span>
+                    </div>
+                    <h3 class="font-title text-title-lg text-light-on-surface">MES IMCC → FC Road</h3>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">Host: Rohan Kulkarni · Ather 450X (EV)</p>
+                  </div>
+                  <span class="font-headline text-title-lg text-light-on-surface tabular-nums">₹38</span>
+                </div>
+                <div class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+                  <span class="font-label text-label-sm text-park-green">ISI Helmet Verified</span>
+                  <button type="button" onclick="this.textContent=&#39;Pass ready · PIN 4821&#39;; this.disabled=true;" class="px-3.5 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-navy-road transition-colors">
+                    Boarding pass
+                  </button>
+                </div>
+              </article>
+
+              <!-- Upcoming Ride 2 -->
+              <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="flex items-center gap-2 mb-1">
+                      <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm">Tomorrow · 8:45 AM</span>
+                      <span class="font-label text-label-sm text-light-on-surface-variant">Hosting 1 seat</span>
+                    </div>
+                    <h3 class="font-title text-title-lg text-light-on-surface">Kothrud → MES IMCC Campus</h3>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">Pillion: Vikram Deshmukh · Honda Activa 6G</p>
+                  </div>
+                  <span class="font-headline text-title-lg text-park-green tabular-nums">+₹40</span>
+                </div>
+                <div class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+                  <span class="font-label text-label-sm text-light-on-surface-variant">Spare helmet packed</span>
+                  <button type="button" onclick="this.closest(&#39;article&#39;).remove()" class="px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container transition-colors">
+                    Cancel
+                  </button>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Recent Activity (6 cols) -->
+          <div class="lg:col-span-6 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-title text-title-lg text-light-on-primary">Recent Activity</h2>
+              <a href="../wallet-desktop/RideBuddyWalletDesktop.html" class="font-label text-label-md text-amber hover:underline">Split wallet</a>
+            </div>
+
+            <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl divide-y divide-light-outline-variant">
+              <div class="p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">two_wheeler</span>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-label text-label-md text-light-on-surface truncate">Pooled ride · FC Road → MES IMCC</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">Today · 9:10 AM · 0.85 kg CO2 saved</p>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0">-₹36</span>
+              </div>
+
+              <div class="p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-full bg-amber/25 text-light-tertiary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">payments</span>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-label text-label-md text-light-on-surface truncate">Ride Host offset · Wakad → University</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">Yesterday · Pillion: Siddharth R.</p>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-md text-park-green tabular-nums shrink-0">+₹45</span>
+              </div>
+
+              <div class="p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-full bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-label text-label-md text-light-on-surface truncate">UPI Wallet Top-up · GPay</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">20 Dec · Instant settlement</p>
+                  </div>
+                </div>
+                <span class="font-mono text-mono-md text-park-green tabular-nums shrink-0">+₹500</span>
+              </div>
+
+              <div class="p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="font-label text-label-md text-light-on-surface truncate">Spare ISI helmet &amp; RC verified</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">19 Dec · Honda Activa 6G · MH-12-MN-4821</p>
+                  </div>
+                </div>
+                <span class="font-label text-label-sm text-park-green shrink-0">Active</span>
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function submitQuickFind() {
+      const from = document.getElementById('quick-find-from').value.trim() || 'FC Road';
+      const to = document.getElementById('quick-find-to').value.trim() || 'MES IMCC';
+      const gender = document.getElementById('quick-find-gender').value;
+      const el = document.getElementById('quick-find-status');
+      el.textContent = '3 bike pools found for ' + from + ' → ' + to + (gender === 'Yes' ? ' (Gender match: Yes)' : '') + '.';
+      el.hidden = false;
+    }
+
+    function submitQuickOffer() {
+      const from = document.getElementById('quick-offer-from').value.trim() || 'MES IMCC';
+      const to = document.getElementById('quick-offer-to').value.trim() || 'Hinjawadi Phase 1';
+      const seats = document.getElementById('quick-offer-seats').value;
+      const gender = document.getElementById('quick-offer-gender').value;
+      const el = document.getElementById('quick-offer-status');
+      el.textContent = 'Ride posted: ' + from + ' → ' + to + ' · ' + seats + (gender === 'Yes' ? ' · Gender match: Yes' : '') + '.';
+      el.hidden = false;
+    }
+  </script>
+
+
+</body></html>

@@ -22,7 +22,8 @@ if (!process.env.BAILEYS_GATEWAY_TOKEN) {
     if (error.code !== "ENOENT") throw error;
   }
 }
-const tokenFromFile = rootEnv.match(/^\s*BAILEYS_GATEWAY_TOKEN\s*=\s*(.*?)\s*$/m)?.[1]
+const tokenFromFile = rootEnv
+  .match(/^\s*BAILEYS_GATEWAY_TOKEN\s*=\s*(.*?)\s*$/m)?.[1]
   ?.trim()
   .replace(/^["']|["']$/g, "");
 const GATEWAY_TOKEN = process.env.BAILEYS_GATEWAY_TOKEN || tokenFromFile || "";
@@ -106,7 +107,8 @@ async function startBaileys() {
       lastError: null,
     });
 
-    const { state: authState, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state: authState, saveCreds } =
+      await useMultiFileAuthState(AUTH_DIR);
     let version;
     try {
       const latest = await fetchLatestWaWebVersion({});
@@ -133,18 +135,30 @@ async function startBaileys() {
 
       if (qr) {
         try {
-          const qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
+          const qrDataUrl = await QRCode.toDataURL(qr, {
+            width: 280,
+            margin: 2,
+          });
           updateState({
             status: "qr_ready",
             qrText: qr,
             qrDataUrl,
             lastError: null,
           });
-          const terminalQr = await QRCode.toString(qr, { type: "terminal", small: true });
-          console.log("\n[RideSync Baileys] Scan this QR code in WhatsApp -> Linked Devices:\n");
+          const terminalQr = await QRCode.toString(qr, {
+            type: "terminal",
+            small: true,
+          });
+          console.log(
+            "\n[RideSync Baileys] Scan this QR code in WhatsApp -> Linked Devices:\n",
+          );
           console.log(terminalQr);
         } catch (err) {
-          updateState({ status: "qr_ready", qrText: qr, lastError: err.message });
+          updateState({
+            status: "qr_ready",
+            qrText: qr,
+            lastError: err.message,
+          });
         }
       }
 
@@ -159,7 +173,9 @@ async function startBaileys() {
           connectedName: sock.user?.name || "RideSync WhatsApp",
           lastError: null,
         });
-        console.log(`[RideSync Baileys] Connected as ${phone || "WhatsApp device"}`);
+        console.log(
+          `[RideSync Baileys] Connected as ${phone || "WhatsApp device"}`,
+        );
       }
 
       if (connection === "close") {
@@ -173,15 +189,22 @@ async function startBaileys() {
           connectedName: null,
           qrText: null,
           qrDataUrl: null,
-          lastError: isLoggedOut ? "WhatsApp device unlinked. Scan a new QR code." : message,
+          lastError: isLoggedOut
+            ? "WhatsApp device unlinked. Scan a new QR code."
+            : message,
         });
 
         if (isLoggedOut) {
           await clearAuthState();
         }
-        reconnectTimer = setTimeout(() => {
-          startBaileys().catch((err) => updateState({ lastError: err.message }));
-        }, isLoggedOut ? 800 : 2000);
+        reconnectTimer = setTimeout(
+          () => {
+            startBaileys().catch((err) =>
+              updateState({ lastError: err.message }),
+            );
+          },
+          isLoggedOut ? 800 : 2000,
+        );
       }
     });
   } catch (err) {
@@ -208,7 +231,10 @@ function isAuthorized(req) {
   if (!match) return false;
   const provided = Buffer.from(match[1]);
   const expected = Buffer.from(GATEWAY_TOKEN);
-  return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+  return (
+    provided.length === expected.length &&
+    crypto.timingSafeEqual(provided, expected)
+  );
 }
 
 function readJsonBody(req) {
@@ -258,13 +284,19 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 400, { ok: false, error: "Invalid request URL." });
   }
 
-  if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/status")) {
+  if (
+    req.method === "GET" &&
+    (url.pathname === "/health" || url.pathname === "/status")
+  ) {
     return sendJson(res, 200, { ok: true, ...state });
   }
 
   if (req.method === "POST" && url.pathname === "/reconnect") {
     startBaileys().catch((err) => updateState({ lastError: err.message }));
-    return sendJson(res, 200, { ok: true, message: "Reconnecting Baileys gateway..." });
+    return sendJson(res, 200, {
+      ok: true,
+      message: "Reconnecting Baileys gateway...",
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/logout") {
@@ -275,7 +307,10 @@ const server = http.createServer(async (req, res) => {
       await closeActiveSocket();
       await clearAuthState();
       startBaileys().catch((err) => updateState({ lastError: err.message }));
-      return sendJson(res, 200, { ok: true, message: "WhatsApp session cleared. Generating fresh QR..." });
+      return sendJson(res, 200, {
+        ok: true,
+        message: "WhatsApp session cleared. Generating fresh QR...",
+      });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message });
     }
@@ -286,12 +321,18 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 503, {
         ok: false,
         code: "not_connected",
-        error: "WhatsApp Baileys session is not linked yet. Scan the QR code first.",
+        error:
+          "WhatsApp Baileys session is not linked yet. Scan the QR code first.",
       });
     }
 
-    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
-      return sendJson(res, 415, { ok: false, error: "Content-Type must be application/json." });
+    if (
+      !/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")
+    ) {
+      return sendJson(res, 415, {
+        ok: false,
+        error: "Content-Type must be application/json.",
+      });
     }
 
     let body;
@@ -302,14 +343,20 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return sendJson(res, 400, { ok: false, error: "A JSON object is required." });
+      return sendJson(res, 400, {
+        ok: false,
+        error: "A JSON object is required.",
+      });
     }
 
     const digits = normalizePhoneDigits(body.phone);
     const otp = String(body.otp || "").trim();
     const purpose = body.purpose || "login";
     if (digits.length < 10 || digits.length > 15 || !/^[0-9]{6}$/.test(otp)) {
-      return sendJson(res, 400, { ok: false, error: "A valid phone number and 6-digit OTP are required." });
+      return sendJson(res, 400, {
+        ok: false,
+        error: "A valid phone number and 6-digit OTP are required.",
+      });
     }
     if (!["login", "register", "password_reset"].includes(purpose)) {
       return sendJson(res, 400, { ok: false, error: "Invalid OTP purpose." });

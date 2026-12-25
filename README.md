@@ -8,9 +8,9 @@ The project aims to make daily college commuting more affordable, convenient, an
 
 ## 🎯 Application Architecture
 
-- **2 Role-Based Dashboards:** Student App (with integrated **Passenger** and **Host Mode**) and a completely separate **Campus Admin Dashboard** (`5` management sections).
-- **7 Student Pages:** Login/Register (with demo OTP verification), Home Dashboard, Explore Rides, My Commutes, My Garage, Wallet & Campus Pass, and My Profile.
-- **5 Admin Sections:** Overview, Student Verification, Vehicle Verification, Ride Management, and Complaints & Transaction Records.
+- **2 Role-Based Dashboards:** Student App (with integrated **Passenger** and **Host Mode**) and a separate **Campus Admin Dashboard** with six management sections.
+- **7 Student Pages:** Login/Register with email and WhatsApp OTP, dual-channel password reset, Home Dashboard, Explore Rides, My Commutes, My Garage, Wallet & Campus Pass, and My Profile.
+- **6 Admin Sections:** Overview, Student Verification, Vehicle Verification, Ride Management, Complaints & Transaction Records, and Email OTP (Gmail SMTP).
 - **Native Modals (`<dialog>`):** Host a Ride, Booking Confirmation, Boarding PIN Pass, Cancel Ride Confirmation, Rate Ride, Safety Complaint Report, Emergency SOS, Add Money, Add Vehicle, and Admin Inspection dialogs.
 
 ## 🛠️ Technology Stack
@@ -28,6 +28,7 @@ The project aims to make daily college commuting more affordable, convenient, an
 ### 1. Prerequisites
 - Python 3.12+
 - MySQL 8 server running locally (`127.0.0.1:3306`)
+- Node.js 20+ for the optional WhatsApp OTP gateway
 
 ### 2. Configure Database & Environment
 ```bash
@@ -50,7 +51,7 @@ with the Django bridge.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.lock
 python manage.py migrate
 python manage.py seed_ridesync
 ```
@@ -73,6 +74,10 @@ Public login and OTP endpoints use database-backed request limits, and each
 OTP challenge expires after five incorrect code attempts. OTP values are stored
 as salted hashes.
 
+`requirements.txt` contains supported Python dependency ranges and
+`requirements.lock` pins the tested runtime versions. The gateway's
+`package-lock.json` pins its Node.js dependencies; install them with `npm ci`.
+
 ### 4. Run the Development Server
 ```bash
 python manage.py runserver
@@ -88,6 +93,21 @@ Open http://127.0.0.1:8000/login/ in your browser.
 ```bash
 python manage.py test
 ```
+
+### 6. Run Quality Checks
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+cd whatsapp_gateway
+npm ci
+npm run check
+```
+Run `npm run format` from `whatsapp_gateway/` to apply the configured
+JavaScript formatting.
+
+GitHub Actions runs the Django test suite, Ruff, and gateway checks on every
+push and pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for branch and
+pull-request workflow.
 
 ## 🎓 Project Information
 
