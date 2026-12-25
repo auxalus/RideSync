@@ -100,6 +100,34 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(self.host.rating_avg, Decimal("4.00"))
         self.assertEqual(RideFeedback.objects.count(), 1)
 
+    def test_mobile_navigation_has_four_primary_tabs_and_profile(self):
+        self.client.force_login(self.rider)
+
+        response = self.client.get(reverse("rides:dashboard"))
+
+        self.assertContains(response, 'aria-label="Mobile"')
+        self.assertContains(response, "grid-cols-4")
+        self.assertContains(response, f'href="{reverse("accounts:profile")}"')
+        self.assertNotContains(response, 'aria-label="My Profile"')
+        self.assertNotContains(response, ">Sign out</span>")
+
+    def test_profile_hub_lists_existing_student_modules(self):
+        self.client.force_login(self.rider)
+
+        response = self.client.get(reverse("accounts:profile"))
+
+        self.assertContains(response, 'aria-label="Profile modules"')
+        self.assertContains(response, "My Rides")
+        self.assertContains(response, f'href="{reverse("rides:commutes")}"')
+        self.assertContains(response, "My Garage")
+        self.assertContains(response, f'href="{reverse("rides:garage")}"')
+        self.assertContains(response, "Wallet &amp; Campus Pass")
+        self.assertContains(response, f'href="{reverse("wallet:wallet")}"')
+        self.assertContains(response, 'href="#profile-emergency-contact"')
+        self.assertContains(response, 'popovertarget="notifications-popover"')
+        self.assertContains(response, f'action="{reverse("accounts:logout")}"')
+        self.assertContains(response, "Sign out")
+
     def test_host_route_manage_and_pillion_response(self):
         self.client.force_login(self.host)
         route_res = self.client.post(
