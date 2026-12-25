@@ -1,0 +1,169 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}RideSync Admin — Campus Moderation Dashboard{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="{% static 'js/tailwind-config.js' %}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
+  <script type="module" src="{% static 'js/ridesync.js' %}"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased pb-20 lg:pb-0">
+  <a href="#admin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-amber focus:text-light-tertiary focus:font-label focus:text-label-md">
+    Skip to admin content
+  </a>
+
+  <div class="min-h-screen flex">
+    <!-- Dedicated Admin Sidebar (Separate from Student UI) -->
+    <aside class="hidden lg:flex w-64 shrink-0 bg-[#0F172A] border-r border-light-on-primary/15 p-5 flex-col justify-between min-h-screen text-light-on-primary sticky top-0 h-screen overflow-y-auto">
+      <div class="flex flex-col gap-gutter-lg">
+        <a href="{% url 'notifications:admin_console' %}" class="inline-flex items-center gap-3 bg-light-on-primary/5 border border-light-on-primary/15 px-3.5 py-2.5 rounded-full">
+          <span class="w-8 h-8 rounded-full bg-amber text-light-tertiary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">admin_panel_settings</span>
+          </span>
+          <div class="min-w-0">
+            <span class="font-headline text-headline-sm text-light-on-primary block leading-none">RideSync</span>
+            <span class="font-body text-body-sm text-amber">Admin Console</span>
+          </div>
+        </a>
+
+        <!-- 5 Admin Management Sections -->
+        <nav aria-label="Admin sections" class="flex flex-col gap-gutter-xs">
+          <a href="{% url 'notifications:admin_console' %}?section=overview"
+             {% if active_section == 'overview' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'overview' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span>Overview</span>
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=students"
+             {% if active_section == 'students' %}aria-current="page"{% endif %}
+             class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'students' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">how_to_reg</span>
+              <span>Student Verification</span>
+            </span>
+            {% if stats.pending_students > 0 %}
+            <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.pending_students }}</span>
+            {% endif %}
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=vehicles"
+             {% if active_section == 'vehicles' %}aria-current="page"{% endif %}
+             class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'vehicles' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+              <span>Vehicle Verification</span>
+            </span>
+            {% if stats.pending_vehicles > 0 %}
+            <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.pending_vehicles }}</span>
+            {% endif %}
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=rides"
+             {% if active_section == 'rides' %}aria-current="page"{% endif %}
+             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'rides' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">alt_route</span>
+            <span>Ride Management</span>
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=complaints"
+             {% if active_section == 'complaints' %}aria-current="page"{% endif %}
+             class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'complaints' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
+              <span>Complaints &amp; Txns</span>
+            </span>
+            {% if stats.open_reports > 0 %}
+            <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.open_reports }}</span>
+            {% endif %}
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <a href="/admin/" class="flex items-center gap-2.5 px-3.5 py-2 rounded-md border border-light-on-primary/15 text-light-on-primary/80 hover:text-amber font-label text-label-md transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
+          <span>Django DB Admin</span>
+        </a>
+        <div class="pt-4 border-t border-light-on-primary/15 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-amber text-light-tertiary flex items-center justify-center font-headline text-title-md shrink-0">{{ user.initials }}</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-primary truncate">{{ user.display_name }}</p>
+              <p class="font-body text-body-sm text-amber truncate">Campus Moderator</p>
+            </div>
+          </div>
+          <form method="POST" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" aria-label="Sign out" title="Sign out" class="w-8 h-8 rounded-md text-light-on-primary/70 hover:text-amber hover:bg-light-on-primary/10 inline-flex items-center justify-center transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Admin Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0 bg-navy-road">
+      <header class="bg-[#0F172A] border-b border-light-on-primary/15 px-4 lg:px-6 py-4 flex flex-wrap items-center justify-between gap-gutter-md text-light-on-primary sticky top-0 z-20">
+        <div class="min-w-0">
+          <h1 class="font-headline text-headline-sm lg:text-headline-md text-light-on-primary truncate">{% block page_heading %}RideSync Admin Dashboard{% endblock %}</h1>
+          <p class="font-body text-body-sm text-light-on-primary/75 truncate">{% block page_subheading %}IMCC Pune Campus Moderation, Verifications &amp; Governance{% endblock %}</p>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          {% block header_actions %}{% endblock %}
+          <form method="POST" action="{% url 'accounts:logout' %}" class="lg:hidden">
+            {% csrf_token %}
+            <button type="submit" class="px-3 py-1.5 rounded-md border border-light-on-primary/20 text-light-on-primary font-label text-label-sm">Sign out</button>
+          </form>
+        </div>
+      </header>
+
+      <main id="admin-main" tabindex="-1" class="p-4 lg:p-6 flex flex-col gap-gutter-lg focus:outline-none">
+        {% if messages %}
+        <div class="flex flex-col gap-2" role="status" aria-live="polite">
+          {% for message in messages %}
+          <div class="px-4 py-3 rounded-lg border flex items-center justify-between gap-3 {% if message.tags == 'error' %}bg-light-error-container text-light-on-error-container border-light-error/30{% else %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% endif %}">
+            <span class="font-label text-label-md">{{ message }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Admin Bottom Nav -->
+  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-2 py-2 grid grid-cols-5 gap-1">
+    <a href="{% url 'notifications:admin_console' %}?section=overview" class="flex flex-col items-center py-1 {% if active_section == 'overview' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+      <span class="font-label text-label-sm">Overview</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=students" class="flex flex-col items-center py-1 {% if active_section == 'students' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">how_to_reg</span>
+      <span class="font-label text-label-sm">Students</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=vehicles" class="flex flex-col items-center py-1 {% if active_section == 'vehicles' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+      <span class="font-label text-label-sm">Vehicles</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=rides" class="flex flex-col items-center py-1 {% if active_section == 'rides' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">alt_route</span>
+      <span class="font-label text-label-sm">Rides</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=complaints" class="flex flex-col items-center py-1 {% if active_section == 'complaints' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
+      <span class="font-label text-label-sm">Reports</span>
+    </a>
+  </nav>
+
+  {% block extra_modals %}{% endblock %}
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

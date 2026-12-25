@@ -1,291 +1,282 @@
 {% extends "base_app.html" %}
 
-{% block title %}RideSync — Quick Ride &amp; Host{% endblock %}
+{% block title %}RideSync — Explore Rides{% endblock %}
 
-{% block page_heading %}Go anywhere across campus{% endblock %}
-{% block page_subheading %}Uber-style quick campus pool launcher &amp; host onboarding{% endblock %}
+{% block page_heading %}Explore Rides{% endblock %}
+{% block page_subheading %}Search pickup &amp; destination, filter by date, time, gender, EV, and fare{% endblock %}
 
 {% block header_actions %}
-<div role="tablist" aria-label="Primary mode" class="inline-flex items-center p-1 rounded-full bg-light-on-primary/10 border border-light-on-primary/15 gap-1">
-  <button role="tab" type="button" id="ub-tab-ride" aria-selected="{% if active_role != 'host' %}true{% else %}false{% endif %}" class="px-4 py-1.5 rounded-full font-label text-label-md transition-colors {% if active_role != 'host' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/85 hover:text-light-on-primary{% endif %}">Ride</button>
-  <button role="tab" type="button" id="ub-tab-host" aria-selected="{% if active_role == 'host' %}true{% else %}false{% endif %}" class="px-4 py-1.5 rounded-full font-label text-label-md transition-colors {% if active_role == 'host' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/85 hover:text-light-on-primary{% endif %}">Ride Host</button>
-</div>
+<button type="button" command="show-modal" commandfor="ex-host-ride-dialog" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_road</span>
+  <span>Host a Ride</span>
+</button>
 {% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto w-full flex flex-col gap-12">
+<div class="flex flex-col gap-gutter-lg">
 
-  <!-- RIDE MODE -->
-  <div id="ub-view-ride" {% if active_role == 'host' %}hidden{% endif %} class="flex flex-col gap-12">
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-      <div class="lg:col-span-5 flex flex-col gap-5 text-light-on-primary">
-        <div class="flex items-center gap-2 text-body-sm text-light-on-primary/80">
-          <span class="material-symbols-outlined text-[16px] text-amber" aria-hidden="true">location_on</span>
-          <span>Pune, IN · Campus Grid</span>
-        </div>
-
-        <h2 class="font-headline text-[38px] text-light-on-primary leading-[1.08] tracking-tight">Go anywhere across campus</h2>
-
-        <div class="flex items-center gap-2">
-          <button type="button" id="ub-schedule-btn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-light-on-primary/10 border border-light-on-primary/20 text-light-on-primary font-label text-label-md hover:bg-light-on-primary/15 transition-colors">
-            <span class="material-symbols-outlined text-[18px] text-amber" aria-hidden="true">schedule</span>
-            <span id="ub-schedule-label">Pickup now</span>
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">expand_more</span>
-          </button>
-        </div>
-
-        <search>
-          <form method="GET" action="{% url 'rides:explore' %}" class="flex flex-col gap-3">
-            <div class="relative flex flex-col gap-2.5">
-              <span aria-hidden="true" class="absolute left-[22px] top-[26px] bottom-[26px] w-[2px] bg-navy-road/25 z-10 pointer-events-none"></span>
-
-              <div class="relative flex items-center">
-                <span aria-hidden="true" class="w-2.5 h-2.5 rounded-full border-[2.5px] border-navy-road bg-light-surface-container-lowest absolute left-[18px] z-20 pointer-events-none"></span>
-                <input id="ub-pickup" name="pickup" type="text" value="{{ pickup }}" placeholder="Pickup location" aria-label="Pickup location" class="w-full pl-11 pr-10 py-3.5 rounded-lg bg-light-surface-container-lowest text-light-on-surface font-body text-body-md border-0 shadow-md focus:ring-2 focus:ring-amber">
-              </div>
-
-              <div class="relative flex items-center">
-                <span aria-hidden="true" class="w-2.5 h-2.5 bg-navy-road absolute left-[18px] z-20 pointer-events-none"></span>
-                <input id="ub-drop" name="drop" type="text" value="{{ drop }}" placeholder="Dropoff location" aria-label="Dropoff location" class="w-full pl-11 pr-10 py-3.5 rounded-lg bg-light-surface-container-lowest text-light-on-surface font-body text-body-md border-0 shadow-md focus:ring-2 focus:ring-amber">
-                <button type="button" id="ub-swap-btn" aria-label="Swap pickup and dropoff" class="absolute right-3 text-light-on-surface-variant hover:text-navy-road">
-                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">swap_vert</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-4 pt-1">
-              <button type="submit" class="px-6 py-3 rounded-lg bg-amber text-light-tertiary font-label text-label-lg hover:bg-amber-deep hover:text-light-on-primary transition-colors shadow-lg">
-                See pools &amp; prices
-              </button>
-              <a href="#matched-pools" class="font-label text-label-md text-light-on-primary/85 underline underline-offset-4 hover:text-amber transition-colors">
-                {{ matched_pools|length }} verified captains nearby
-              </a>
-            </div>
-          </form>
-        </search>
-      </div>
-
-      <div class="lg:col-span-7">
-        <div class="relative rounded-2xl overflow-hidden border border-light-on-primary/15 bg-light-surface-container-lowest shadow-2xl">
-          <div class="px-5 py-3.5 border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-lowest text-light-on-surface">
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot"></span>
-              <span class="font-title text-title-md">{{ pickup }} → {{ drop }}</span>
-            </div>
-            <span class="font-mono text-mono-md text-park-green tabular-nums">Save ₹123 vs solo cab</span>
-          </div>
-
-          <div class="relative h-[320px] w-full bg-light-surface-container">
-            <svg viewBox="0 0 700 340" class="w-full h-full" aria-hidden="true">
-              <rect width="700" height="340" fill="#F1EFEA"></rect>
-              <path d="M210,165 Q280,145 340,185 Q360,245 295,275 Q225,260 210,165 Z" fill="#C8E6C9"></path>
-              <rect x="30" y="20" width="120" height="75" rx="12" fill="#C8E6C9"></rect>
-              <rect x="460" y="210" width="150" height="90" rx="10" fill="#CBE6C2"></rect>
-              <path d="M0,295 Q160,260 310,295 T700,275 L700,315 Q510,330 310,315 T0,320 Z" fill="#AADAFF"></path>
-              <g fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round">
-                <line x1="90" y1="0" x2="90" y2="340"></line>
-                <line x1="260" y1="0" x2="260" y2="340"></line>
-                <line x1="420" y1="0" x2="420" y2="340"></line>
-                <line x1="0" y1="110" x2="700" y2="110"></line>
-                <line x1="0" y1="220" x2="700" y2="220"></line>
-              </g>
-              <polyline points="550,248 550,220 420,165 260,110 110,60 88,68" fill="none" stroke="#1A73E8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"></polyline>
-              <circle cx="550" cy="248" r="8" fill="#1E8E3E" stroke="#FFFFFF" stroke-width="2.5"></circle>
-              <circle cx="88" cy="68" r="8" fill="#D93025" stroke="#FFFFFF" stroke-width="2.5"></circle>
-              <g>
-                <animateMotion dur="10s" repeatCount="indefinite" rotate="auto" path="M 550 248 L 550 220 L 420 165 L 260 110 L 110 60 L 88 68"></animateMotion>
-                <rect x="-12" y="-5.5" width="22" height="11" rx="5.5" fill="#1D2948" stroke="#FFFFFF" stroke-width="1.8"></rect>
-                <circle cx="0" cy="0" r="3.5" fill="#F9BB65"></circle>
-              </g>
-            </svg>
-            <div class="absolute bottom-4 left-4 right-4 rounded-xl bg-navy-road/90 backdrop-blur-md border border-light-on-primary/20 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xl">
-              <div>
-                <p class="font-title text-title-md text-light-on-primary">Ready for your daily commute?</p>
-                <p class="font-body text-body-sm text-light-on-primary/75">Verified student captains active along Baner Rd</p>
-              </div>
-              <a href="{% url 'rides:dashboard' %}" class="px-4 py-2 rounded-full bg-light-surface-container-lowest text-navy-road font-label text-label-md hover:bg-amber hover:text-light-tertiary transition-colors">
-                Open Live Map
-              </a>
-            </div>
+  <!-- Full Search & Multi-Criteria Filter Form -->
+  <section aria-label="Search and filter rides" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5">
+    <search>
+      <form method="GET" action="{% url 'rides:explore' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <div class="lg:col-span-2">
+          <label for="ex-pickup" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup location</label>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
+            <input id="ex-pickup" name="pickup" type="text" value="{{ raw_pickup }}" placeholder="e.g. FC Road, Shivajinagar" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Matched Pools -->
-    <section id="matched-pools" class="flex flex-col gap-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="lg:col-span-2">
+          <label for="ex-drop" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Destination</label>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-[18px] text-light-error absolute left-3 pointer-events-none" aria-hidden="true">location_on</span>
+            <input id="ex-drop" name="drop" type="text" value="{{ raw_drop }}" placeholder="e.g. Hinjawadi Phase 1" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+          </div>
+        </div>
+
         <div>
-          <h2 class="font-headline text-headline-md text-light-on-primary">Matched bike pools</h2>
-          <p class="font-body text-body-sm text-light-on-primary/75">Sorted by match score · Spare ISI helmet included</p>
+          <label for="ex-date" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Date</label>
+          <input id="ex-date" name="date" type="date" value="{{ date_filter }}" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-filter="all" class="ub-filter-btn px-3.5 py-1.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm">All</button>
-          <button type="button" data-filter="ev" class="ub-filter-btn px-3.5 py-1.5 rounded-full bg-light-on-primary/10 text-light-on-primary/85 border border-light-on-primary/15 font-label text-label-sm">Electric</button>
-          <button type="button" data-filter="women" class="ub-filter-btn px-3.5 py-1.5 rounded-full bg-light-on-primary/10 text-light-on-primary/85 border border-light-on-primary/15 font-label text-label-sm">Women-only</button>
-          <button type="button" data-filter="under40" class="ub-filter-btn px-3.5 py-1.5 rounded-full bg-light-on-primary/10 text-light-on-primary/85 border border-light-on-primary/15 font-label text-label-sm">Under ₹40</button>
-        </div>
-      </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {% for pool in matched_pools %}
-        <article data-pool-tags="{{ pool.filter_tags }}" class="ub-pool-card bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-4 text-light-on-surface">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h3 class="font-title text-title-lg">{{ pool.host.display_name }} · {{ pool.vehicle.make_model|default:"Two-Wheeler" }}</h3>
-              <p class="font-body text-body-sm text-light-on-surface-variant">{{ pool.pickup_eta_minutes }} min pickup · {{ pool.trip_duration_minutes }} min trip</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm tabular-nums shrink-0">{{ pool.computed_score }}% match</span>
-          </div>
-          <div class="flex items-center justify-between pt-3 border-t border-light-outline-variant">
-            <span class="font-label text-label-sm text-park-green">ISI Helmet Ready</span>
-            {% if pool.user_booking %}
-            <a href="{% url 'rides:commutes' %}" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md">PIN {{ pool.user_booking.boarding_pin }} · Confirmed</a>
-            {% else %}
-            <form method="POST" action="{% url 'rides:join_pool' pool.id %}">
-              {% csrf_token %}
-              <button type="submit" class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md hover:bg-light-primary transition-colors">Join · ₹{{ pool.fare_per_seat }}</button>
-            </form>
-            {% endif %}
-          </div>
-        </article>
-        {% endfor %}
-      </div>
-    </section>
-
-    <!-- How to request a ride -->
-    <section class="flex flex-col gap-6 pb-6">
-      <h2 class="font-headline text-headline-lg text-light-on-primary">How to request a ride</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 p-6 flex flex-col gap-3">
-          <span class="w-11 h-11 rounded-lg bg-light-surface-container-lowest text-navy-road flex items-center justify-center shadow-md">
-            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">pin_drop</span>
-          </span>
-          <h3 class="font-title text-title-lg text-light-on-primary">1. Enter pickup &amp; drop</h3>
-          <p class="font-body text-body-md text-light-on-primary/75">Enter your campus pickup and destination to see split fares and live bike pools.</p>
-        </div>
-        <div class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 p-6 flex flex-col gap-3">
-          <span class="w-11 h-11 rounded-lg bg-light-surface-container-lowest text-navy-road flex items-center justify-center shadow-md">
-            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">person_pin_circle</span>
-          </span>
-          <h3 class="font-title text-title-lg text-light-on-primary">2. Get matched with a host</h3>
-          <p class="font-body text-body-md text-light-on-primary/75">A verified student captain on your corridor accepts and shares their live ETA.</p>
-        </div>
-        <div class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 p-6 flex flex-col gap-3">
-          <span class="w-11 h-11 rounded-lg bg-light-surface-container-lowest text-navy-road flex items-center justify-center shadow-md">
-            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">verified_user</span>
-          </span>
-          <h3 class="font-title text-title-lg text-light-on-primary">3. Verify PIN &amp; ride</h3>
-          <p class="font-body text-body-md text-light-on-primary/75">Confirm your 4-digit boarding PIN, put on the spare ISI helmet, and go.</p>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <!-- RIDE HOST MODE -->
-  <div id="ub-view-host" {% if active_role != 'host' %}hidden{% endif %} class="flex flex-col gap-8">
-    <section aria-label="Bike and driving license registration" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 text-light-on-surface">
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-light-outline-variant">
-        <div class="flex items-center gap-3">
-          <span class="w-10 h-10 rounded-lg bg-amber text-light-tertiary flex items-center justify-center shrink-0">
-            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">two_wheeler</span>
-          </span>
-          <div>
-            <h2 class="font-title text-title-lg text-light-on-surface">Register your bike &amp; driving license</h2>
-            <p class="font-body text-body-sm text-light-on-surface-variant">Saved directly to your RideSync Garage &amp; MySQL profile</p>
-          </div>
-        </div>
-        <span class="px-3 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-          {% if user_vehicle %}{{ user_vehicle.get_verification_status_display }} · {{ user_vehicle.plate_number }}{% else %}Add vehicle{% endif %}
-        </span>
-      </div>
-
-      <form method="POST" action="{% url 'rides:garage' %}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="save_vehicle">
-        <input type="hidden" name="next" value="/explore/?role=host">
         <div>
-          <label for="ex-bike-model" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Bike make &amp; model</label>
-          <input id="ex-bike-model" name="make_model" type="text" required value="{{ user_vehicle.make_model|default:'Honda Activa 6G' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
-        </div>
-        <div>
-          <label for="ex-bike-type" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle type</label>
-          <select id="ex-bike-type" name="vehicle_type" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
-            <option value="Scooter (Petrol)" {% if user_vehicle.vehicle_type == 'Scooter (Petrol)' %}selected{% endif %}>Scooter (Petrol)</option>
-            <option value="Electric Scooter (EV)" {% if user_vehicle.vehicle_type == 'Electric Scooter (EV)' %}selected{% endif %}>Electric Scooter (EV)</option>
-            <option value="Electric Bike (EV)" {% if user_vehicle.vehicle_type == 'Electric Bike (EV)' %}selected{% endif %}>Electric Bike (EV)</option>
-            <option value="Motorcycle (Petrol)" {% if user_vehicle.vehicle_type == 'Motorcycle (Petrol)' %}selected{% endif %}>Motorcycle (Petrol)</option>
+          <label for="ex-time" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Time window</label>
+          <select id="ex-time" name="time_slot" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <option value="any" {% if time_slot == 'any' %}selected{% endif %}>Anytime</option>
+            <option value="morning" {% if time_slot == 'morning' %}selected{% endif %}>Morning (5 AM–12 PM)</option>
+            <option value="afternoon" {% if time_slot == 'afternoon' %}selected{% endif %}>Afternoon (12–5 PM)</option>
+            <option value="evening" {% if time_slot == 'evening' %}selected{% endif %}>Evening (5–11 PM)</option>
           </select>
         </div>
+
         <div>
-          <label for="ex-bike-plate" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Registration / plate number</label>
-          <input id="ex-bike-plate" name="plate_number" type="text" required value="{{ user_vehicle.plate_number|default:'MH-12-MN-4821' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface uppercase">
+          <label for="ex-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender preference</label>
+          <select id="ex-gender" name="gender" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <option value="any" {% if gender_filter == 'any' %}selected{% endif %}>All riders</option>
+            <option value="women_only" {% if gender_filter == 'women_only' %}selected{% endif %}>Women-only</option>
+            <option value="men_only" {% if gender_filter == 'men_only' %}selected{% endif %}>Men-only</option>
+          </select>
         </div>
-        <div class="md:col-span-2">
-          <label for="ex-license-no" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Driving license number</label>
-          <input id="ex-license-no" name="license_number" type="text" required value="{{ user_vehicle.license_number|default:'MH12 20210048291' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md text-light-on-surface uppercase">
-        </div>
+
         <div>
-          <label for="ex-license-exp" class="block font-label text-label-sm text-light-on-surface-variant mb-1">License valid until</label>
-          <input id="ex-license-exp" name="license_expiry" type="date" value="{{ user_vehicle.license_expiry|date:'Y-m-d'|default:'2031-08-14' }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+          <label for="ex-ev" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle fuel / EV</label>
+          <select id="ex-ev" name="ev" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <option value="all" {% if ev_filter != 'ev' %}selected{% endif %}>All vehicles</option>
+            <option value="ev" {% if ev_filter == 'ev' %}selected{% endif %}>Electric (EV) only</option>
+          </select>
         </div>
-        <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-light-outline-variant">
-          <label class="inline-flex items-center gap-2.5 cursor-pointer">
-            <input name="spare_helmet_verified" type="checkbox" {% if not user_vehicle or user_vehicle.spare_helmet_verified %}checked{% endif %} class="w-4 h-4 rounded border-light-outline-variant text-navy-road focus:ring-amber">
-            <span class="font-body text-body-md text-light-on-surface">I carry a spare ISI-certified helmet for my pillion</span>
-          </label>
-          <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
-            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified</span>
-            <span>Save &amp; verify bike</span>
+
+        <div>
+          <label for="ex-fare" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Max fare</label>
+          <select id="ex-fare" name="max_fare" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <option value="" {% if not max_fare %}selected{% endif %}>Any fare</option>
+            <option value="40" {% if max_fare == '40' %}selected{% endif %}>Under ₹40</option>
+            <option value="50" {% if max_fare == '50' %}selected{% endif %}>Under ₹50</option>
+            <option value="75" {% if max_fare == '75' %}selected{% endif %}>Under ₹75</option>
+          </select>
+        </div>
+
+        <div class="lg:col-span-3 flex flex-wrap items-center justify-end gap-2">
+          <a href="{% url 'rides:explore' %}" class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low">Reset</a>
+          <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+            <span>Search Rides</span>
           </button>
         </div>
       </form>
-    </section>
-  </div>
+    </search>
+  </section>
+
+  <!-- Available Ride Cards -->
+  <section class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="font-headline text-headline-md text-light-on-primary">Available Campus Rides</h2>
+        <p class="font-body text-body-sm text-light-on-primary/75 tabular-nums">{{ matched_pools|length }} ride{{ matched_pools|length|pluralize }} matched · sorted by route compatibility</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {% for pool in matched_pools %}
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-4 text-light-on-surface">
+        <div class="flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="font-title text-title-lg">{{ pool.host.display_name }} · {{ pool.host.rating_avg }} ★</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant">{{ pool.vehicle.make_model|default:"Two-Wheeler" }} ({{ pool.vehicle.plate_number|default:"MH-12" }})</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full {% if pool.gender_preference == 'women_only' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber text-light-tertiary{% endif %} font-label text-label-sm tabular-nums shrink-0">
+              {{ pool.computed_score }}% match
+            </span>
+          </div>
+
+          <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm flex flex-col gap-1">
+            <p class="font-label text-label-md text-light-on-surface">{{ pool.origin }} → {{ pool.destination }}</p>
+            <p class="text-light-on-surface-variant">Via {{ pool.corridor_via }} · {{ pool.departure_time|date:"d M, g:i A" }}</p>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            {% if pool.is_ev %}<span class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">EV</span>{% endif %}
+            {% if pool.gender_preference != 'any' %}<span class="px-2 py-0.5 rounded-full bg-amber/25 text-light-tertiary font-label text-label-sm">{{ pool.get_gender_preference_display }}</span>{% endif %}
+            <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">{{ pool.available_seats }} seat left</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-light-outline-variant">
+          <div>
+            <span class="font-label text-label-sm text-park-green block">{% if pool.spare_helmet_ready %}ISI Helmet Ready{% else %}Own Helmet{% endif %}</span>
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums">₹{{ pool.fare_per_seat }} <span class="text-body-sm text-light-on-surface-variant line-through">₹{{ pool.solo_cab_fare }}</span></span>
+          </div>
+          {% if pool.user_booking %}
+          <a href="{% url 'rides:commutes' %}" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md">PIN {{ pool.user_booking.boarding_pin }} · Confirmed</a>
+          {% else %}
+          <button type="button"
+            data-join-url="{% url 'rides:join_pool' pool.id %}"
+            data-host-name="{{ pool.host.display_name }}"
+            data-vehicle-name="{{ pool.vehicle.make_model|default:'Two-Wheeler' }} ({{ pool.vehicle.plate_number|default:'MH-12' }})"
+            data-route="{{ pool.origin }} → {{ pool.destination }}"
+            data-pickup="{{ raw_pickup|default:pool.origin }}"
+            data-drop="{{ raw_drop|default:pool.destination }}"
+            data-fare="{{ pool.fare_per_seat }}"
+            class="open-ex-booking-btn px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md hover:bg-light-primary transition-colors">
+            Join ride · ₹{{ pool.fare_per_seat }}
+          </button>
+          {% endif %}
+        </div>
+      </article>
+      {% empty %}
+      <article class="md:col-span-3 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-8 text-center text-light-on-surface">
+        <p class="font-title text-title-lg">No rides match those exact filters</p>
+        <p class="font-body text-body-md text-light-on-surface-variant mt-1">Try resetting the date, EV, or fare filter — or host your own ride for other students!</p>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
 </div>
+{% endblock %}
+
+{% block extra_modals %}
+<!-- Booking Modal -->
+<dialog id="ex-booking-dialog" closedby="any" aria-labelledby="ex-booking-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+    <div>
+      <h1 id="ex-booking-title" class="font-headline text-headline-sm text-light-on-surface">Confirm Ride Booking</h1>
+      <p id="ex-bk-host" class="font-body text-body-sm text-light-on-surface-variant"></p>
+    </div>
+    <form method="dialog">
+      <button type="submit" aria-label="Close booking dialog" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </form>
+  </div>
+  <form id="ex-booking-form" method="POST" action="" class="flex flex-col gap-3.5 pt-4">
+    {% csrf_token %}
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm">
+      <p class="font-label text-label-md text-light-on-surface" id="ex-bk-route"></p>
+      <p class="text-light-on-surface-variant" id="ex-bk-vehicle"></p>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label for="ex-bk-pickup" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup point</label>
+        <input id="ex-bk-pickup" name="pickup_point" type="text" required class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      </div>
+      <div>
+        <label for="ex-bk-drop" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Drop point</label>
+        <input id="ex-bk-drop" name="drop_point" type="text" required class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      </div>
+    </div>
+    <label class="inline-flex items-center gap-2 cursor-pointer text-body-sm">
+      <input type="checkbox" name="carries_own_helmet" value="true" class="rounded text-navy-road">
+      <span>I carry my own ISI-certified helmet</span>
+    </label>
+    <div class="flex items-center justify-end gap-2 pt-2 border-t border-light-outline-variant">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
+      <button type="submit" id="ex-bk-submit" autofocus class="px-5 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Confirm &amp; Get PIN</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Host a Ride Modal -->
+<dialog id="ex-host-ride-dialog" closedby="any" aria-labelledby="ex-host-title" class="w-full max-w-lg rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+    <div>
+      <h1 id="ex-host-title" class="font-headline text-headline-sm text-light-on-surface">Host a Ride</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Publish your commute route for campus students</p>
+    </div>
+    <form method="dialog">
+      <button type="submit" aria-label="Close host dialog" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </form>
+  </div>
+  <form method="POST" action="{% url 'rides:host_route' %}" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="create">
+    <div>
+      <label for="ex-hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
+      <input id="ex-hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+    </div>
+    <div>
+      <label for="ex-hr-dest" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Destination</label>
+      <input id="ex-hr-dest" name="destination" type="text" required value="Hinjawadi Phase 1" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+    </div>
+    <div class="sm:col-span-2">
+      <label for="ex-hr-via" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Route via</label>
+      <input id="ex-hr-via" name="corridor_via" type="text" value="Ganeshkhind &amp; Baner Rd" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+    </div>
+    <div>
+      <label for="ex-hr-seats" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Available seats</label>
+      <select id="ex-hr-seats" name="available_seats" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <option value="1" selected>1 seat</option>
+        <option value="2">2 seats</option>
+      </select>
+    </div>
+    <div>
+      <label for="ex-hr-fare" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Fare per seat (₹)</label>
+      <input id="ex-hr-fare" name="fare_per_seat" type="text" inputmode="numeric" required value="45" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md">
+    </div>
+    <div>
+      <label for="ex-hr-vehicle" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle</label>
+      <select id="ex-hr-vehicle" name="vehicle_id" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        {% for v in user_vehicles %}
+        <option value="{{ v.id }}">{{ v.make_model }} ({{ v.plate_number }})</option>
+        {% empty %}
+        <option value="">Default Vehicle</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="ex-hr-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender preference</label>
+      <select id="ex-hr-gender" name="gender_preference" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <option value="any">All verified students</option>
+        <option value="women_only">Women-only</option>
+        <option value="men_only">Men-only</option>
+      </select>
+    </div>
+    <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
+      <button type="submit" class="px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Publish Ride</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
   (() => {
-    function switchMode(mode) {
-      const isRide = mode === 'ride';
-      document.getElementById('ub-view-ride').hidden = !isRide;
-      document.getElementById('ub-view-host').hidden = isRide;
-      document.getElementById('ub-tab-ride').setAttribute('aria-selected', isRide ? 'true' : 'false');
-      document.getElementById('ub-tab-host').setAttribute('aria-selected', !isRide ? 'true' : 'false');
-      document.getElementById('ub-tab-ride').className = isRide
-        ? 'px-4 py-1.5 rounded-full bg-amber text-light-tertiary font-label text-label-md transition-colors'
-        : 'px-4 py-1.5 rounded-full text-light-on-primary/85 hover:text-light-on-primary font-label text-label-md transition-colors';
-      document.getElementById('ub-tab-host').className = !isRide
-        ? 'px-4 py-1.5 rounded-full bg-amber text-light-tertiary font-label text-label-md transition-colors'
-        : 'px-4 py-1.5 rounded-full text-light-on-primary/85 hover:text-light-on-primary font-label text-label-md transition-colors';
-    }
-    document.getElementById('ub-tab-ride')?.addEventListener('click', () => switchMode('ride'));
-    document.getElementById('ub-tab-host')?.addEventListener('click', () => switchMode('host'));
-
-    document.getElementById('ub-swap-btn')?.addEventListener('click', () => {
-      const p = document.getElementById('ub-pickup');
-      const d = document.getElementById('ub-drop');
-      [p.value, d.value] = [d.value, p.value];
-    });
-
-    document.getElementById('ub-schedule-btn')?.addEventListener('click', () => {
-      const lbl = document.getElementById('ub-schedule-label');
-      lbl.textContent = lbl.textContent === 'Pickup now' ? 'Tomorrow · 8:30 AM' : 'Pickup now';
-    });
-
-    document.querySelectorAll('.ub-filter-btn').forEach((btn) => {
+    const dlg = document.getElementById('ex-booking-dialog');
+    const form = document.getElementById('ex-booking-form');
+    document.querySelectorAll('.open-ex-booking-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const tag = btn.getAttribute('data-filter');
-        document.querySelectorAll('.ub-filter-btn').forEach((b) => {
-          b.className = 'ub-filter-btn px-3.5 py-1.5 rounded-full bg-light-on-primary/10 text-light-on-primary/85 border border-light-on-primary/15 font-label text-label-sm';
-        });
-        btn.className = 'ub-filter-btn px-3.5 py-1.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm';
-        document.querySelectorAll('.ub-pool-card').forEach((card) => {
-          const tags = (card.getAttribute('data-pool-tags') || '').split(' ');
-          card.hidden = tag !== 'all' && !tags.includes(tag);
-        });
+        form.action = btn.getAttribute('data-join-url');
+        document.getElementById('ex-bk-host').textContent = 'Host: ' + btn.getAttribute('data-host-name');
+        document.getElementById('ex-bk-route').textContent = btn.getAttribute('data-route');
+        document.getElementById('ex-bk-vehicle').textContent = btn.getAttribute('data-vehicle-name');
+        document.getElementById('ex-bk-pickup').value = btn.getAttribute('data-pickup');
+        document.getElementById('ex-bk-drop').value = btn.getAttribute('data-drop');
+        document.getElementById('ex-bk-submit').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
+        dlg.showModal();
       });
     });
   })();

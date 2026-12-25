@@ -89,7 +89,7 @@ def _find_user_by_identifier(identifier):
 def login_register_view(request):
     """Unified Sign-In & OTP Student Registration view."""
     if request.user.is_authenticated:
-        return redirect("rides:dashboard")
+        return redirect("notifications:admin_console" if request.user.is_staff else "rides:dashboard")
 
     initial_mode = "register" if request.GET.get("mode") == "register" else "login"
     notice = None
@@ -102,16 +102,20 @@ def login_register_view(request):
             identifier = request.POST.get("identifier", "").strip()
             password = request.POST.get("password", "")
             matched_user = _find_user_by_identifier(identifier)
-            user = (
-                authenticate(request, username=matched_user.username, password=password)
-                if matched_user
-                else None
-            )
-            if user is not None:
-                login(request, user)
-                next_url = request.POST.get("next") or request.GET.get("next") or "rides:dashboard"
-                return redirect(next_url)
-            error = "Invalid student credentials. Try demo user aarav.mehta@imcc.edu.in / ridepool2026."
+            if matched_user and not matched_user.is_active:
+                error = "Your account has been suspended by Campus Admin. Contact IMCC support."
+            else:
+                user = (
+                    authenticate(request, username=matched_user.username, password=password)
+                    if matched_user
+                    else None
+                )
+                if user is not None:
+                    login(request, user)
+                    default_dest = "notifications:admin_console" if user.is_staff else "rides:dashboard"
+                    next_url = request.POST.get("next") or request.GET.get("next") or default_dest
+                    return redirect(next_url)
+                error = "Invalid credentials. Use the demo buttons below or check your email/password."
 
         elif action == "register":
             first_name = request.POST.get("first_name", "").strip()

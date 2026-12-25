@@ -6,24 +6,12 @@ RideSync is a college-focused ride-sharing platform designed to connect students
 
 The project aims to make daily college commuting more affordable, convenient, and efficient by making better use of available seats in private two-wheelers and cars.
 
-## 🎯 Project Objectives
+## 🎯 Application Architecture
 
-- Connect college students travelling on similar routes across Pune corridors.
-- Match students based on pickup locations, destinations, gender preferences, and travel schedules.
-- Support recurring rides for regular college schedules.
-- Enable students to create, search, join, and manage rides with 4-digit boarding PINs.
-- Calculate and share travel expenses among passengers via Split Wallet and Campus Passes.
-- Provide student OTP verification, vehicle/helmet checks, ratings, and feedback to improve trust.
-- Reduce individual commuting costs, carbon emissions, and unnecessary vehicle usage.
-
-## ✨ Implemented Modules
-
-1. **User Registration & Student Verification** (`accounts`) — College email + mobile 6-digit OTP verification, student sign-in, profile management, and emergency SOS contact.
-2. **Commute Pool Finder & Ride Host** (`rides`) — Live Pune Corridor Map, smart route matching, gender-match & EV filters, Ride Host route publishing, and pillion request approvals.
-3. **My Commutes & Ratings** (`rides`) — Active boarding pass with 4-digit PIN, scheduled rides, ride history ledger, and post-ride star ratings & feedback.
-4. **Helmet & Bike Garage** (`rides`) — Two-wheeler / EV registration, driving license & RC document uploads, ISI helmet checklist, and Campus SOS settings.
-5. **Split Wallet & Campus Pass** (`wallet`) — Instant UPI top-ups, automatic split-fare debit/host fuel offset payouts, Weekly Student Bundle pass, and transaction ledger.
-6. **Notifications & Admin Management** (`notifications`) — Live notification popover, safety/fare complaint reporting, and Admin Console for student/vehicle verification and report resolution.
+- **2 Role-Based Dashboards:** Student App (with integrated **Passenger** and **Host Mode**) and a completely separate **Campus Admin Dashboard** (`5` management sections).
+- **7 Student Pages:** Login/Register (with demo OTP verification), Home Dashboard, Explore Rides, My Commutes, My Garage, Wallet & Campus Pass, and My Profile.
+- **5 Admin Sections:** Overview, Student Verification, Vehicle Verification, Ride Management, and Complaints & Transaction Records.
+- **Native Modals (`<dialog>`):** Host a Ride, Booking Confirmation, Boarding PIN Pass, Cancel Ride Confirmation, Rate Ride, Safety Complaint Report, Emergency SOS, Add Money, Add Vehicle, and Admin Inspection dialogs.
 
 ## 🛠️ Technology Stack
 
@@ -63,9 +51,10 @@ python manage.py runserver
 ```
 Open http://127.0.0.1:8000/login/ in your browser.
 
-**Demo Student Account (pre-seeded):**
-- **Email:** `aarav.mehta@imcc.edu.in`
-- **Password:** `ridepool2026`
+**Demo Accounts (pre-seeded):**
+- **Student 1 (Host & Rider):** `aarav.mehta@imcc.edu.in` / `ridepool2026`
+- **Student 2 (Rider):** `neha.joshi@imcc.edu.in` / `ridepool2026`
+- **Campus Admin:** `admin@ridesync.edu.in` / `admin2026`
 
 ### 5. Run Automated Tests
 ```bash

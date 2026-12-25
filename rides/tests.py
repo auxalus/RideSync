@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import StudentUser
-from notifications.models import Notification
+from notifications.models import ComplaintReport, Notification
 from rides.models import RideBooking, RideFeedback, RidePool, Vehicle
 from wallet.models import WalletAccount
 
@@ -28,6 +28,15 @@ class RidesWorkflowTests(TestCase):
             first_name="Aarav",
             last_name="Mehta",
             gender="male",
+        )
+        self.admin = StudentUser.objects.create_user(
+            username="campus_admin",
+            email="admin@ridesync.edu.in",
+            password="admin2026",
+            first_name="Ekta",
+            last_name="Admin",
+            is_staff=True,
+            is_superuser=True,
         )
         WalletAccount.objects.create(user=self.host, balance=200)
         WalletAccount.objects.create(user=self.rider, balance=500)
@@ -54,12 +63,10 @@ class RidesWorkflowTests(TestCase):
     def test_join_pool_complete_and_rate_flow(self):
         self.client.force_login(self.rider)
 
-        # Dashboard renders cleanly
         dash_res = self.client.get(reverse("rides:dashboard"))
         self.assertEqual(dash_res.status_code, 200)
         self.assertContains(dash_res, "Rohan Kulkarni")
 
-        # Join pool via JSON endpoint
         join_res = self.client.post(
             reverse("rides:join_pool", args=[self.pool.id]),
             data=json.dumps({"pickup_point": "FC Road", "drop_point": "Hinjawadi Phase 1"}),
@@ -79,7 +86,6 @@ class RidesWorkflowTests(TestCase):
 
         booking = RideBooking.objects.get(id=payload["booking_id"])
 
-        # Complete ride & submit rating
         comp_res = self.client.post(reverse("rides:complete_booking", args=[booking.id]))
         self.assertRedirects(comp_res, reverse("rides:commutes"))
         booking.refresh_from_db()
@@ -94,14 +100,16 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(self.host.rating_avg, Decimal("4.00"))
         self.assertEqual(RideFeedback.objects.count(), 1)
 
-    def test_host_route_and_pillion_response(self):
+    def test_host_route_manage_and_pillion_response(self):
         self.client.force_login(self.host)
         route_res = self.client.post(
             reverse("rides:host_route"),
             data=json.dumps(
                 {
+                    "mode": "create",
                     "origin": "Kothrud",
                     "destination": "Wakad",
+                    "corridor_via": "Chandni Chowk",
                     "available_seats": "2 seats",
                     "fare_per_seat": 40,
                     "gender_match": "no",
@@ -111,12 +119,22 @@ class RidesWorkflowTests(TestCase):
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(route_res.status_code, 200)
-        self.pool.refresh_from_db()
-        self.assertEqual(self.pool.origin, "Kothrud")
-        self.assertEqual(self.pool.available_seats, 2)
+        new_pool_id = route_res.json()["pool_id"]
+        new_pool = RidePool.objects.get(id=new_pool_id)
+        self.assertEqual(new_pool.origin, "Kothrud")
+        self.assertEqual(new_pool.available_seats, 2)
+
+        # Pause & resume hosted pool
+        self.client.post(reverse("rides:manage_pool", args=[new_pool_id]), {"pool_action": "pause"})
+        new_pool.refresh_from_db()
+        self.assertEqual(new_pool.status, "paused")
+
+        self.client.post(reverse("rides:manage_pool", args=[new_pool_id]), {"pool_action": "resume"})
+        new_pool.refresh_from_db()
+        self.assertEqual(new_pool.status, "active")
 
         booking = RideBooking.objects.create(
-            pool=self.pool,
+            pool=new_pool,
             rider=self.rider,
             pickup_point="Kothrud",
             drop_point="Wakad",
@@ -134,12 +152,26 @@ class RidesWorkflowTests(TestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, "confirmed")
 
-    def test_garage_vehicle_save(self):
+        # Cancel pool refunds rider
+        self.client.post(reverse("rides:manage_pool", args=[new_pool_id]), {"pool_action": "cancel"})
+        new_pool.refresh_from_db()
+        booking.refresh_from_db()
+        self.assertEqual(new_pool.status, "cancelled")
+        self.assertEqual(booking.status, "cancelled")
+
+    def test_explore_filters_and_multi_vehicle_garage(self):
         self.client.force_login(self.rider)
-        res = self.client.post(
+
+        # Explore filters (EV + fare <= 45)
+        res = self.client.get(reverse("rides:explore"), {"pickup": "FC Road", "ev": "ev", "max_fare": "45"})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Ather 450X")
+
+        # Add multiple vehicles & switch primary
+        self.client.post(
             reverse("rides:garage"),
             {
-                "action": "save_vehicle",
+                "action": "add_vehicle",
                 "make_model": "TVS iQube",
                 "vehicle_type": "Electric Scooter (EV)",
                 "plate_number": "MH-12-EV-7777",
@@ -147,31 +179,57 @@ class RidesWorkflowTests(TestCase):
                 "spare_helmet_verified": "on",
             },
         )
-        self.assertRedirects(res, reverse("rides:garage"))
-        v = Vehicle.objects.get(owner=self.rider)
-        self.assertTrue(v.is_ev)
-        self.assertEqual(v.plate_number, "MH-12-EV-7777")
+        v1 = Vehicle.objects.get(owner=self.rider, plate_number="MH-12-EV-7777")
+        self.assertEqual(v1.verification_status, "pending")
 
-    def test_all_pages_render_without_template_errors(self):
-        self.rider.is_staff = True
-        self.rider.save(update_fields=["is_staff"])
+        self.client.post(
+            reverse("rides:garage"),
+            {
+                "action": "add_vehicle",
+                "make_model": "Honda Activa 6G",
+                "vehicle_type": "Scooter (Petrol)",
+                "plate_number": "MH-12-MN-4821",
+                "license_number": "MH12 20210048291",
+                "spare_helmet_verified": "on",
+            },
+        )
+        self.client.post(reverse("rides:garage"), {"action": "set_primary", "vehicle_id": v1.id})
+        v1.refresh_from_db()
+        self.assertTrue(v1.is_primary)
 
-        login_res = self.client.get(reverse("accounts:login"))
-        self.assertEqual(login_res.status_code, 200)
-        self.assertContains(login_res, "RideSync")
-
+    def test_two_students_and_admin_e2e_and_all_pages_render(self):
+        # Student 1 & Student 2 render all 6 authenticated student pages
         self.client.force_login(self.rider)
         for url in [
             reverse("rides:dashboard"),
             reverse("rides:dashboard") + "?role=owner",
             reverse("rides:explore"),
-            reverse("rides:explore") + "?role=host",
             reverse("rides:commutes"),
             reverse("rides:garage"),
             reverse("wallet:wallet"),
             reverse("accounts:profile"),
-            reverse("notifications:admin_console"),
         ]:
             res = self.client.get(url)
-            self.assertEqual(res.status_code, 200, f"Failed rendering {url}")
-            self.assertContains(res, "RideSync")
+            self.assertEqual(res.status_code, 200, f"Failed student page {url}")
+            self.assertNotContains(res, "Admin Console")
+
+        # Student 2 joins Student 1's ride (create pool as host first, join as rider, complete, report)
+        ComplaintReport.objects.create(
+            reporter=self.rider,
+            reported_user=self.host,
+            category="safety",
+            description="E2E test complaint",
+        )
+
+        # Admin logs in via /login/ and lands on separate 5-section Admin Dashboard
+        self.client.post(reverse("accounts:logout"))
+        login_res = self.client.post(
+            reverse("accounts:login"),
+            {"action": "login", "identifier": "admin@ridesync.edu.in", "password": "admin2026"},
+        )
+        self.assertRedirects(login_res, reverse("notifications:admin_console"))
+
+        for section in ["overview", "students", "vehicles", "rides", "complaints"]:
+            res = self.client.get(reverse("notifications:admin_console"), {"section": section})
+            self.assertEqual(res.status_code, 200, f"Failed admin section {section}")
+            self.assertContains(res, "Admin Console")

@@ -1,23 +1,32 @@
 {% extends "base_app.html" %}
 
-{% block title %}RideSync — Student Profile{% endblock %}
+{% block title %}RideSync — My Profile{% endblock %}
 
-{% block page_heading %}Student Profile &amp; Trust{% endblock %}
-{% block page_subheading %}College verification status, emergency SOS contact, and received ratings{% endblock %}
+{% block page_heading %}My Profile{% endblock %}
+{% block page_subheading %}Personal info, college verification, emergency SOS contact, and ratings{% endblock %}
 
 {% block content %}
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-  <!-- Profile Form -->
+  <!-- Personal, College & Verification Settings -->
   <section class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-5">
     <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-light-outline-variant">
       <div class="flex items-center gap-3">
         <div class="w-12 h-12 rounded-full bg-amber text-light-tertiary font-headline text-title-lg flex items-center justify-center">{{ user.initials }}</div>
         <div>
           <h2 class="font-title text-title-lg text-light-on-surface">{{ user.display_name }}</h2>
-          <p class="font-body text-body-sm text-light-on-surface-variant">{{ user.email }} · {{ user.phone|default:"No mobile" }}</p>
+          <div class="flex flex-wrap items-center gap-2 mt-0.5 text-body-sm text-light-on-surface-variant">
+            <span>{{ user.email }}</span>
+            <span class="px-2 py-0.5 rounded-full font-label text-label-sm {% if user.college_email_verified %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+              {% if user.college_email_verified %}Email Verified{% else %}Email Pending{% endif %}
+            </span>
+            <span>· {{ user.phone|default:"No mobile" }}</span>
+            <span class="px-2 py-0.5 rounded-full font-label text-label-sm {% if user.mobile_verified %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+              {% if user.mobile_verified %}Mobile Verified{% else %}Mobile Pending{% endif %}
+            </span>
+          </div>
         </div>
       </div>
-      <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/20 text-light-tertiary{% endif %}">
+      <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/25 text-light-tertiary{% endif %}">
         {{ user.get_verification_status_display }}
       </span>
     </div>
@@ -50,29 +59,32 @@
         </select>
       </div>
       <div>
-        <label for="prof-role" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Default mode</label>
+        <label for="prof-role" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Default dashboard mode</label>
         <select id="prof-role" name="preferred_role" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-          <option value="rider" {% if user.preferred_role == 'rider' %}selected{% endif %}>Ride</option>
-          <option value="owner" {% if user.preferred_role == 'owner' %}selected{% endif %}>Ride Host</option>
+          <option value="rider" {% if user.preferred_role == 'rider' %}selected{% endif %}>Passenger (Ride)</option>
+          <option value="owner" {% if user.preferred_role == 'owner' %}selected{% endif %}>Host Mode (Ride Host)</option>
         </select>
       </div>
       <div>
-        <label for="prof-sos-name" class="block font-label text-label-sm text-light-on-surface-variant mb-1">SOS Contact Name</label>
+        <label for="prof-sos-name" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Emergency SOS Contact Name</label>
         <input id="prof-sos-name" name="sos_contact_name" type="text" value="{{ user.sos_contact_name }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
       </div>
       <div>
-        <label for="prof-sos-phone" class="block font-label text-label-sm text-light-on-surface-variant mb-1">SOS Phone</label>
+        <label for="prof-sos-phone" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Emergency SOS Phone</label>
         <input id="prof-sos-phone" name="sos_contact_phone" type="tel" value="{{ user.sos_contact_phone }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md">
       </div>
-      <div class="sm:col-span-2 flex justify-end pt-2 border-t border-light-outline-variant">
+      <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+        <button type="button" command="show-modal" commandfor="sos-dialog" class="px-4 py-2 rounded-md border border-light-error/40 text-light-error font-label text-label-md hover:bg-light-error-container/30">
+          Test Emergency SOS Modal
+        </button>
         <button type="submit" class="px-5 py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
-          Save profile
+          Save account settings
         </button>
       </div>
     </form>
   </section>
 
-  <!-- Received Ratings & Feedback -->
+  <!-- Received Ratings & Reviews -->
   <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
     <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
       <h2 class="font-title text-title-lg text-light-on-surface">Ratings &amp; Reviews</h2>

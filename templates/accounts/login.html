@@ -348,6 +348,22 @@
             {% if initial_mode == 'register' %}Sign in instead{% else %}Student registration{% endif %}
           </button>
         </p>
+
+        <!-- Quick Demo Switcher for Testing (2 Student Accounts + 1 Admin Account) -->
+        <div id="demo-accounts-box" {% if initial_mode == 'register' %}hidden{% endif %} class="pt-3 border-t border-light-outline-variant flex flex-col gap-2">
+          <span class="font-label text-label-sm text-light-on-surface-variant text-center">Quick Demo Accounts</span>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-demo-email="aarav.mehta@imcc.edu.in" data-demo-pw="ridepool2026" class="demo-fill-btn px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-amber/20 transition-colors">
+              Student 1 (Aarav)
+            </button>
+            <button type="button" data-demo-email="neha.joshi@imcc.edu.in" data-demo-pw="ridepool2026" class="demo-fill-btn px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-amber/20 transition-colors">
+              Student 2 (Neha)
+            </button>
+            <button type="button" data-demo-email="admin@ridesync.edu.in" data-demo-pw="admin2026" class="demo-fill-btn px-2.5 py-1.5 rounded-md bg-navy-road text-amber border border-navy-road font-label text-label-sm hover:opacity-95 transition-colors">
+              Campus Admin
+            </button>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -364,6 +380,14 @@
       const pwInput = document.getElementById('password-input');
       const pwBtn = document.getElementById('toggle-pw-btn');
       const pwEye = document.getElementById('pw-eye');
+
+      document.querySelectorAll('.demo-fill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.getElementById('email-input').value = btn.getAttribute('data-demo-email');
+          pwInput.value = btn.getAttribute('data-demo-pw');
+          showNotice('Demo credentials filled for ' + btn.textContent.trim() + '. Click Sign in to continue.');
+        });
+      });
 
       function showNotice(msg, isError = false) {
         statusText.textContent = msg;
@@ -400,6 +424,8 @@
         document.getElementById('submit-label').textContent = isSignUp ? 'Register as Student' : 'Sign in as Student';
         document.getElementById('student-register-fields').hidden = !isSignUp;
         document.getElementById('email-field-wrap').hidden = isSignUp;
+        const demoBox = document.getElementById('demo-accounts-box');
+        if (demoBox) demoBox.hidden = isSignUp;
         document.getElementById('email-input').required = !isSignUp;
         pwInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
         if (isSignUp && pwInput.value === 'ridepool2026') pwInput.value = '';

@@ -3,7 +3,7 @@
 {% block title %}RideSync — My Commutes{% endblock %}
 
 {% block page_heading %}My Commutes{% endblock %}
-{% block page_subheading %}Active boarding pass, scheduled rides, ride history, and ratings{% endblock %}
+{% block page_subheading %}Active rides, boarding PIN, upcoming trips, history, ratings &amp; safety complaints{% endblock %}
 
 {% block content %}
 <!-- Active Boarding Pass -->
@@ -22,14 +22,14 @@
           </span>
         </div>
         <p class="font-body text-body-sm text-light-on-surface-variant">
-          {{ active_booking.pool.vehicle.make_model|default:"Two-Wheeler" }} · {{ active_booking.pool.vehicle.plate_number|default:"MH-12" }} · Spare ISI helmet ready
+          {{ active_booking.pool.vehicle.make_model|default:"Two-Wheeler" }} · {{ active_booking.pool.vehicle.plate_number|default:"MH-12" }} · Host {{ active_booking.pool.host.rating_avg }} ★
         </p>
       </div>
     </div>
-    <div class="flex items-center gap-3 bg-navy-road text-light-on-primary px-4 py-2.5 rounded-lg">
+    <button type="button" command="show-modal" commandfor="boarding-pin-dialog" class="flex items-center gap-3 bg-navy-road text-light-on-primary px-4 py-2.5 rounded-lg hover:bg-light-primary transition-colors">
       <span class="font-label text-label-sm text-light-on-primary/75">Boarding PIN</span>
       <span class="font-mono text-title-lg text-amber tabular-nums tracking-widest">{{ active_booking.boarding_pin }}</span>
-    </div>
+    </button>
   </div>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
@@ -51,12 +51,9 @@
           Complete ride
         </button>
       </form>
-      <form method="POST" action="{% url 'rides:cancel_booking' active_booking.id %}">
-        {% csrf_token %}
-        <button type="submit" class="px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">
-          Cancel ride
-        </button>
-      </form>
+      <button type="button" data-cancel-url="{% url 'rides:cancel_booking' active_booking.id %}" data-cancel-route="{{ active_booking.pickup_point }} → {{ active_booking.drop_point }}" class="open-cancel-booking-btn px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">
+        Cancel ride
+      </button>
     </div>
   </div>
 </section>
@@ -65,30 +62,29 @@
 <!-- Upcoming Scheduled Commutes -->
 <section class="flex flex-col gap-gutter-sm">
   <div class="flex items-center justify-between">
-    <h2 class="font-title text-title-lg text-light-on-primary">Scheduled Commutes</h2>
-    <a href="{% url 'rides:dashboard' %}" class="font-label text-label-md text-amber hover:underline">Find more pools</a>
+    <h2 class="font-title text-title-lg text-light-on-primary">Upcoming Rides</h2>
+    <a href="{% url 'rides:explore' %}" class="font-label text-label-md text-amber hover:underline">Explore more rides</a>
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md items-stretch">
     {% for b in scheduled_bookings %}
     <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex items-center justify-between gap-4">
       <div>
-        <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm">{{ b.pool.departure_time|date:"D · g:i A" }}</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm">{{ b.pool.departure_time|date:"D · g:i A" }} · {{ b.get_status_display }}</span>
         <h3 class="font-title text-title-md text-light-on-surface mt-2">{{ b.pickup_point }} → {{ b.drop_point }}</h3>
         <p class="font-body text-body-sm text-light-on-surface-variant">{{ b.pool.host.display_name }} · {{ b.pool.vehicle.make_model|default:"Bike" }} · PIN {{ b.boarding_pin }}</p>
       </div>
       <div class="text-right shrink-0 flex flex-col items-end gap-2">
         <p class="font-mono text-mono-md text-light-on-surface tabular-nums">₹{{ b.fare_amount }}</p>
-        <form method="POST" action="{% url 'rides:cancel_booking' b.id %}">
-          {% csrf_token %}
-          <button type="submit" class="font-label text-label-sm text-light-error hover:underline">Cancel</button>
-        </form>
+        <button type="button" data-cancel-url="{% url 'rides:cancel_booking' b.id %}" data-cancel-route="{{ b.pickup_point }} → {{ b.drop_point }}" class="open-cancel-booking-btn font-label text-label-sm text-light-error hover:underline">
+          Cancel
+        </button>
       </div>
     </article>
     {% empty %}
     {% if not active_booking %}
     <article class="md:col-span-2 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 text-center">
       <p class="font-title text-title-md text-light-on-surface">No upcoming rides booked</p>
-      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Head to Live Pools to join a verified student ride along your corridor.</p>
+      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Head to Explore Rides to join a verified student ride along your corridor.</p>
     </article>
     {% endif %}
     {% endfor %}
@@ -98,9 +94,9 @@
 <!-- Past Commutes History -->
 <section class="flex flex-col gap-gutter-sm">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h2 class="font-title text-title-lg text-light-on-primary">Recent Ride History</h2>
+    <h2 class="font-title text-title-lg text-light-on-primary">Completed &amp; Past Rides</h2>
     <button type="button" id="open-general-report-btn" command="show-modal" commandfor="report-dialog" class="px-3.5 py-1.5 rounded-md bg-light-on-primary/10 border border-light-on-primary/20 text-light-on-primary font-label text-label-sm hover:bg-light-on-primary/15">
-      Report safety or fare issue
+      File safety or fare complaint
     </button>
   </div>
 
@@ -114,7 +110,7 @@
           <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Host &amp; Bike</th>
           <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Split Fare</th>
           <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">CO2 Saved</th>
-          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Feedback</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-light-outline-variant font-body text-body-md text-light-on-surface">
@@ -140,21 +136,25 @@
           </td>
           <td class="px-5 py-3.5 text-park-green tabular-nums">{{ b.co2_saved_kg }} kg</td>
           <td class="px-5 py-3.5 text-right">
-            {% if b.status == 'completed' %}
-              {% if b.user_has_reviewed %}
-              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Rated</span>
+            <div class="inline-flex items-center gap-2">
+              {% if b.status == 'completed' %}
+                {% if b.user_has_reviewed %}
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Rated</span>
+                {% else %}
+                <button type="button"
+                  data-rate-action="{% url 'rides:submit_feedback' b.id %}"
+                  data-rate-peer="{% if b.is_host_view %}{{ b.rider.display_name }}{% else %}{{ b.pool.host.display_name }}{% endif %}"
+                  class="open-rate-btn px-3 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+                  Rate ride
+                </button>
+                {% endif %}
               {% else %}
-              <button type="button"
-                data-rate-booking="{{ b.id }}"
-                data-rate-action="{% url 'rides:submit_feedback' b.id %}"
-                data-rate-peer="{% if b.is_host_view %}{{ b.rider.display_name }}{% else %}{{ b.pool.host.display_name }}{% endif %}"
-                class="open-rate-btn px-3 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm hover:bg-amber-deep hover:text-light-on-primary transition-colors">
-                Rate ride
-              </button>
+                <span class="font-body text-body-sm text-light-on-surface-variant">{{ b.get_status_display }}</span>
               {% endif %}
-            {% else %}
-              <span class="font-body text-body-sm text-light-on-surface-variant">{{ b.get_status_display }}</span>
-            {% endif %}
+              <button type="button" data-report-booking="{{ b.id }}" class="open-booking-report-btn px-2.5 py-1.5 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:text-light-error">
+                Report
+              </button>
+            </div>
           </td>
         </tr>
         {% empty %}
@@ -166,8 +166,37 @@
     </table>
   </div>
 </section>
+{% endblock %}
 
-<!-- Native Modal Dialog: Rate Ride -->
+{% block extra_modals %}
+<!-- Modal: Boarding PIN Pass -->
+{% if active_booking %}
+<dialog id="boarding-pin-dialog" closedby="any" aria-labelledby="boarding-pin-title" class="w-full max-w-sm rounded-2xl bg-navy-road border border-light-on-primary/20 shadow-2xl p-6 text-light-on-primary text-center">
+  <h1 id="boarding-pin-title" class="font-headline text-headline-sm text-light-on-primary">RideSync Boarding Pass</h1>
+  <p class="font-body text-body-sm text-light-on-primary/75 mt-1">Share this PIN with {{ active_booking.pool.host.display_name }} before boarding</p>
+  <div class="my-5 py-5 rounded-xl bg-light-on-primary/10 border border-amber/40">
+    <p class="font-mono text-[44px] text-amber tracking-[0.25em] leading-none tabular-nums">{{ active_booking.boarding_pin }}</p>
+  </div>
+  <p class="font-body text-body-sm text-light-on-primary/80">{{ active_booking.pool.vehicle.make_model|default:"Two-Wheeler" }} · {{ active_booking.pool.vehicle.plate_number|default:"MH-12" }}</p>
+  <p class="font-body text-body-sm text-light-on-primary/70 mt-1">{{ active_booking.pickup_point }} → {{ active_booking.drop_point }}</p>
+  <form method="dialog" class="mt-5">
+    <button type="submit" autofocus class="w-full py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-md">Done</button>
+  </form>
+</dialog>
+{% endif %}
+
+<!-- Modal: Cancel Ride Confirmation -->
+<dialog id="cancel-booking-dialog" closedby="any" aria-labelledby="cancel-booking-title" class="w-full max-w-sm rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="cancel-booking-title" class="font-headline text-headline-sm text-light-on-surface">Cancel this ride?</h1>
+  <p id="cancel-booking-desc" class="font-body text-body-sm text-light-on-surface-variant mt-2">Your seat will reopen and your split fare will be refunded to your Split Wallet.</p>
+  <form id="cancel-booking-form" method="POST" action="" class="flex items-center justify-end gap-2 pt-5">
+    {% csrf_token %}
+    <button type="submit" formmethod="dialog" formnovalidate autofocus class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Keep ride</button>
+    <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Yes, cancel ride</button>
+  </form>
+</dialog>
+
+<!-- Modal: Rate Ride -->
 <dialog id="feedback-dialog" closedby="any" aria-labelledby="feedback-dialog-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
     <div>
@@ -225,7 +254,7 @@
   </form>
 </dialog>
 
-<!-- Native Modal Dialog: Submit Safety/Fare Report -->
+<!-- Modal: Submit Safety/Fare Complaint -->
 <dialog id="report-dialog" closedby="any" aria-labelledby="report-dialog-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
     <div>
@@ -241,6 +270,7 @@
 
   <form method="POST" action="{% url 'notifications:submit_report' %}" class="flex flex-col gap-4 pt-4">
     {% csrf_token %}
+    <input type="hidden" id="report-booking-id" name="booking_id" value="">
     <div>
       <label for="report-category" class="block font-label text-label-md text-light-on-surface mb-1">Issue category</label>
       <select id="report-category" name="category" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
@@ -279,12 +309,34 @@
     const feedbackDialog = document.getElementById('feedback-dialog');
     const feedbackForm = document.getElementById('feedback-form');
     const feedbackSub = document.getElementById('feedback-peer-subtitle');
-
     document.querySelectorAll('.open-rate-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         feedbackForm.action = btn.getAttribute('data-rate-action');
         feedbackSub.textContent = 'Rating commute with ' + btn.getAttribute('data-rate-peer');
         feedbackDialog.showModal();
+      });
+    });
+
+    const cancelDlg = document.getElementById('cancel-booking-dialog');
+    const cancelForm = document.getElementById('cancel-booking-form');
+    document.querySelectorAll('.open-cancel-booking-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        cancelForm.action = btn.getAttribute('data-cancel-url');
+        document.getElementById('cancel-booking-desc').textContent =
+          'Cancel ride "' + btn.getAttribute('data-cancel-route') + '"? Your seat reopens and your split fare is refunded.';
+        cancelDlg.showModal();
+      });
+    });
+
+    const reportDialog = document.getElementById('report-dialog');
+    const reportBookingInput = document.getElementById('report-booking-id');
+    document.getElementById('open-general-report-btn')?.addEventListener('click', () => {
+      if (reportBookingInput) reportBookingInput.value = '';
+    });
+    document.querySelectorAll('.open-booking-report-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (reportBookingInput) reportBookingInput.value = btn.getAttribute('data-report-booking');
+        reportDialog.showModal();
       });
     });
   })();

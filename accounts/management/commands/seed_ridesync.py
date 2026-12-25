@@ -22,6 +22,26 @@ class Command(BaseCommand):
                 user.save()
             return user
 
+        admin_user = ensure_user(
+            "campus_admin",
+            {
+                "email": "admin@ridesync.edu.in",
+                "first_name": "Ekta",
+                "last_name": "Admin",
+                "phone": "+91 20 2565 1100",
+                "gender": "prefer_not",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-ADMIN-01",
+                "college_email_verified": True,
+                "mobile_verified": True,
+                "verification_status": "verified",
+                "is_staff": True,
+                "is_superuser": True,
+            },
+            password="admin2026",
+        )
+        WalletAccount.objects.get_or_create(user=admin_user, defaults={"balance": 0})
+
         aarav = ensure_user(
             "aarav",
             {
@@ -42,10 +62,14 @@ class Command(BaseCommand):
                 "co2_saved_kg": Decimal("18.40"),
                 "sos_contact_name": "IMCC Campus Security",
                 "sos_contact_phone": "+91 20 2565 1100",
-                "is_staff": True,
-                "is_superuser": True,
+                "is_staff": False,
+                "is_superuser": False,
             },
         )
+        if aarav.is_staff:
+            aarav.is_staff = False
+            aarav.is_superuser = False
+            aarav.save(update_fields=["is_staff", "is_superuser"])
 
         rohan = ensure_user(
             "rohan",
