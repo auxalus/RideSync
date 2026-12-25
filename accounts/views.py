@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 
 from notifications.models import ComplaintReport, Notification
 from notifications.email_delivery import EmailCredentialError, send_email
-from rides.models import RidePool, Vehicle
+from rides.models import Vehicle
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action

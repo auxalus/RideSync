@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ridesync-ci
+          MYSQL_DATABASE: ridesync_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=ridesync-ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_ENGINE: mysql
+      DB_NAME: ridesync_db
+      DB_USER: root
+      DB_PASSWORD: ridesync-ci
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DJANGO_SECRET_KEY: ci-only-not-for-production
+      DJANGO_DEBUG: "True"
+      DJANGO_EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+      BAILEYS_GATEWAY_ENABLED: "False"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Check Python style
+        run: ruff check .
+
+      - name: Check Django configuration and migrations
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run Django tests
+        run: python manage.py test
+
+  gateway-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: whatsapp_gateway/package-lock.json
+
+      - name: Install gateway dependencies
+        run: npm ci --prefix whatsapp_gateway
+
+      - name: Check gateway JavaScript
+        run: npm run check --prefix whatsapp_gateway

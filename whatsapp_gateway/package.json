@@ -4,11 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "lint": "prettier --check server.js ../static/js/*.js",
+    "check": "node --check server.js && npm run lint",
+    "format": "prettier --write server.js ../static/js/*.js"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.3.0",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
   }
 }
