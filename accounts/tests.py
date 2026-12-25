@@ -94,13 +94,39 @@ class AccountsFlowTests(TestCase):
         self.assertEqual(user.verification_status, "verified")
         self.assertTrue(WalletAccount.objects.filter(user=user).exists())
 
-        # Logout and login by phone
+        # Logout and login by phone with Ride Host role tab
         self.client.post(reverse("accounts:logout"))
         res_phone_login = self.client.post(
             reverse("accounts:login"),
-            {"action": "login", "identifier": "+91 98000 11223", "password": "securepassword123"},
+            {
+                "action": "login",
+                "identifier": "+91 98000 11223",
+                "password": "securepassword123",
+                "login_role": "owner",
+            },
         )
-        self.assertRedirects(res_phone_login, reverse("rides:dashboard"))
+        self.assertRedirects(res_phone_login, "/dashboard/?role=owner")
+
+        # Logout and verify OTP login works end-to-end
+        self.client.post(reverse("accounts:logout"))
+        self.client.post(
+            reverse("accounts:send_otp"),
+            data=json.dumps({"channel": "college_email", "target": "new.student@imcc.edu.in"}),
+            content_type="application/json",
+        )
+        login_otp = OTPVerification.objects.filter(
+            channel="college_email", target="new.student@imcc.edu.in"
+        ).first()
+        res_otp_login = self.client.post(
+            reverse("accounts:login"),
+            {
+                "action": "otp_login",
+                "identifier": "new.student@imcc.edu.in",
+                "login_otp": login_otp.code,
+                "login_role": "rider",
+            },
+        )
+        self.assertRedirects(res_otp_login, reverse("rides:dashboard"))
 
     def test_profile_update(self):
         user = StudentUser.objects.create_user(

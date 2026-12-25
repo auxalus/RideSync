@@ -101,6 +101,7 @@ def login_register_view(request):
         if action == "login":
             identifier = request.POST.get("identifier", "").strip()
             password = request.POST.get("password", "")
+            login_role = request.POST.get("login_role", "rider")
             matched_user = _find_user_by_identifier(identifier)
             if matched_user and not matched_user.is_active:
                 error = "Your account has been suspended by Campus Admin. Contact IMCC support."
@@ -112,7 +113,12 @@ def login_register_view(request):
                 )
                 if user is not None:
                     login(request, user)
-                    default_dest = "notifications:admin_console" if user.is_staff else "rides:dashboard"
+                    if user.is_staff:
+                        default_dest = "notifications:admin_console"
+                    elif login_role == "owner":
+                        default_dest = "/dashboard/?role=owner"
+                    else:
+                        default_dest = "rides:dashboard"
                     next_url = request.POST.get("next") or request.GET.get("next") or default_dest
                     return redirect(next_url)
                 error = "Invalid credentials. Use the demo buttons below or check your email/password."
@@ -175,22 +181,32 @@ def login_register_view(request):
 
         elif action == "otp_login":
             identifier = request.POST.get("identifier", "").strip()
+            otp_code = request.POST.get("login_otp", "").strip()
+            login_role = request.POST.get("login_role", "rider")
             user = _find_user_by_identifier(identifier)
-            if user:
-                code = f"{secrets.randbelow(900000) + 100000}"
-                OTPVerification.objects.create(
-                    channel="mobile",
-                    target=user.phone or identifier,
-                    code=code,
-                    expires_at=timezone.now() + timedelta(minutes=10),
-                )
-                notice = (
-                    f"OTP {code} sent to {user.phone or user.email}. Enter it below or sign in with password."
-                    if settings.DEBUG
-                    else f"Verification OTP sent to {user.phone or user.email}."
-                )
-            else:
+            if not user:
                 error = "No registered student matched that phone or email."
+            elif not user.is_active:
+                error = "Your account has been suspended by Campus Admin."
+            else:
+                target = user.email if "@" in identifier else (user.phone or user.email)
+                otp_record = (
+                    OTPVerification.objects.filter(
+                        Q(target__iexact=target) | Q(target__iexact=identifier),
+                        code=otp_code,
+                    )
+                    .order_by("-created_at")
+                    .first()
+                )
+                if not otp_record or otp_record.is_expired():
+                    error = "Invalid or expired OTP code. Request a new OTP and try again."
+                else:
+                    otp_record.is_verified = True
+                    otp_record.save(update_fields=["is_verified"])
+                    login(request, user)
+                    if user.is_staff:
+                        return redirect("notifications:admin_console")
+                    return redirect("/dashboard/?role=owner" if login_role == "owner" else "rides:dashboard")
 
     return render(
         request,
