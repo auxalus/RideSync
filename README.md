@@ -42,7 +42,9 @@ Google App Password, enter the Gmail address and App Password, save, then use
 the test-email button. The App Password is encrypted in the database with
 `DJANGO_SECRET_KEY`; keep that key stable and private. The development console
 email backend prints OTP messages to the server output until Gmail SMTP is
-enabled. WhatsApp OTP delivery uses the linked Baileys gateway.
+enabled. WhatsApp OTP delivery uses the linked Baileys gateway. Configure
+`BAILEYS_GATEWAY_TOKEN` in `.env` before starting it; the token must be shared
+with the Django bridge.
 
 ### 3. Install Dependencies, Migrate & Seed Data
 ```bash
@@ -52,6 +54,24 @@ pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed_ridesync
 ```
+The development configuration keeps `DJANGO_DEBUG=True` so the demo wallet can
+simulate top-ups. The top-up endpoint fails closed when `DJANGO_DEBUG=False`;
+integrate and verify a real payment provider before enabling production
+payments.
+
+For production, set `DJANGO_DEBUG=False`, use a unique random
+`DJANGO_SECRET_KEY` (at least 50 characters), configure explicit
+`DJANGO_ALLOWED_HOSTS`, and serve the app through HTTPS. Set
+`DJANGO_SECURE_SSL_REDIRECT=True` only after HTTPS and proxy handling are
+configured. Generate a shared internal WhatsApp gateway token with
+`python -c "import secrets; print(secrets.token_urlsafe(48))"` and set
+`BAILEYS_GATEWAY_TOKEN` in `.env`. The Django bridge and Node gateway use the
+same token; keep the gateway bound to loopback. Gateway control and OTP routes
+reject unauthenticated requests.
+
+Public login and OTP endpoints use database-backed request limits, and each
+OTP challenge expires after five incorrect code attempts. OTP values are stored
+as salted hashes.
 
 ### 4. Run the Development Server
 ```bash

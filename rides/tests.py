@@ -159,6 +159,47 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(new_pool.status, "cancelled")
         self.assertEqual(booking.status, "cancelled")
 
+    def test_malformed_json_does_not_create_route_or_booking(self):
+        self.client.force_login(self.host)
+        route_response = self.client.post(
+            reverse("rides:host_route"),
+            data="{",
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(route_response.status_code, 400)
+        self.assertEqual(RidePool.objects.count(), 1)
+
+        self.client.force_login(self.rider)
+        join_response = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data="{",
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(join_response.status_code, 400)
+        self.assertFalse(RideBooking.objects.exists())
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.available_seats, 1)
+
+    def test_wallet_booking_cannot_overdraw_balance(self):
+        WalletAccount.objects.filter(user=self.rider).update(balance=0)
+        self.client.force_login(self.rider)
+
+        response = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({"payment_source": "wallet"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(RideBooking.objects.exists())
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 0)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 200)
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.available_seats, 1)
+
     def test_explore_filters_and_multi_vehicle_garage(self):
         self.client.force_login(self.rider)
 
