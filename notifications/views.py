@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.models import StudentUser
@@ -69,8 +70,15 @@ def admin_console_view(request):
         messages.error(request, "Admin Management Console requires staff privileges.")
         return redirect("rides:dashboard")
 
+    active_tab = request.GET.get("tab", "pending")
+    if active_tab not in ("pending", "verified"):
+        active_tab = "pending"
+
     if request.method == "POST":
         action = request.POST.get("action")
+        return_tab = request.POST.get("tab", "pending")
+        if return_tab not in ("pending", "verified"):
+            return_tab = "pending"
 
         if action == "verify_student":
             student = get_object_or_404(StudentUser, id=request.POST.get("student_id"))
@@ -111,21 +119,35 @@ def admin_console_view(request):
                 report.save(update_fields=["status", "admin_notes", "updated_at"])
                 messages.success(request, f"Report #{report.id} updated to {new_status}.")
 
-        return redirect("notifications:admin_console")
+        return redirect(f"{reverse('notifications:admin_console')}?tab={return_tab}")
 
-    students = StudentUser.objects.all().order_by("verification_status", "-date_joined")
-    vehicles = Vehicle.objects.select_related("owner").order_by("verification_status", "-updated_at")
-    reports = ComplaintReport.objects.select_related("reporter", "reported_user").order_by("status", "-created_at")
+    all_students = StudentUser.objects.all().order_by("-date_joined")
+    pending_students = all_students.filter(verification_status="pending")
+    reviewed_students = all_students.exclude(verification_status="pending")
+
+    all_vehicles = Vehicle.objects.select_related("owner").order_by("-updated_at")
+    pending_vehicles = all_vehicles.filter(verification_status="pending")
+    reviewed_vehicles = all_vehicles.exclude(verification_status="pending")
+
+    all_reports = ComplaintReport.objects.select_related("reporter", "reported_user").order_by("-created_at")
+    open_reports = all_reports.filter(status__in=["open", "investigating"])
+    resolved_reports = all_reports.filter(status__in=["resolved", "dismissed"])
+
     total_co2 = StudentUser.objects.aggregate(total=Sum("co2_saved_kg"))["total"] or 0
 
     stats = {
-        "total_students": students.count(),
-        "pending_students": students.filter(verification_status="pending").count(),
-        "pending_vehicles": vehicles.filter(verification_status="pending").count(),
+        "total_students": all_students.count(),
+        "pending_students": pending_students.count(),
+        "reviewed_students": reviewed_students.count(),
+        "pending_vehicles": pending_vehicles.count(),
+        "reviewed_vehicles": reviewed_vehicles.count(),
         "active_pools": RidePool.objects.filter(status="active").count(),
         "completed_rides": RideBooking.objects.filter(status="completed").count(),
-        "open_reports": reports.filter(status__in=["open", "investigating"]).count(),
+        "open_reports": open_reports.count(),
+        "resolved_reports": resolved_reports.count(),
         "total_co2_kg": total_co2,
+        "pending_total": pending_students.count() + pending_vehicles.count() + open_reports.count(),
+        "reviewed_total": reviewed_students.count() + reviewed_vehicles.count() + resolved_reports.count(),
     }
 
     return render(
@@ -133,9 +155,13 @@ def admin_console_view(request):
         "notifications/admin_console.html",
         {
             "active_nav": "admin",
+            "active_tab": active_tab,
             "stats": stats,
-            "students": students,
-            "vehicles": vehicles,
-            "reports": reports,
+            "pending_students": pending_students,
+            "reviewed_students": reviewed_students,
+            "pending_vehicles": pending_vehicles,
+            "reviewed_vehicles": reviewed_vehicles,
+            "open_reports": open_reports,
+            "resolved_reports": resolved_reports,
         },
     )

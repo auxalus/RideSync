@@ -6,6 +6,18 @@
 {% block page_subheading %}Student verification requests, vehicle RC/DL review, and safety complaints{% endblock %}
 
 {% block header_actions %}
+<div role="tablist" aria-label="Admin queue filter" class="inline-flex p-1 rounded-md bg-light-on-primary/10 border border-light-on-primary/15 gap-1">
+  <button role="tab" type="button" id="admin-tab-pending" aria-selected="{% if active_tab == 'pending' %}true{% else %}false{% endif %}"
+    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm font-label text-label-md transition-colors {% if active_tab == 'pending' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span>Pending Review</span>
+    <span class="px-1.5 py-0.5 rounded-full bg-navy-road/20 font-mono text-label-sm tabular-nums">{{ stats.pending_total }}</span>
+  </button>
+  <button role="tab" type="button" id="admin-tab-verified" aria-selected="{% if active_tab == 'verified' %}true{% else %}false{% endif %}"
+    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm font-label text-label-md transition-colors {% if active_tab == 'verified' %}bg-amber text-light-tertiary{% else %}text-light-on-primary/80 hover:text-light-on-primary{% endif %}">
+    <span>Verified &amp; Resolved</span>
+    <span class="px-1.5 py-0.5 rounded-full bg-navy-road/20 font-mono text-label-sm tabular-nums">{{ stats.reviewed_total }}</span>
+  </button>
+</div>
 <a href="/admin/" class="px-3.5 py-2 rounded-md bg-light-on-primary/10 border border-light-on-primary/15 text-light-on-primary font-label text-label-sm hover:bg-light-on-primary/15">
   Django DB Admin
 </a>
@@ -36,119 +48,266 @@
   </article>
 </section>
 
-<!-- Student Verification Queue -->
-<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
-  <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
-    <h2 class="font-title text-title-lg text-light-on-surface">Student Identity Verification</h2>
-    <span class="font-label text-label-sm text-light-on-surface-variant">IMCC &amp; Pune Campus Network</span>
-  </div>
-  <table class="w-full text-left border-collapse">
-    <caption class="sr-only">Student verification queue</caption>
-    <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
-      <tr>
-        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Student</th>
-        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; ID</th>
-        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">OTP Checks</th>
-        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Status</th>
-        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Action</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-light-outline-variant font-body text-body-md text-light-on-surface">
-      {% for s in students %}
-      <tr>
-        <td class="px-5 py-3.5">
-          <p class="font-label text-label-md">{{ s.display_name }}</p>
-          <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }}</p>
-        </td>
-        <td class="px-5 py-3.5">
-          <p>{{ s.campus }}</p>
-          <p class="font-mono text-body-sm text-light-on-surface-variant">{{ s.student_id_number|default:"—" }}</p>
-        </td>
-        <td class="px-5 py-3.5 text-body-sm">
-          Email: {% if s.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if s.mobile_verified %}✓{% else %}✗{% endif %}
-        </td>
-        <td class="px-5 py-3.5">
-          <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if s.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif s.verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-amber/30 text-light-tertiary{% endif %}">
-            {{ s.get_verification_status_display }}
-          </span>
-        </td>
-        <td class="px-5 py-3.5 text-right">
-          <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+<!-- ==================== PENDING REVIEW TAB ==================== -->
+<div id="admin-panel-pending" {% if active_tab != 'pending' %}hidden{% endif %} class="flex flex-col gap-gutter-lg">
+
+  <!-- Pending Student Verification Queue -->
+  <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+    <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <h2 class="font-title text-title-lg text-light-on-surface">Pending Student Identity Verification</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber/25 text-light-tertiary font-label text-label-sm tabular-nums">{{ stats.pending_students }} pending</span>
+      </div>
+      <span class="font-label text-label-sm text-light-on-surface-variant">IMCC &amp; Pune Campus Network</span>
+    </div>
+    <table class="w-full text-left border-collapse">
+      <caption class="sr-only">Pending student verification queue</caption>
+      <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+        <tr>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Student</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; ID</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">OTP Checks</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Status</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-light-outline-variant font-body text-body-md text-light-on-surface">
+        {% for s in pending_students %}
+        <tr>
+          <td class="px-5 py-3.5">
+            <p class="font-label text-label-md">{{ s.display_name }}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }}</p>
+          </td>
+          <td class="px-5 py-3.5">
+            <p>{{ s.campus }}</p>
+            <p class="font-mono text-body-sm text-light-on-surface-variant">{{ s.student_id_number|default:"—" }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-body-sm">
+            Email: {% if s.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if s.mobile_verified %}✓{% else %}✗{% endif %}
+          </td>
+          <td class="px-5 py-3.5">
+            <span class="px-2.5 py-1 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary">
+              {{ s.get_verification_status_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-right">
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="verify_student">
+              <input type="hidden" name="student_id" value="{{ s.id }}">
+              <input type="hidden" name="tab" value="pending">
+              <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm hover:opacity-95">Verify</button>
+              <button type="submit" name="decision" value="rejected" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">Reject</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="5" class="px-5 py-8 text-center">
+            <p class="font-title text-title-md text-park-green">All pending student verifications are complete</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Verified students have moved to the Verified &amp; Resolved tab.</p>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Pending Vehicle RC/DL Queue & Open Complaints -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-surface">Pending Vehicle &amp; License Reviews</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber/25 text-light-tertiary font-label text-label-sm tabular-nums">{{ stats.pending_vehicles }}</span>
+      </div>
+      <ul class="divide-y divide-light-outline-variant">
+        {% for v in pending_vehicles %}
+        <li class="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }}</p>
+          </div>
+          <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex items-center gap-1.5">
             {% csrf_token %}
-            <input type="hidden" name="action" value="verify_student">
-            <input type="hidden" name="student_id" value="{{ s.id }}">
-            <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
+            <input type="hidden" name="action" value="verify_vehicle">
+            <input type="hidden" name="vehicle_id" value="{{ v.id }}">
+            <input type="hidden" name="tab" value="pending">
+            <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Approve</button>
             <button type="submit" name="decision" value="rejected" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
           </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+        </li>
+        {% empty %}
+        <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No pending vehicle RC or license reviews.</li>
+        {% endfor %}
+      </ul>
+    </section>
 
-<!-- Vehicle RC/DL Queue & Complaints -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
-  <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
-    <div class="px-5 py-4 border-b border-light-outline-variant">
-      <h2 class="font-title text-title-lg text-light-on-surface">Vehicle &amp; License Reviews</h2>
-    </div>
-    <ul class="divide-y divide-light-outline-variant">
-      {% for v in vehicles %}
-      <li class="p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p class="font-label text-label-md">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
-          <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }}</p>
-        </div>
-        <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex items-center gap-2">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="verify_vehicle">
-          <input type="hidden" name="vehicle_id" value="{{ v.id }}">
-          <span class="px-2 py-0.5 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/30 text-light-tertiary{% endif %}">
-            {{ v.verification_status }}
-          </span>
-          <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">Approve</button>
-        </form>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-
-  <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
-    <div class="px-5 py-4 border-b border-light-outline-variant">
-      <h2 class="font-title text-title-lg text-light-on-surface">Complaints &amp; Safety Reports</h2>
-    </div>
-    <ul class="divide-y divide-light-outline-variant">
-      {% for r in reports %}
-      <li class="p-4 flex flex-col gap-3">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <span class="font-label text-label-md text-light-on-surface">{{ r.get_category_display }}</span>
-            <p class="font-body text-body-sm text-light-on-surface-variant">Reported by {{ r.reporter.display_name }}{% if r.reported_user %} against {{ r.reported_user.display_name }}{% endif %}</p>
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-surface">Open Complaints &amp; Safety Reports</h2>
+        <span class="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm tabular-nums">{{ stats.open_reports }}</span>
+      </div>
+      <ul class="divide-y divide-light-outline-variant">
+        {% for r in open_reports %}
+        <li class="p-4 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-label text-label-md text-light-on-surface">{{ r.get_category_display }}</span>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Reported by {{ r.reporter.display_name }}{% if r.reported_user %} against {{ r.reported_user.display_name }}{% endif %}</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container">
+              {{ r.get_status_display }}
+            </span>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if r.status == 'resolved' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
-            {{ r.get_status_display }}
-          </span>
-        </div>
-        <p class="font-body text-body-sm text-light-on-surface">{{ r.description }}</p>
-        <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="update_report">
-          <input type="hidden" name="report_id" value="{{ r.id }}">
-          <select name="status" aria-label="Report status" class="px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
-            <option value="open" {% if r.status == 'open' %}selected{% endif %}>Open</option>
-            <option value="investigating" {% if r.status == 'investigating' %}selected{% endif %}>Investigating</option>
-            <option value="resolved" {% if r.status == 'resolved' %}selected{% endif %}>Resolved</option>
-            <option value="dismissed" {% if r.status == 'dismissed' %}selected{% endif %}>Dismissed</option>
-          </select>
-          <input type="text" name="admin_notes" value="{{ r.admin_notes }}" placeholder="Admin resolution notes..." aria-label="Admin resolution notes" class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
-          <button type="submit" class="px-3 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Update</button>
-        </form>
-      </li>
-      {% empty %}
-      <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No open safety or fare reports.</li>
-      {% endfor %}
-    </ul>
-  </section>
+          <p class="font-body text-body-sm text-light-on-surface">{{ r.description }}</p>
+          <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_report">
+            <input type="hidden" name="report_id" value="{{ r.id }}">
+            <input type="hidden" name="tab" value="pending">
+            <select name="status" aria-label="Report status" class="px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+              <option value="open" {% if r.status == 'open' %}selected{% endif %}>Open</option>
+              <option value="investigating" {% if r.status == 'investigating' %}selected{% endif %}>Investigating</option>
+              <option value="resolved">Resolved</option>
+              <option value="dismissed">Dismissed</option>
+            </select>
+            <input type="text" name="admin_notes" value="{{ r.admin_notes }}" placeholder="Admin resolution notes..." aria-label="Admin resolution notes" class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+            <button type="submit" class="px-3 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Update</button>
+          </form>
+        </li>
+        {% empty %}
+        <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No open safety or fare reports.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
 </div>
+
+<!-- ==================== VERIFIED & RESOLVED TAB ==================== -->
+<div id="admin-panel-verified" {% if active_tab != 'verified' %}hidden{% endif %} class="flex flex-col gap-gutter-lg">
+
+  <!-- Verified / Reviewed Students Directory -->
+  <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+    <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+      <h2 class="font-title text-title-lg text-light-on-surface">Verified &amp; Reviewed Students</h2>
+      <span class="font-label text-label-sm text-park-green tabular-nums">{{ stats.reviewed_students }} reviewed</span>
+    </div>
+    <table class="w-full text-left border-collapse">
+      <caption class="sr-only">Verified and reviewed students directory</caption>
+      <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+        <tr>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Student</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; ID</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">OTP Checks</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Status</th>
+          <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Manage</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-light-outline-variant font-body text-body-md text-light-on-surface">
+        {% for s in reviewed_students %}
+        <tr>
+          <td class="px-5 py-3.5">
+            <p class="font-label text-label-md">{{ s.display_name }}</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }}</p>
+          </td>
+          <td class="px-5 py-3.5">
+            <p>{{ s.campus }}</p>
+            <p class="font-mono text-body-sm text-light-on-surface-variant">{{ s.student_id_number|default:"—" }}</p>
+          </td>
+          <td class="px-5 py-3.5 text-body-sm">
+            Email: {% if s.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if s.mobile_verified %}✓{% else %}✗{% endif %}
+          </td>
+          <td class="px-5 py-3.5">
+            <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if s.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+              {{ s.get_verification_status_display }}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-right">
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="verify_student">
+              <input type="hidden" name="student_id" value="{{ s.id }}">
+              <input type="hidden" name="tab" value="verified">
+              <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">Re-open Review</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="5" class="px-5 py-6 text-center text-light-on-surface-variant">No verified or rejected students yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-surface">Approved &amp; Reviewed Vehicles</h2>
+        <span class="font-label text-label-sm text-park-green tabular-nums">{{ stats.reviewed_vehicles }}</span>
+      </div>
+      <ul class="divide-y divide-light-outline-variant">
+        {% for v in reviewed_vehicles %}
+        <li class="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-label text-label-md">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }}</p>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+            {{ v.get_verification_status_display }}
+          </span>
+        </li>
+        {% empty %}
+        <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No reviewed vehicles yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+        <h2 class="font-title text-title-lg text-light-on-surface">Resolved &amp; Dismissed Reports</h2>
+        <span class="font-label text-label-sm text-park-green tabular-nums">{{ stats.resolved_reports }}</span>
+      </div>
+      <ul class="divide-y divide-light-outline-variant">
+        {% for r in resolved_reports %}
+        <li class="p-4 flex flex-col gap-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <span class="font-label text-label-md text-light-on-surface">{{ r.get_category_display }}</span>
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container">{{ r.get_status_display }}</span>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant">{{ r.description }}</p>
+          {% if r.admin_notes %}
+          <p class="font-body text-body-sm text-park-green">Note: {{ r.admin_notes }}</p>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No resolved reports yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    function switchAdminTab(tab) {
+      const isPending = tab === 'pending';
+      document.getElementById('admin-panel-pending').hidden = !isPending;
+      document.getElementById('admin-panel-verified').hidden = isPending;
+      document.getElementById('admin-tab-pending').setAttribute('aria-selected', isPending ? 'true' : 'false');
+      document.getElementById('admin-tab-verified').setAttribute('aria-selected', !isPending ? 'true' : 'false');
+      document.getElementById('admin-tab-pending').className = isPending
+        ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-amber text-light-tertiary font-label text-label-md transition-colors'
+        : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors';
+      document.getElementById('admin-tab-verified').className = !isPending
+        ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-amber text-light-tertiary font-label text-label-md transition-colors'
+        : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors';
+    }
+    document.getElementById('admin-tab-pending')?.addEventListener('click', () => switchAdminTab('pending'));
+    document.getElementById('admin-tab-verified')?.addEventListener('click', () => switchAdminTab('verified'));
+  })();
+</script>
 {% endblock %}
