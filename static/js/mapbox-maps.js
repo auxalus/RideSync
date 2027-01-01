@@ -1115,6 +1115,11 @@ function initRiderLocationSharing() {
     // Automatically broadcast real-time GPS while active ride is open
     pushLocation(false);
     startWatching();
+    window.setInterval(() => {
+      if (document.visibilityState !== "hidden") {
+        pushLocation(false);
+      }
+    }, 25000);
   }
 }
 
@@ -1420,16 +1425,14 @@ function initRiderLocationModal() {
     }
     stopLivePolling();
     refreshModal({ fetchFreshHostGps });
-    // Auto-refresh live for host checking rider location (keep passenger started-ride map manual-reload)
-    if (!activeRequest.cancelUrl) {
-      livePollTimer = window.setInterval(() => {
-        if (dialog.open && activeRequest) {
-          refreshModal({ fetchFreshHostGps: true });
-        } else {
-          stopLivePolling();
-        }
-      }, 5000);
-    }
+    // Automatically send & update live location every 25 seconds while modal is open
+    livePollTimer = window.setInterval(() => {
+      if (dialog.open && activeRequest) {
+        refreshModal({ fetchFreshHostGps: true });
+      } else {
+        stopLivePolling();
+      }
+    }, 25000);
   };
 
   document.querySelectorAll(".open-rider-location-btn").forEach((btn) => {
