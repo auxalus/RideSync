@@ -68,6 +68,34 @@ def mark_notifications_read(request):
 
 
 @login_required
+@never_cache
+def user_notifications_api(request):
+    """Realtime JSON notifications feed for the authenticated student shell."""
+    recent = list(
+        Notification.objects.filter(user=request.user).order_by("-created_at")[:12]
+    )
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return JsonResponse(
+        {
+            "ok": True,
+            "unread_count": unread_count,
+            "notifications": [
+                {
+                    "id": n.id,
+                    "category": n.category,
+                    "title": n.title,
+                    "message": n.message,
+                    "link_url": n.link_url or "/commutes/",
+                    "is_read": n.is_read,
+                    "created_at": timezone.localtime(n.created_at).strftime("%d %b, %I:%M %p"),
+                }
+                for n in recent
+            ],
+        }
+    )
+
+
+@login_required
 @require_POST
 def submit_report_view(request):
     """Submit a safety, fare, or verification complaint to RideSync Admin."""

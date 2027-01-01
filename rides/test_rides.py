@@ -828,6 +828,12 @@ class RidesWorkflowTests(TestCase):
             self.client.get(reverse("notifications:admin_notifications")).status_code,
             403,
         )
+        # Student live notifications feed works for the signed-in student
+        student_feed = self.client.get(reverse("notifications:notifications_feed"))
+        self.assertEqual(student_feed.status_code, 200)
+        self.assertIn("notifications", student_feed.json())
+        self.assertContains(after_dash, 'id="student-notif-list"')
+        self.assertContains(after_dash, 'admin-toast-top')
 
     def test_updating_route_reuses_existing_pool_without_duplicate_entry(self):
         self.client.force_login(self.host)
