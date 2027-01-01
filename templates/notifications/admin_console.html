@@ -334,12 +334,16 @@
       <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
       <span id="admin-rides-live-label" class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
     </div>
-    <div class="flex flex-wrap gap-1.5">
+    <div class="flex flex-wrap items-center gap-1.5">
       {% for st in ride_status_choices %}
       <a href="?section=rides&ride_status={{ st }}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
         {{ st|title }}
       </a>
       {% endfor %}
+      <button type="button" id="admin-rides-refresh-btn" class="inline-flex items-center gap-1 px-3 py-1 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+        <span>Refresh</span>
+      </button>
     </div>
   </div>
   <table class="w-full text-left border-collapse">
@@ -832,6 +836,10 @@
         if (liveLabel) liveLabel.textContent = 'Offline';
       }
     };
+    document.getElementById('admin-rides-refresh-btn')?.addEventListener('click', () => {
+      window.location.reload();
+    });
+    pollAdminRides();
     setInterval(pollAdminRides, 3000);
     {% endif %}
   })();

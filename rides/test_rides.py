@@ -804,6 +804,7 @@ class RidesWorkflowTests(TestCase):
         self.assertContains(admin_rides, "Rider cancelled (1)")
         self.assertContains(admin_rides, "ride_status=cancelled")
         self.assertContains(admin_rides, "admin-rides-live-label")
+        self.assertContains(admin_rides, 'id="admin-rides-refresh-btn"')
         self.assertNotContains(admin_rides, "ride_status=,")
 
         api_res = self.client.get(reverse("notifications:admin_rides_status"))
