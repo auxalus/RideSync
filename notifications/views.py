@@ -25,7 +25,8 @@ from accounts.rate_limits import login_rate_limited
 from accounts.whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action
 from .email_delivery import EmailCredentialError, encrypt_app_password, send_email
 from rides.models import RideBooking, RidePool, Vehicle
-from wallet.models import WalletAccount, WalletTransaction
+from rides.services import refund_confirmed_booking
+from wallet.models import WalletTransaction
 from .models import (
     ComplaintReport,
     GmailSMTPConfiguration,
@@ -190,24 +191,15 @@ def admin_console_view(request):
                     pool.status = decision
                     pool.save(update_fields=["status"])
                     if decision == "cancelled":
-                        for b in RideBooking.objects.select_related("rider").filter(
+                        for b in RideBooking.objects.select_related("rider").select_for_update().filter(
                             pool=pool, status__in=["requested", "confirmed"]
                         ):
                             was_confirmed = b.status == "confirmed"
                             b.status = "cancelled"
                             b.save(update_fields=["status"])
                             if was_confirmed:
-                                w, _ = WalletAccount.objects.get_or_create(user=b.rider)
-                                w.balance += b.fare_amount
-                                w.save(update_fields=["balance", "updated_at"])
-                                WalletTransaction.objects.create(
-                                    wallet=w,
-                                    tx_type="refund",
-                                    title=f"Admin cancelled refund · {b.pickup_point}",
-                                    subtitle=f"{timezone.localtime().strftime('%d %b')} · PIN {b.boarding_pin}",
-                                    method="Wallet Refund",
-                                    amount=b.fare_amount,
-                                    balance_after=w.balance,
+                                refund_confirmed_booking(
+                                    b, f"Admin cancelled refund · {b.pickup_point}"
                                 )
                             Notification.objects.create(
                                 user=b.rider,

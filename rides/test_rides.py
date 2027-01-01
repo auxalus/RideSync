@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.models import StudentUser
 from notifications.models import ComplaintReport, Notification
 from rides.models import RideBooking, RideFeedback, RidePool, Vehicle
-from wallet.models import WalletAccount
+from wallet.models import CampusPass, WalletAccount
 
 
 class RidesWorkflowTests(TestCase):
@@ -151,6 +151,8 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         booking.refresh_from_db()
         self.assertEqual(booking.status, "confirmed")
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 460)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 240)
 
         # Cancel pool refunds rider
         self.client.post(reverse("rides:manage_pool", args=[new_pool_id]), {"pool_action": "cancel"})
@@ -158,6 +160,8 @@ class RidesWorkflowTests(TestCase):
         booking.refresh_from_db()
         self.assertEqual(new_pool.status, "cancelled")
         self.assertEqual(booking.status, "cancelled")
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 500)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 200)
 
     def test_malformed_json_does_not_create_route_or_booking(self):
         self.client.force_login(self.host)
@@ -226,6 +230,152 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 200)
         self.pool.refresh_from_db()
         self.assertEqual(self.pool.available_seats, 1)
+
+    def test_gender_restricted_pool_cannot_be_joined_by_ineligible_rider(self):
+        self.pool.gender_preference = "women_only"
+        self.pool.save(update_fields=["gender_preference"])
+        self.client.force_login(self.rider)
+
+        response = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(RideBooking.objects.exists())
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.available_seats, 1)
+
+    def test_cancel_wallet_booking_refunds_rider_and_reverses_host_payout(self):
+        self.client.force_login(self.rider)
+        response = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        booking = RideBooking.objects.get(pk=response.json()["booking_id"])
+
+        self.client.post(reverse("rides:cancel_booking", args=[booking.pk]))
+
+        rider_wallet = WalletAccount.objects.get(user=self.rider)
+        host_wallet = WalletAccount.objects.get(user=self.host)
+        self.assertEqual(rider_wallet.balance, 500)
+        self.assertEqual(host_wallet.balance, 200)
+        self.assertEqual(host_wallet.host_earnings_total, 1280)
+        self.assertEqual(
+            list(
+                host_wallet.transactions.filter(tx_type="refund").values_list(
+                    "amount", flat=True
+                )
+            ),
+            [-42],
+        )
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.available_seats, 1)
+
+    def test_cancel_pass_booking_restores_pass_without_wallet_refund(self):
+        campus_pass = CampusPass.objects.create(
+            user=self.rider,
+            total_rides=1,
+            rides_remaining=1,
+        )
+        self.client.force_login(self.rider)
+        response = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        booking = RideBooking.objects.get(pk=response.json()["booking_id"])
+        self.assertEqual(booking.campus_pass_id, campus_pass.pk)
+        self.assertFalse(CampusPass.objects.get(pk=campus_pass.pk).is_active)
+
+        self.client.post(reverse("rides:cancel_booking", args=[booking.pk]))
+
+        campus_pass.refresh_from_db()
+        self.assertTrue(campus_pass.is_active)
+        self.assertEqual(campus_pass.rides_remaining, 1)
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 500)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 200)
+        self.assertFalse(
+            WalletAccount.objects.get(user=self.rider)
+            .transactions.filter(tx_type="refund")
+            .exists()
+        )
+
+    def test_host_cannot_accept_request_without_an_available_seat(self):
+        self.pool.available_seats = 0
+        self.pool.save(update_fields=["available_seats"])
+        booking = RideBooking.objects.create(
+            pool=self.pool,
+            rider=self.rider,
+            pickup_point="FC Road",
+            drop_point="Hinjawadi Phase 1",
+            boarding_pin="8812",
+            status="requested",
+            fare_amount=42,
+        )
+        self.client.force_login(self.host)
+
+        response = self.client.post(
+            reverse("rides:respond_pillion", args=[booking.pk]),
+            data=json.dumps({"decision": "accept"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, "requested")
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 500)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 200)
+
+    def test_uncompleted_booking_cannot_receive_feedback(self):
+        booking = RideBooking.objects.create(
+            pool=self.pool,
+            rider=self.rider,
+            pickup_point="FC Road",
+            drop_point="Hinjawadi Phase 1",
+            boarding_pin="8812",
+            status="confirmed",
+            fare_amount=42,
+        )
+        self.client.force_login(self.rider)
+
+        self.client.post(
+            reverse("rides:submit_feedback", args=[booking.pk]),
+            {"rating": "5", "comment": "Not completed yet"},
+        )
+
+        self.assertFalse(RideFeedback.objects.exists())
+
+    def test_editing_vehicle_details_requires_reverification(self):
+        self.client.force_login(self.host)
+        response = self.client.post(
+            reverse("rides:garage"),
+            {
+                "action": "save_vehicle",
+                "vehicle_id": self.vehicle.pk,
+                "make_model": self.vehicle.make_model,
+                "vehicle_type": self.vehicle.vehicle_type,
+                "plate_number": self.vehicle.plate_number,
+                "license_number": "UPDATED-LICENSE",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.verification_status, "pending")
+        route_response = self.client.post(
+            reverse("rides:host_route"),
+            data=json.dumps({"mode": "create", "vehicle_id": self.vehicle.pk}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(route_response.status_code, 400)
 
     def test_explore_filters_and_multi_vehicle_garage(self):
         self.client.force_login(self.rider)

@@ -9,6 +9,15 @@
   and wait for CI checks before merging.
 - Keep commits focused and use descriptive messages.
 
+## Commit messages and push threshold
+
+- Use Conventional Commit types such as `feat:`, `fix:`, `refactor:`, `docs:`,
+  and `chore:` followed by a concise description.
+- When a focused change exceeds 300 changed lines (additions plus deletions),
+  push that completed change to its feature branch before starting unrelated
+  work. Keep commits scoped to the real purpose of the change; do not split or
+  combine work just to obscure its size or intent.
+
 ## Before opening a pull request
 
 Run the relevant checks locally:

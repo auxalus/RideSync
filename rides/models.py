@@ -2,6 +2,7 @@ from decimal import Decimal
 import re
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 
 
 class Vehicle(models.Model):
@@ -98,6 +99,14 @@ class RidePool(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [models.Index(fields=("status", "departure_time"))]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(total_seats__gte=1)
+                & Q(available_seats__lte=F("total_seats")),
+                name="ridepool_seats_within_capacity",
+            )
+        ]
 
     @property
     def co2_estimate_kg(self):
@@ -174,9 +183,21 @@ class RideBooking(models.Model):
     co2_saved_kg = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.85"))
     booked_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    campus_pass = models.ForeignKey(
+        "wallet.CampusPass",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="ride_bookings",
+    )
+    host_payout_settled = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-booked_at"]
+        indexes = [
+            models.Index(fields=("pool", "status")),
+            models.Index(fields=("rider", "status")),
+        ]
 
     @property
     def savings_vs_cab(self):
@@ -208,6 +229,12 @@ class RideFeedback(models.Model):
     class Meta:
         ordering = ["-created_at"]
         unique_together = ("booking", "reviewer")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rating__gte=1) & Q(rating__lte=5),
+                name="ridefeedback_rating_between_1_and_5",
+            )
+        ]
 
     def __str__(self):
         return f"{self.rating}★ for {self.reviewee.short_name} by {self.reviewer.short_name}"
