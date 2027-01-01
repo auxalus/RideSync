@@ -27,6 +27,11 @@ class NotificationsAndAdminTests(TestCase):
             password="pass12345",
             is_staff=True,
         )
+        self.superadmin = StudentUser.objects.create_superuser(
+            username="superadmin_u",
+            email="superadmin.u@ridesync.edu.in",
+            password="SuperSecurePassword!99",
+        )
         self.vehicle = Vehicle.objects.create(
             owner=self.student,
             make_model="Suzuki Access 125",
@@ -228,25 +233,58 @@ class NotificationsAndAdminTests(TestCase):
         self.assertFalse(ComplaintReport.objects.exists())
 
     @patch("notifications.views.send_email", return_value=(1, "smtp"))
-    def test_staff_can_save_encrypted_gmail_settings_and_send_test(self, mock_send_email):
-        self.client.force_login(self.staff)
-        settings_url = reverse("notifications:admin_console")
-        page = self.client.get(settings_url, {"section": "email"})
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "Google Gmail SMTP")
+    @patch(
+        "notifications.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "qr_ready",
+            "qr_data_url": "data:image/png;base64,FAKEQR",
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": None,
+        },
+    )
+    def test_superadmin_can_save_encrypted_gmail_settings_and_send_test(
+        self, _mock_gateway, mock_send_email
+    ):
+        superadmin_url = reverse("notifications:superadmin")
 
-        app_password = "abcd efgh ijkl mnop"
-        saved = self.client.post(
-            settings_url,
+        # Regular Campus Admin (is_staff) cannot save SMTP via admin_console or access /superadmin/
+        self.client.force_login(self.staff)
+        self.assertRedirects(
+            self.client.get(superadmin_url),
+            reverse("notifications:admin_console"),
+        )
+        self.client.post(
+            reverse("notifications:admin_console"),
             {
                 "action": "save_email_smtp",
                 "section": "email",
+                "sender_email": "blocked@gmail.com",
+                "app_password": "abcd efgh ijkl mnop",
+                "smtp_enabled": "on",
+            },
+        )
+        self.assertFalse(GmailSMTPConfiguration.objects.exists())
+
+        # Superadmin manages both WhatsApp Config & SMTP Config windows at /superadmin/
+        self.client.force_login(self.superadmin)
+        page = self.client.get(superadmin_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "WhatsApp Config (Baileys QR)")
+        self.assertContains(page, "SMTP Config (Google Gmail)")
+
+        app_password = "abcd efgh ijkl mnop"
+        saved = self.client.post(
+            superadmin_url,
+            {
+                "action": "save_email_smtp",
                 "sender_email": "ridesync.sender@gmail.com",
                 "app_password": app_password,
                 "smtp_enabled": "on",
             },
         )
-        self.assertRedirects(saved, f"{settings_url}?section=email&tab=pending")
+        self.assertRedirects(saved, superadmin_url)
 
         config = GmailSMTPConfiguration.objects.get(pk=1)
         self.assertTrue(config.is_enabled)
@@ -256,18 +294,18 @@ class NotificationsAndAdminTests(TestCase):
             "abcdefghijklmnop",
         )
 
-        page = self.client.get(settings_url, {"section": "email"})
+        page = self.client.get(superadmin_url)
         self.assertContains(page, "Saved securely")
         self.assertNotContains(page, app_password)
 
         tested = self.client.post(
-            settings_url,
+            superadmin_url,
             {
                 "action": "test_email_smtp",
-                "section": "email",
+                "test_recipient": "ridesync.sender@gmail.com",
             },
         )
-        self.assertRedirects(tested, f"{settings_url}?section=email&tab=pending")
+        self.assertRedirects(tested, superadmin_url)
         mock_send_email.assert_called_once_with(
             "RideSync SMTP test",
             "Your Gmail SMTP configuration is working.",

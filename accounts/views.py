@@ -16,15 +16,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
 from ridesync_project.http_security import safe_redirect_target
-from notifications.models import ComplaintReport, Notification
+from notifications.models import Notification
 from notifications.email_delivery import EmailCredentialError, send_email
-from rides.models import Vehicle
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .rate_limits import login_rate_limited, rate_limit_api
@@ -36,8 +34,8 @@ GENERIC_PASSWORD_RESET_ERROR = "The reset request is invalid or expired."
 
 
 def _can_manage_whatsapp_gateway(request):
-    """Baileys QR pairing and session controls belong strictly to Admin (is_staff)."""
-    return bool(request.user.is_authenticated and request.user.is_staff)
+    """Baileys QR pairing and session controls belong strictly to Superadmin (is_superuser)."""
+    return bool(request.user.is_authenticated and request.user.is_superuser)
 
 
 def _parse_json_or_post(request):
@@ -815,66 +813,13 @@ def profile_view(request):
 
 
 def whatsapp_gateway_view(request):
-    """Admin-only Baileys QR setup & live WhatsApp OTP gateway section."""
+    """Superadmin-only Baileys QR setup route redirecting to /superadmin/."""
     if not request.user.is_authenticated:
-        return redirect(f"{reverse('accounts:login')}?next={request.path}")
-    if not request.user.is_staff:
-        messages.error(request, "Admin access is required to manage the WhatsApp OTP gateway.")
-        return redirect("rides:dashboard")
-
-    if request.method == "POST":
-        action = request.POST.get("action", "")
-        if action in ("reconnect", "logout"):
-            ok, msg = trigger_gateway_action(action)
-            if ok:
-                messages.success(request, msg)
-            else:
-                messages.error(request, msg)
-        elif action == "test_otp":
-            test_phone = (request.POST.get("test_phone") or "").strip()
-            if len(_normalize_digits(test_phone)) < 10:
-                messages.error(request, "Enter a valid 10-digit or +91 WhatsApp mobile number.")
-            else:
-                code = f"{secrets.randbelow(900000) + 100000}"
-                OTPVerification.objects.create(
-                    channel="mobile",
-                    purpose="gateway_test",
-                    target=test_phone,
-                    code=make_password(code),
-                    expires_at=timezone.now() + timedelta(minutes=10),
-                )
-                delivered, wa_code, wa_error = send_whatsapp_otp(
-                    test_phone, code, purpose="login"
-                )
-                if delivered:
-                    messages.success(
-                        request, f"Test WhatsApp OTP {code} sent to {test_phone} via Baileys!"
-                    )
-                else:
-                    messages.error(
-                        request,
-                        wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first.",
-                    )
-        return redirect("accounts:whatsapp_gateway")
-
-    gateway = get_gateway_status()
-    stats = {
-        "pending_students": StudentUser.objects.filter(
-            is_staff=False, verification_status="pending"
-        ).count(),
-        "pending_vehicles": Vehicle.objects.filter(verification_status="pending").count(),
-        "open_reports": ComplaintReport.objects.filter(status__in=["open", "investigating"]).count(),
-    }
-    return render(
-        request,
-        "accounts/whatsapp_gateway.html",
-        {
-            "active_section": "whatsapp",
-            "stats": stats,
-            "gateway": gateway,
-            "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
-        },
-    )
+        return redirect("notifications:superadmin_login")
+    if not request.user.is_superuser:
+        messages.error(request, "Superadmin access is required to manage the WhatsApp OTP gateway.")
+        return redirect("notifications:admin_console" if request.user.is_staff else "rides:dashboard")
+    return redirect("notifications:superadmin")
 
 
 @never_cache

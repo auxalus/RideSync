@@ -1,7 +1,13 @@
+import os
+import secrets
 import smtplib
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -10,9 +16,12 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from accounts.models import StudentUser
+from accounts.models import OTPVerification, StudentUser
+from accounts.rate_limits import login_rate_limited
+from accounts.whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action
 from .email_delivery import EmailCredentialError, encrypt_app_password, send_email
 from rides.models import RideBooking, RidePool, Vehicle
 from wallet.models import WalletAccount, WalletTransaction
@@ -101,9 +110,7 @@ def admin_console_view(request):
         return redirect("rides:dashboard")
 
     active_section = request.GET.get("section", "overview")
-    if active_section == "whatsapp":
-        return redirect("accounts:whatsapp_gateway")
-    if active_section not in ("overview", "students", "vehicles", "rides", "complaints", "email"):
+    if active_section not in ("overview", "students", "vehicles", "rides", "complaints"):
         active_section = "overview"
 
     active_tab = request.GET.get("tab", "pending")
@@ -117,7 +124,7 @@ def admin_console_view(request):
         action = request.POST.get("action")
         return_section = request.POST.get("section", active_section)
         return_tab = request.POST.get("tab", "pending")
-        if return_section not in ("overview", "students", "vehicles", "rides", "complaints", "email"):
+        if return_section not in ("overview", "students", "vehicles", "rides", "complaints"):
             return_section = "overview"
         if return_tab not in ("pending", "verified"):
             return_tab = "pending"
@@ -214,57 +221,6 @@ def admin_console_view(request):
                 report.save(update_fields=["status", "admin_notes", "updated_at"])
                 messages.success(request, f"Report #{report.id} updated to {new_status}.")
 
-        elif action == "save_email_smtp":
-            config, _ = GmailSMTPConfiguration.objects.get_or_create(pk=1)
-            sender_email = request.POST.get("sender_email", "").strip().lower()
-            app_password = "".join(request.POST.get("app_password", "").split())
-            enabled = request.POST.get("smtp_enabled") == "on"
-
-            try:
-                if sender_email:
-                    validate_email(sender_email)
-                if enabled and not sender_email:
-                    raise ValidationError("Enter the Gmail address used to send OTP emails.")
-                if enabled and not app_password and not config.encrypted_app_password:
-                    raise ValidationError("Enter a Google App Password before enabling SMTP.")
-                if len(app_password) > 256:
-                    raise ValidationError("The Google App Password is too long.")
-            except ValidationError as exc:
-                messages.error(request, " ".join(exc.messages))
-            else:
-                config.sender_email = sender_email
-                if app_password:
-                    config.encrypted_app_password = encrypt_app_password(app_password)
-                config.is_enabled = enabled
-                config.save()
-                messages.success(
-                    request,
-                    "Gmail SMTP settings saved. OTP emails will use this sender."
-                    if enabled
-                    else "Gmail SMTP settings saved and disabled.",
-                )
-
-        elif action == "test_email_smtp":
-            config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
-            if not config or not config.sender_email or not config.encrypted_app_password:
-                messages.error(request, "Save and enable Gmail SMTP settings before sending a test email.")
-            else:
-                try:
-                    sent, _ = send_email(
-                        "RideSync SMTP test",
-                        "Your Gmail SMTP configuration is working.",
-                        config.sender_email,
-                    )
-                except (EmailCredentialError, OSError, smtplib.SMTPException):
-                    sent = 0
-                if sent:
-                    messages.success(request, f"Test email sent to {config.sender_email}.")
-                else:
-                    messages.error(
-                        request,
-                        "SMTP test failed. Check the Gmail address and Google App Password.",
-                    )
-
         return redirect(f"{reverse('notifications:admin_console')}?section={return_section}&tab={return_tab}")
 
     all_students = StudentUser.objects.filter(is_staff=False).order_by("-date_joined")
@@ -297,7 +253,6 @@ def admin_console_view(request):
     recent_transactions = WalletTransaction.objects.select_related("wallet__user").order_by("-created_at")[:15]
     total_co2 = StudentUser.objects.aggregate(total=Sum("co2_saved_kg"))["total"] or 0
     total_wallet_volume = WalletTransaction.objects.aggregate(total=Sum("amount"))["total"] or 0
-    smtp_config = GmailSMTPConfiguration.objects.filter(pk=1).first()
 
     stats = {
         "total_students": all_students.count(),
@@ -338,7 +293,176 @@ def admin_console_view(request):
             "open_reports": open_reports,
             "resolved_reports": resolved_reports,
             "recent_transactions": recent_transactions,
+        },
+    )
+
+
+@never_cache
+def superadmin_login_view(request):
+    """Hidden Superadmin sign-in page (not linked from student or admin lists)."""
+    if request.user.is_authenticated and request.user.is_superuser:
+        return redirect("notifications:superadmin")
+
+    error = None
+    identifier = ""
+    if request.method == "POST":
+        if login_rate_limited(request):
+            error = "Too many sign-in attempts. Please wait before trying again."
+        else:
+            identifier = request.POST.get("identifier", "").strip()
+            password = request.POST.get("password", "")
+            matched = StudentUser.objects.filter(
+                Q(email__iexact=identifier) | Q(username__iexact=identifier)
+            ).first()
+            user = (
+                authenticate(request, username=matched.username, password=password)
+                if matched
+                else None
+            )
+            if user is not None and user.is_active and user.is_superuser:
+                login(request, user)
+                return redirect("notifications:superadmin")
+            error = "Invalid superadmin credentials."
+
+    return render(
+        request,
+        "notifications/superadmin_login.html",
+        {
+            "error": error,
+            "identifier": identifier,
+        },
+    )
+
+
+@never_cache
+def superadmin_view(request):
+    """Hidden /superadmin/ console containing WhatsApp QR and Gmail SMTP config windows."""
+    if not request.user.is_authenticated:
+        return redirect("notifications:superadmin_login")
+    if not request.user.is_superuser:
+        messages.error(request, "Superadmin privileges are required for system configuration.")
+        return redirect("notifications:admin_console" if request.user.is_staff else "rides:dashboard")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+
+        if action == "save_email_smtp":
+            config, _ = GmailSMTPConfiguration.objects.get_or_create(pk=1)
+            sender_email = request.POST.get("sender_email", "").strip().lower()
+            app_password = "".join(request.POST.get("app_password", "").split())
+            enabled = request.POST.get("smtp_enabled") == "on"
+
+            try:
+                if sender_email:
+                    validate_email(sender_email)
+                if enabled and not sender_email:
+                    raise ValidationError("Enter the Gmail address used to send OTP emails.")
+                if enabled and not app_password and not config.encrypted_app_password:
+                    raise ValidationError("Enter a Google App Password before enabling SMTP.")
+                if len(app_password) > 256:
+                    raise ValidationError("The Google App Password is too long.")
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                config.sender_email = sender_email
+                if app_password:
+                    config.encrypted_app_password = encrypt_app_password(app_password)
+                config.is_enabled = enabled
+                config.save()
+                messages.success(
+                    request,
+                    "Gmail SMTP settings saved. OTP emails will use this sender."
+                    if enabled
+                    else "Gmail SMTP settings saved and disabled.",
+                )
+
+        elif action == "test_email_smtp":
+            config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
+            if not config or not config.sender_email or not config.encrypted_app_password:
+                messages.error(request, "Save and enable Gmail SMTP settings before sending a test email.")
+            else:
+                recipient = (request.POST.get("test_recipient") or config.sender_email).strip().lower()
+                try:
+                    validate_email(recipient)
+                except ValidationError:
+                    messages.error(request, "Enter a valid recipient email address for the SMTP test.")
+                    return redirect("notifications:superadmin")
+
+                error_detail = None
+                try:
+                    sent, _ = send_email(
+                        "RideSync SMTP test",
+                        "Your Gmail SMTP configuration is working.",
+                        recipient,
+                    )
+                except EmailCredentialError as exc:
+                    sent = 0
+                    error_detail = str(exc)
+                except smtplib.SMTPAuthenticationError:
+                    sent = 0
+                    error_detail = (
+                        "Gmail rejected the login (SMTPAuthenticationError). "
+                        "Enable Google 2-Step Verification and paste a valid 16-character App Password."
+                    )
+                except (OSError, smtplib.SMTPException) as exc:
+                    sent = 0
+                    error_detail = f"SMTP delivery failed ({exc.__class__.__name__})."
+
+                if sent:
+                    messages.success(request, f"Test email sent to {recipient}.")
+                else:
+                    messages.error(
+                        request,
+                        error_detail or "SMTP test failed. Check the Gmail address and Google App Password.",
+                    )
+
+        elif action in ("reconnect", "logout"):
+            ok, msg = trigger_gateway_action(action)
+            if ok:
+                messages.success(request, msg)
+            else:
+                messages.error(request, msg)
+
+        elif action == "test_whatsapp_otp":
+            test_phone = (request.POST.get("test_phone") or "").strip()
+            digits = "".join(ch for ch in test_phone if ch.isdigit())
+            if len(digits) < 10:
+                messages.error(request, "Enter a valid 10-digit or +91 WhatsApp mobile number.")
+            else:
+                code = f"{secrets.randbelow(900000) + 100000}"
+                OTPVerification.objects.create(
+                    channel="mobile",
+                    purpose="gateway_test",
+                    target=test_phone,
+                    code=make_password(code),
+                    expires_at=timezone.now() + timedelta(minutes=10),
+                )
+                delivered, wa_code, wa_error = send_whatsapp_otp(
+                    test_phone, code, purpose="login"
+                )
+                if delivered:
+                    messages.success(
+                        request, f"Test WhatsApp OTP {code} sent to {test_phone} via Baileys!"
+                    )
+                else:
+                    messages.error(
+                        request,
+                        wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first.",
+                    )
+
+        return redirect("notifications:superadmin")
+
+    smtp_config = GmailSMTPConfiguration.objects.filter(pk=1).first()
+    gateway = get_gateway_status()
+    return render(
+        request,
+        "notifications/superadmin.html",
+        {
             "smtp_config": smtp_config,
             "smtp_app_password_set": bool(smtp_config and smtp_config.encrypted_app_password),
+            "env_smtp_configured": bool(os.getenv("EMAIL_HOST_USER", "").strip()),
+            "email_backend": settings.EMAIL_BACKEND,
+            "gateway": gateway,
+            "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
         },
     )

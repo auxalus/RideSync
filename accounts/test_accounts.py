@@ -562,6 +562,13 @@ class BaileysWhatsAppOTPTests(TestCase):
             last_name="Admin",
             is_staff=True,
         )
+        self.superadmin = StudentUser.objects.create_superuser(
+            username="superadmin_wa",
+            email="superadmin.wa@ridesync.edu.in",
+            password="SuperSecurePassword!99",
+            first_name="System",
+            last_name="Superadmin",
+        )
 
     @override_settings(DEBUG=False)
     @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
@@ -665,46 +672,98 @@ class BaileysWhatsAppOTPTests(TestCase):
         },
     )
     @patch(
+        "notifications.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "qr_ready",
+            "qr_data_url": "data:image/png;base64,FAKEQR",
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": None,
+        },
+    )
+    @patch(
         "accounts.views.trigger_gateway_action",
         return_value=(True, "Reconnecting Baileys gateway..."),
     )
-    def test_whatsapp_gateway_permissions_and_status_api(self, mock_action, _mock_status):
-        # Login screen never leaks QR links to students or unauthenticated visitors
+    def test_whatsapp_gateway_permissions_and_status_api(
+        self, mock_action, _mock_superadmin_status, _mock_status
+    ):
+        # Login screen never leaks QR, SMTP, or /superadmin/ links or superadmin accounts
         login_res = self.client.get(reverse("accounts:login"))
         self.assertEqual(login_res.status_code, 200)
         self.assertNotContains(login_res, "whatsapp-gateway")
+        self.assertNotContains(login_res, "/superadmin")
+        self.assertNotContains(login_res, "superadmin.wa@ridesync.edu.in")
         self.assertNotContains(login_res, "Link QR")
 
-        # Even with DEBUG=True, anonymous visitors cannot view QR or control gateway
+        # Even with DEBUG=True, anonymous visitors cannot view QR, /superadmin/, or control gateway
         anon_page = self.client.get(reverse("accounts:whatsapp_gateway"))
-        self.assertRedirects(
-            anon_page, f"{reverse('accounts:login')}?next={reverse('accounts:whatsapp_gateway')}"
-        )
+        self.assertRedirects(anon_page, reverse("notifications:superadmin_login"))
+        anon_sa = self.client.get(reverse("notifications:superadmin"))
+        self.assertRedirects(anon_sa, reverse("notifications:superadmin_login"))
         anon_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertEqual(anon_status["status"], "qr_ready")
         self.assertNotIn("qr_data_url", anon_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
 
-        # Regular student cannot access gateway page or controls even with DEBUG=True
+        # Regular student cannot access gateway, /superadmin/, or controls
         self.client.force_login(self.student)
         denied_page = self.client.get(reverse("accounts:whatsapp_gateway"))
         self.assertRedirects(denied_page, reverse("rides:dashboard"))
+        self.assertRedirects(
+            self.client.get(reverse("notifications:superadmin")),
+            reverse("rides:dashboard"),
+        )
         student_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertNotIn("qr_data_url", student_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_logout")).status_code, 403)
 
-        # Staff admin accesses QR inside Admin Console, sees qr_data_url, and can reconnect
+        # Regular Campus Admin (is_staff without is_superuser) cannot access /superadmin/ or QR controls
         self.client.force_login(self.staff)
-        admin_alias = self.client.get(reverse("notifications:admin_console") + "?section=whatsapp")
-        self.assertRedirects(admin_alias, reverse("accounts:whatsapp_gateway"))
-        admin_page = self.client.get(reverse("accounts:whatsapp_gateway"))
-        self.assertEqual(admin_page.status_code, 200)
-        self.assertContains(admin_page, "data:image/png;base64,FAKEQR")
-        self.assertContains(admin_page, "Admin Console")
-        self.assertContains(admin_page, "WhatsApp OTP (QR)")
-
+        self.assertRedirects(
+            self.client.get(reverse("notifications:superadmin")),
+            reverse("notifications:admin_console"),
+        )
+        self.assertRedirects(
+            self.client.get(reverse("accounts:whatsapp_gateway")),
+            reverse("notifications:admin_console"),
+        )
         staff_status = self.client.get(reverse("accounts:whatsapp_status")).json()
-        self.assertEqual(staff_status["qr_data_url"], "data:image/png;base64,FAKEQR")
+        self.assertNotIn("qr_data_url", staff_status)
+        self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
+
+        # Admin console sidebar must not include /superadmin/, SMTP, or WhatsApp QR links
+        admin_page = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_page.status_code, 200)
+        self.assertNotContains(admin_page, "/superadmin")
+        self.assertNotContains(admin_page, "WhatsApp OTP (QR)")
+        self.assertNotContains(admin_page, "Email OTP (SMTP)")
+
+        # Hidden Superadmin signs in via /superadmin/login/ and accesses both windows at /superadmin/
+        self.client.logout()
+        sa_login = self.client.post(
+            reverse("notifications:superadmin_login"),
+            {
+                "identifier": "superadmin.wa@ridesync.edu.in",
+                "password": "SuperSecurePassword!99",
+            },
+        )
+        self.assertRedirects(sa_login, reverse("notifications:superadmin"))
+
+        sa_page = self.client.get(reverse("notifications:superadmin"))
+        self.assertEqual(sa_page.status_code, 200)
+        self.assertContains(sa_page, "data:image/png;base64,FAKEQR")
+        self.assertContains(sa_page, "WhatsApp Config (Baileys QR)")
+        self.assertContains(sa_page, "SMTP Config (Google Gmail)")
+
+        self.assertRedirects(
+            self.client.get(reverse("accounts:whatsapp_gateway")),
+            reverse("notifications:superadmin"),
+        )
+
+        sa_status = self.client.get(reverse("accounts:whatsapp_status")).json()
+        self.assertEqual(sa_status["qr_data_url"], "data:image/png;base64,FAKEQR")
 
         recon = self.client.post(reverse("accounts:whatsapp_reconnect"))
         self.assertEqual(recon.status_code, 200)
