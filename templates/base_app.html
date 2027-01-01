@@ -159,6 +159,7 @@
               <div class="min-w-0 flex-1">
                 <p class="font-label text-label-md text-light-on-surface">{{ n.title }}</p>
                 <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">{{ n.message }}</p>
+                <p class="font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums">{{ n.created_at|date:"d M, g:i A" }}</p>
               </div>
             </a>
           </li>
@@ -304,6 +305,12 @@
           msg.className = 'font-body text-body-sm text-light-on-surface-variant mt-0.5';
           msg.textContent = n.message;
           wrap.append(title, msg);
+          if (n.created_at) {
+            const time = document.createElement('p');
+            time.className = 'font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums';
+            time.textContent = n.created_at;
+            wrap.appendChild(time);
+          }
           a.appendChild(wrap);
           li.appendChild(a);
           list.appendChild(li);
