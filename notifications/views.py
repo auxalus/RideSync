@@ -171,6 +171,7 @@ def admin_console_view(request):
 
     student_query = request.GET.get("q", "").strip()
     ride_status_filter = request.GET.get("ride_status", "all").lower()
+    host_query = request.GET.get("host_q", "").strip()
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -315,6 +316,13 @@ def admin_console_view(request):
     )
     if ride_status_filter in ("active", "paused", "completed", "cancelled"):
         rides_qs = [p for p in rides_qs if p.status == ride_status_filter]
+    if host_query:
+        hq = host_query.lower()
+        rides_qs = [
+            p
+            for p in rides_qs
+            if hq in p.host.display_name.lower() or hq in p.host.email.lower()
+        ]
     for pool in rides_qs:
         bookings = list(pool.bookings.all())
         pool.cancelled_bookings_count = sum(1 for b in bookings if b.status == "cancelled")
@@ -359,6 +367,7 @@ def admin_console_view(request):
             "active_section": active_section,
             "active_tab": active_tab,
             "student_query": student_query,
+            "host_query": host_query,
             "ride_status_filter": ride_status_filter,
             "ride_status_choices": ("all", "active", "paused", "cancelled"),
             "stats": stats,

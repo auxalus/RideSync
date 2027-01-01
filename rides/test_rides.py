@@ -861,3 +861,43 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(self.pool.origin, "Karve Nagar")
         self.assertEqual(self.pool.destination, "MES-IMCC College")
         self.assertEqual(self.pool.fare_per_seat, 50)
+
+    def test_admin_ride_management_search_by_host_name(self):
+        other_host = StudentUser.objects.create_user(
+            username="otherhost",
+            email="otherhost@imcc.edu.in",
+            password="pass12345",
+            first_name="Priya",
+            last_name="Kulkarni",
+        )
+        RidePool.objects.create(
+            host=other_host,
+            origin="Kothrud Depot",
+            destination="Baner Road",
+            corridor_via="Pashan",
+            departure_time=timezone.now() + timezone.timedelta(hours=2),
+            total_seats=1,
+            available_seats=1,
+            fare_per_seat=35,
+            status="active",
+        )
+        self.client.force_login(self.admin)
+
+        res_all = self.client.get(reverse("notifications:admin_console"), {"section": "rides"})
+        self.assertContains(res_all, 'id="admin-ride-host-search"')
+        self.assertContains(res_all, self.host.display_name)
+        self.assertContains(res_all, "Priya Kulkarni")
+
+        res_filtered = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "rides", "host_q": "Priya"},
+        )
+        self.assertEqual(res_filtered.status_code, 200)
+        self.assertContains(res_filtered, "Priya Kulkarni")
+        self.assertNotContains(res_filtered, f'data-pool-row-id="{self.pool.id}"')
+
+        res_none = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "rides", "host_q": "NoSuchHost"},
+        )
+        self.assertContains(res_none, "No rides match this filter.")

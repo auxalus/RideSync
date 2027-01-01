@@ -336,7 +336,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
       {% for st in ride_status_choices %}
-      <a href="?section=rides&ride_status={{ st }}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+      <a href="?section=rides&ride_status={{ st }}{% if host_query %}&host_q={{ host_query|urlencode }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
         {{ st|title }}
       </a>
       {% endfor %}
@@ -345,6 +345,20 @@
         <span>Refresh</span>
       </button>
     </div>
+  </div>
+  <div class="px-5 py-3 border-b border-light-outline-variant bg-light-surface-container-low/50">
+    <search>
+      <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="section" value="rides">
+        <input type="hidden" name="ride_status" value="{{ ride_status_filter }}">
+        <label for="admin-ride-host-search" class="sr-only">Search rides by host name</label>
+        <input id="admin-ride-host-search" name="host_q" type="search" value="{{ host_query }}" placeholder="Search by host name..." class="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+        <button type="submit" class="px-3.5 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Search</button>
+        {% if host_query %}
+        <a href="?section=rides&ride_status={{ ride_status_filter }}" class="px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface-variant">Clear</a>
+        {% endif %}
+      </form>
+    </search>
   </div>
   <table class="w-full text-left border-collapse">
     <caption class="sr-only">Admin ride pool monitoring table</caption>
@@ -359,7 +373,7 @@
     </thead>
     <tbody id="admin-rides-tbody" class="divide-y divide-light-outline-variant font-body text-body-md">
       {% for pool in rides_list %}
-      <tr data-pool-row-id="{{ pool.id }}">
+      <tr data-pool-row-id="{{ pool.id }}" data-pool-host="{{ pool.host.display_name|lower }} {{ pool.host.email|lower }}">
         <td class="px-5 py-3.5">
           <p class="font-label text-label-md">{{ pool.origin }} → {{ pool.destination }}</p>
           <p class="font-body text-body-sm text-light-on-surface-variant">Via {{ pool.corridor_via }} · {{ pool.departure_time|date:"d M, g:i A" }}</p>
@@ -658,10 +672,33 @@
     {% if active_section == 'rides' %}
     const liveLabel = document.getElementById('admin-rides-live-label');
     const ridesTbody = document.getElementById('admin-rides-tbody');
+    const hostSearchInput = document.getElementById('admin-ride-host-search');
     const rideStatusFilter = "{{ ride_status_filter }}";
     const ridesStatusUrl = "{% url 'notifications:admin_rides_status' %}";
     const adminConsoleUrl = "{% url 'notifications:admin_console' %}";
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const getHostQuery = () => (hostSearchInput?.value || '').trim().toLowerCase();
+    const matchesHostQuery = (hostName, hostEmail) => {
+      const q = getHostQuery();
+      if (!q) return true;
+      return `${hostName || ''} ${hostEmail || ''}`.toLowerCase().includes(q);
+    };
+    const ensureEmptyRow = () => {
+      if (!ridesTbody) return;
+      const hasDataRows = ridesTbody.querySelector('tr[data-pool-row-id]');
+      const existingEmpty = ridesTbody.querySelector('td[colspan="5"]')?.closest('tr');
+      if (!hasDataRows && !existingEmpty) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'px-5 py-6 text-center text-light-on-surface-variant';
+        td.textContent = 'No rides match this filter.';
+        tr.appendChild(td);
+        ridesTbody.appendChild(tr);
+      } else if (hasDataRows && existingEmpty) {
+        existingEmpty.remove();
+      }
+    };
     const statusClassFor = (st) => {
       if (st === 'active') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
       if (st === 'cancelled') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
@@ -696,6 +733,7 @@
     const buildRideRow = (ride) => {
       const tr = document.createElement('tr');
       tr.setAttribute('data-pool-row-id', String(ride.id));
+      tr.setAttribute('data-pool-host', `${ride.host_name || ''} ${ride.host_email || ''}`.toLowerCase());
 
       const routeTd = document.createElement('td');
       routeTd.className = 'px-5 py-3.5';
@@ -797,7 +835,9 @@
         if (!data.ok || !Array.isArray(data.rides)) return;
         const emptyRow = ridesTbody?.querySelector('td[colspan="5"]')?.closest('tr');
         data.rides.slice().reverse().forEach((ride) => {
-          const matchesFilter = rideStatusFilter === 'all' || ride.status === rideStatusFilter;
+          const matchesFilter =
+            (rideStatusFilter === 'all' || ride.status === rideStatusFilter) &&
+            matchesHostQuery(ride.host_name, ride.host_email);
           const row = ridesTbody?.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
           if (!row) {
             if (matchesFilter && ridesTbody) {
@@ -810,6 +850,7 @@
             row.remove();
             return;
           }
+          row.setAttribute('data-pool-host', `${ride.host_name || ''} ${ride.host_email || ''}`.toLowerCase());
           const seatsEl = row.querySelector('[data-pool-seats]');
           if (seatsEl) seatsEl.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
           const pillEl = row.querySelector('[data-pool-status-pill]');
@@ -831,11 +872,21 @@
             row.querySelector('[data-pool-actions-form]')?.remove();
           }
         });
+        ensureEmptyRow();
         if (liveLabel) liveLabel.textContent = 'Live';
       } catch {
         if (liveLabel) liveLabel.textContent = 'Offline';
       }
     };
+    hostSearchInput?.addEventListener('input', () => {
+      const q = getHostQuery();
+      ridesTbody?.querySelectorAll('tr[data-pool-row-id]').forEach((row) => {
+        const hostText = row.getAttribute('data-pool-host') || '';
+        if (q && !hostText.includes(q)) row.remove();
+      });
+      ensureEmptyRow();
+      pollAdminRides();
+    });
     document.getElementById('admin-rides-refresh-btn')?.addEventListener('click', () => {
       window.location.reload();
     });
