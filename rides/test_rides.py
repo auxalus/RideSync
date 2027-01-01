@@ -390,6 +390,37 @@ class RidesWorkflowTests(TestCase):
             .exists()
         )
 
+    def test_explicit_campus_pass_payment_source_is_accepted_and_validated(self):
+        self.client.force_login(self.rider)
+
+        # Explicit pass choice without an active pass must fail cleanly without charging wallet
+        no_pass_res = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({"payment_source": "pass"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(no_pass_res.status_code, 400)
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 500)
+
+        campus_pass = CampusPass.objects.create(
+            user=self.rider,
+            total_rides=2,
+            rides_remaining=2,
+            is_active=True,
+        )
+        pass_res = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.pk]),
+            data=json.dumps({"payment_source": "pass"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(pass_res.status_code, 200)
+        self.assertTrue(pass_res.json()["used_pass"])
+        campus_pass.refresh_from_db()
+        self.assertEqual(campus_pass.rides_remaining, 1)
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 500)
+
     def test_host_cannot_accept_request_without_an_available_seat(self):
         self.pool.available_seats = 0
         self.pool.save(update_fields=["available_seats"])

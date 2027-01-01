@@ -675,7 +675,7 @@ def join_pool_view(request, pool_id):
         if (
             len(pickup) > 160
             or len(drop) > 160
-            or payment_choice not in ("auto", "wallet")
+            or payment_choice not in ("auto", "wallet", "pass")
         ):
             return _invalid_payload_response(request)
         try:
@@ -695,6 +695,12 @@ def join_pool_view(request, pool_id):
         ).first()
 
         used_pass = False
+        if payment_choice == "pass" and not active_pass:
+            message = "No active Campus Pass with rides remaining. Choose Split Wallet to book."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:dashboard")
         if active_pass and payment_choice != "wallet":
             active_pass.rides_remaining -= 1
             if active_pass.rides_remaining == 0:
