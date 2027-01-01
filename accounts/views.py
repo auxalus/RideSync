@@ -837,12 +837,22 @@ def profile_view(request):
         return redirect("accounts:profile")
 
     feedbacks = user.received_feedbacks.select_related("reviewer", "booking__pool")[:6]
+    vehicle_statuses = set(user.vehicles.values_list("verification_status", flat=True))
+    if "verified" in vehicle_statuses:
+        vehicle_verification_status = "verified"
+    elif "pending" in vehicle_statuses:
+        vehicle_verification_status = "pending"
+    elif "rejected" in vehicle_statuses:
+        vehicle_verification_status = "rejected"
+    else:
+        vehicle_verification_status = "none"
     return render(
         request,
         "accounts/profile.html",
         {
             "active_nav": "profile",
             "feedbacks": feedbacks,
+            "vehicle_verification_status": vehicle_verification_status,
         },
     )
 

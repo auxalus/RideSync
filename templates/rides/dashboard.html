@@ -39,10 +39,13 @@
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
       <span>Join a Ride</span>
     </a>
-    <button type="button" command="show-modal" commandfor="host-ride-dialog" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+    <button id="host-ride-shortcut" type="button" command="show-modal" commandfor="host-ride-dialog" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md font-label text-label-md transition-colors {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_road</span>
       <span>Host a Ride</span>
     </button>
+    {% if not has_verified_vehicle %}
+    <span role="status" class="font-body text-body-sm text-light-on-primary/75">Vehicle approval required to host</span>
+    {% endif %}
   </div>
 </section>
 
@@ -87,7 +90,10 @@
               <label for="ride-pickup-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup location</label>
               <div class="relative flex items-center">
                 <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
-                <input id="ride-pickup-input" name="pickup" type="text" value="{{ pickup }}" placeholder="Enter pickup location" data-mapbox-location-role="origin" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <input id="ride-pickup-input" name="pickup" type="text" value="{{ pickup }}" placeholder="Enter pickup location" data-mapbox-location-role="origin" data-auto-geolocate="{{ has_explicit_pickup|yesno:'false,true' }}" class="w-full pl-9 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <button type="button" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" aria-label="Use current device location for pickup" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+                </button>
               </div>
             </div>
 
@@ -133,12 +139,18 @@
         <a href="{% url 'rides:garage' %}" class="px-3 py-1.5 rounded-md bg-light-error text-light-on-error font-label text-label-sm shrink-0">Fix in My Garage</a>
       </div>
       {% endif %}
+      {% if not has_verified_vehicle %}
+      <div role="status" class="p-3.5 rounded-lg bg-light-surface-container border border-light-outline-variant text-light-on-surface-variant flex flex-wrap items-center justify-between gap-3">
+        <p class="font-body text-body-sm">Ride hosting unlocks after Campus Admin verifies at least one of your vehicles. If verification is pending, please wait for approval.</p>
+        <a href="{% url 'rides:garage' %}" class="px-3 py-1.5 rounded-md border border-light-outline-variant font-label text-label-sm shrink-0">Check My Garage</a>
+      </div>
+      {% endif %}
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
         <div>
           <h2 class="font-title text-title-lg text-light-on-surface">My Published Rides</h2>
           <p class="font-body text-body-sm text-light-on-surface-variant">Create, pause, or cancel your active campus commute pools</p>
         </div>
-        <button type="button" command="show-modal" commandfor="host-ride-dialog" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+        <button id="publish-new-ride-button" type="button" command="show-modal" commandfor="host-ride-dialog" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md font-label text-label-sm transition-colors {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">
           <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
           <span>Publish New Ride</span>
         </button>
@@ -183,13 +195,19 @@
 
     <!-- Live Corridor Map -->
     <section class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden flex flex-col">
-      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex items-center gap-2.5">
           <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot"></span>
           <h2 class="font-title text-title-lg text-light-on-surface">Nearby Pune Corridor Map</h2>
           <span class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
         </div>
-        <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="ride-use-location-btn" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" class="geolocate-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">my_location</span>
+            <span>Use my location</span>
+          </button>
+          <span id="ride-map-coords" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+        </div>
       </div>
 
       <div class="relative w-full h-80 bg-light-surface-container overflow-hidden">
@@ -252,6 +270,13 @@
           </g>
           {% endfor %}
 
+          <g id="svg-user-location-pin" hidden>
+            <circle cx="525" cy="232" r="18" fill="#1A73E8" opacity="0.22"></circle>
+            <circle cx="525" cy="232" r="7" fill="#1A73E8" stroke="#FFFFFF" stroke-width="2.5"></circle>
+            <rect x="478" y="202" width="94" height="20" rx="4" fill="#1D2948"></rect>
+            <text x="525" y="216" text-anchor="middle" fill="#FFFFFF" font-size="10" font-family="Manrope" font-weight="700">Your location</text>
+          </g>
+
           <g>
             <animateMotion dur="11s" repeatCount="indefinite" rotate="auto" path="M 550 248 L 550 220 L 420 165 L 260 110 L 110 60 L 88 68"></animateMotion>
             <polygon points="10,0 32,-12 32,12" fill="#F9BB65" opacity="0.38"></polygon>
@@ -269,7 +294,7 @@
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
             </button>
           </div>
-          <button type="button" id="map-reset-btn" aria-label="Recenter map on Pune" class="w-8 h-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low shadow-sm">
+          <button type="button" id="map-reset-btn" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" aria-label="Center map on your device location" class="geolocate-btn w-8 h-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low shadow-sm">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
           </button>
         </div>
@@ -420,7 +445,12 @@
     <input type="hidden" name="mode" value="create">
     <div>
       <label for="hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
-      <input id="hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      <div class="relative flex items-center">
+        <input id="hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" data-auto-geolocate="true" class="w-full pl-3 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <button type="button" data-geolocate-target="hr-origin" data-geolocate-map="ride-map" aria-label="Use current device location for starting location" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+        </button>
+      </div>
     </div>
     <div>
       <label for="hr-dest" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Destination</label>
@@ -454,11 +484,12 @@
       <label for="hr-vehicle" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle selection</label>
       <select id="hr-vehicle" name="vehicle_id" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
         {% for v in user_vehicles %}
-        <option value="{{ v.id }}">{{ v.make_model }} ({{ v.plate_number }})</option>
+        <option value="{{ v.id }}" {% if v.verification_status != 'verified' %}disabled{% endif %}>{{ v.make_model }} ({{ v.plate_number }}) — {{ v.get_verification_status_display }}</option>
         {% empty %}
         <option value="">Default Vehicle (Register in Garage)</option>
         {% endfor %}
       </select>
+      <p class="mt-1 font-body text-body-sm text-light-on-surface-variant">Only verified vehicles can publish rides. If yours is pending, please wait for Campus Admin approval.</p>
     </div>
     <div>
       <label for="hr-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender preference</label>
@@ -485,7 +516,7 @@
 
     <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
       <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
-      <button type="submit" class="px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary">Publish Ride</button>
+      <button type="submit" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="px-5 py-2 rounded-md font-label text-label-md {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">Publish Ride</button>
     </div>
   </form>
 </dialog>
@@ -661,7 +692,7 @@
         document.getElementById('bk-route-lbl').textContent = btn.getAttribute('data-route');
         document.getElementById('bk-vehicle-lbl').textContent = btn.getAttribute('data-vehicle-name');
         document.getElementById('bk-helmet-lbl').textContent = btn.getAttribute('data-helmet');
-        document.getElementById('bk-pickup').value = btn.getAttribute('data-pickup');
+        document.getElementById('bk-pickup').value = document.getElementById('ride-pickup-input')?.value.trim() || btn.getAttribute('data-pickup');
         document.getElementById('bk-drop').value = btn.getAttribute('data-drop');
         document.getElementById('bk-submit-btn').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
         bookingDialog.showModal();

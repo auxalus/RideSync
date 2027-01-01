@@ -64,6 +64,14 @@ def _invalid_payload_response(request):
     )
 
 
+def _vehicle_publication_block_message(verification_status):
+    if verification_status == "pending":
+        return "Your vehicle is pending verification. Please wait for Campus Admin approval before publishing a ride."
+    if verification_status == "rejected":
+        return "Your vehicle was rejected. Update its documents in My Garage and wait for approval before publishing a ride."
+    return "Select a verified vehicle before publishing a ride."
+
+
 def _render_map_page(request, template_name, context):
     response = render(request, template_name, context)
     if context["mapbox_public_token"]:
@@ -75,7 +83,8 @@ def _render_map_page(request, template_name, context):
 def dashboard_view(request):
     """Home Student Dashboard with Passenger Mode and Host Mode."""
     user = request.user
-    pickup = request.GET.get("pickup", "FC Road, Shivajinagar").strip() or "FC Road, Shivajinagar"
+    raw_pickup = request.GET.get("pickup", "").strip()
+    pickup = raw_pickup or "FC Road, Shivajinagar"
     drop = request.GET.get("drop", "Hinjawadi Phase 1").strip() or "Hinjawadi Phase 1"
     gender_match = request.GET.get("gender_match", "no").lower()
     active_tag = request.GET.get("tag", "all").lower()
@@ -105,6 +114,7 @@ def dashboard_view(request):
 
     user_vehicles = list(Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at"))
     user_vehicle = user_vehicles[0] if user_vehicles else None
+    has_verified_vehicle = any(vehicle.verification_status == "verified" for vehicle in user_vehicles)
     published_pools = list(
         RidePool.objects.select_related("vehicle")
         .filter(host=user)
@@ -217,6 +227,7 @@ def dashboard_view(request):
             "active_nav": "pools",
             "active_role": active_role,
             "pickup": pickup,
+            "has_explicit_pickup": bool(raw_pickup),
             "drop": drop,
             "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
             "gender_match": gender_match,
@@ -226,6 +237,7 @@ def dashboard_view(request):
             "incoming_requests": incoming_requests,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
+            "has_verified_vehicle": has_verified_vehicle,
             "host_pool": host_pool,
             "wallet": wallet,
             "active_pass": active_pass,
@@ -304,6 +316,7 @@ def explore_view(request):
 
     user_vehicles = list(Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at"))
     user_vehicle = user_vehicles[0] if user_vehicles else None
+    has_verified_vehicle = any(vehicle.verification_status == "verified" for vehicle in user_vehicles)
     wallet = _ensure_wallet(user)
     active_pass = CampusPass.objects.filter(user=user, is_active=True).first()
 
@@ -316,6 +329,7 @@ def explore_view(request):
             "pickup": pickup or "FC Road, Shivajinagar",
             "drop": drop or "Hinjawadi Phase 1",
             "raw_pickup": pickup,
+            "has_explicit_pickup": bool(pickup),
             "raw_drop": drop,
             "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
             "date_filter": date_filter,
@@ -326,6 +340,7 @@ def explore_view(request):
             "matched_pools": matched_pools,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
+            "has_verified_vehicle": has_verified_vehicle,
             "wallet": wallet,
             "active_pass": active_pass,
         },
@@ -391,8 +406,18 @@ def host_route_view(request):
         if not vehicle_id.isascii() or not vehicle_id.isdecimal():
             return _invalid_payload_response(request)
         vehicle = Vehicle.objects.filter(id=int(vehicle_id), owner=user).first()
-        if not vehicle or vehicle.verification_status != "verified":
+        if not vehicle:
             return _invalid_payload_response(request)
+        if vehicle.verification_status != "verified":
+            message = _vehicle_publication_block_message(vehicle.verification_status)
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect(
+                safe_redirect_target(
+                    request, request.META.get("HTTP_REFERER"), "rides:dashboard"
+                )
+            )
     if vehicle is None:
         vehicle = (
             Vehicle.objects.filter(owner=user, verification_status="verified")
@@ -400,10 +425,26 @@ def host_route_view(request):
             .first()
         )
     if vehicle is None:
-        message = "Add a verified vehicle before publishing a ride."
+        unverified_vehicle = (
+            Vehicle.objects.filter(owner=user)
+            .exclude(verification_status="verified")
+            .order_by("-is_primary", "-updated_at")
+            .first()
+        )
+        message = (
+            _vehicle_publication_block_message(unverified_vehicle.verification_status)
+            if unverified_vehicle
+            else "Add a verified vehicle before publishing a ride."
+        )
         if _wants_json(request):
             return JsonResponse({"ok": False, "error": message}, status=400)
         messages.error(request, message)
+        if unverified_vehicle:
+            return redirect(
+                safe_redirect_target(
+                    request, request.META.get("HTTP_REFERER"), "rides:dashboard"
+                )
+            )
         return redirect("rides:garage")
 
     status = "paused" if seats == 0 else "active"

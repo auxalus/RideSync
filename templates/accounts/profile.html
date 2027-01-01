@@ -62,9 +62,14 @@
           </div>
         </div>
       </div>
-      <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/25 text-light-tertiary{% endif %}">
-        {{ user.get_verification_status_display }}
-      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/25 text-light-tertiary{% endif %}">
+          {{ user.get_verification_status_display }}
+        </span>
+        <span class="px-3 py-1 rounded-full font-label text-label-sm {% if vehicle_verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif vehicle_verification_status == 'pending' %}bg-amber/25 text-light-tertiary{% elif vehicle_verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+          {% if vehicle_verification_status == 'verified' %}Verified Vehicle{% elif vehicle_verification_status == 'pending' %}Vehicle Verification Pending{% elif vehicle_verification_status == 'rejected' %}Vehicle Needs Updates{% else %}No Verified Vehicle{% endif %}
+        </span>
+      </div>
     </div>
 
     <form method="POST" action="{% url 'accounts:profile' %}" class="grid grid-cols-1 sm:grid-cols-2 gap-4">

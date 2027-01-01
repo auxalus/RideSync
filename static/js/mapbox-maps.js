@@ -5,12 +5,21 @@ const accessToken = document
 const locationInputs = Array.from(
   document.querySelectorAll("[data-mapbox-location-role]"),
 );
+const geolocateButtons = Array.from(
+  document.querySelectorAll("[data-geolocate-target], [data-geolocate-map]"),
+);
 const mapElements = Array.from(
   document.querySelectorAll("#ride-map, #explore-map"),
 );
 const mapStates = new Map();
 const selectedCoordinates = new WeakMap();
+const userEditedInputs = new WeakSet();
 const emptyRoute = { type: "FeatureCollection", features: [] };
+
+let lastDevicePosition = null;
+let cachedReverseLocation = null;
+let pendingDeviceLocation = null;
+let geolocationRequestPromise = null;
 
 function setMapStatus(message) {
   document
@@ -18,6 +27,317 @@ function setMapStatus(message) {
     .forEach((element) => {
       element.textContent = message;
     });
+}
+
+function formatCoordinateBadge(lat, lng) {
+  const latDir = lat >= 0 ? "N" : "S";
+  const lngDir = lng >= 0 ? "E" : "W";
+  return `${Math.abs(lat).toFixed(4)}° ${latDir} · ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
+}
+
+function updateCoordinateBadges(lat, lng) {
+  const formatted = formatCoordinateBadge(lat, lng);
+  document
+    .querySelectorAll("#ride-map-coords, #explore-map-coords")
+    .forEach((element) => {
+      element.textContent = formatted;
+    });
+  document.getElementById("svg-user-location-pin")?.removeAttribute("hidden");
+}
+
+function createAccuracyPolygon(lng, lat, accuracyMeters) {
+  if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 0) {
+    return emptyRoute;
+  }
+  const radius = Math.min(accuracyMeters, 2500);
+  const steps = 32;
+  const latOffset = radius / 111320;
+  const cosLat = Math.max(Math.abs(Math.cos((lat * Math.PI) / 180)), 0.01);
+  const lngOffset = radius / (111320 * cosLat);
+  const ring = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (i / steps) * Math.PI * 2;
+    ring.push([
+      lng + lngOffset * Math.cos(angle),
+      lat + latOffset * Math.sin(angle),
+    ]);
+  }
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [ring],
+        },
+      },
+    ],
+  };
+}
+
+function formatReverseGeocodeLabel(payload, lat, lng) {
+  const fallback = `Current location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  const props = payload?.features?.[0]?.properties;
+  if (!props) return fallback;
+
+  const primary = (
+    props.name_preferred ||
+    props.name ||
+    props.address ||
+    ""
+  ).trim();
+  const area = (
+    props.context?.locality?.name ||
+    props.context?.neighborhood?.name ||
+    props.context?.place?.name ||
+    ""
+  ).trim();
+
+  let label = primary;
+  if (primary && area && !primary.toLowerCase().includes(area.toLowerCase())) {
+    label = `${primary}, ${area}`;
+  } else if (!label) {
+    label = props.full_address || props.place_formatted || fallback;
+  }
+  return label.slice(0, 150);
+}
+
+async function reverseGeocodeCoordinates(lng, lat) {
+  if (
+    cachedReverseLocation &&
+    Math.abs(cachedReverseLocation.lat - lat) < 0.00025 &&
+    Math.abs(cachedReverseLocation.lng - lng) < 0.00025
+  ) {
+    return cachedReverseLocation.label;
+  }
+
+  const fallback = `Current location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  if (!accessToken) {
+    return fallback;
+  }
+
+  try {
+    const url = new URL("https://api.mapbox.com/search/searchbox/v1/reverse");
+    url.searchParams.set("longitude", String(lng));
+    url.searchParams.set("latitude", String(lat));
+    url.searchParams.set("language", "en");
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("access_token", accessToken);
+    const payload = await fetchJson(url);
+    const label = formatReverseGeocodeLabel(payload, lat, lng);
+    cachedReverseLocation = { lat, lng, label };
+    return label;
+  } catch (error) {
+    console.warn("Reverse geocoding unavailable, using coordinates.", error);
+    return fallback;
+  }
+}
+
+function createDeviceDotElement() {
+  const dot = document.createElement("div");
+  dot.className = "ridesync-device-dot";
+  dot.setAttribute("role", "img");
+  dot.setAttribute("aria-label", "Your current device location");
+  dot.title = "Your current location";
+  return dot;
+}
+
+async function renderLocationOnMapState(state, position, centerMap) {
+  const { lng, lat, accuracy } = position;
+  state.userCoords = [lng, lat];
+  const ready = await state.ready;
+  if (!ready || !window.mapboxgl) return;
+
+  if (state.usingGeolocateControl) {
+    state.userMarker?.remove();
+    state.userMarker = null;
+    state.map.getSource("ridesync-user-accuracy")?.setData(emptyRoute);
+    return;
+  }
+
+  if (!state.userMarker) {
+    state.userMarker = new window.mapboxgl.Marker({
+      element: createDeviceDotElement(),
+      anchor: "center",
+    })
+      .setLngLat([lng, lat])
+      .addTo(state.map);
+  } else {
+    state.userMarker.setLngLat([lng, lat]);
+  }
+
+  state.map
+    .getSource("ridesync-user-accuracy")
+    ?.setData(createAccuracyPolygon(lng, lat, accuracy));
+
+  if (centerMap && !state.hasActiveRoute) {
+    state.map.easeTo({
+      center: [lng, lat],
+      zoom: Math.max(state.map.getZoom(), 13.5),
+      duration: 600,
+    });
+  }
+}
+
+function showLocationAcrossMaps(
+  position,
+  { mapId = "", centerMap = true } = {},
+) {
+  pendingDeviceLocation = { ...position, centerMap };
+  updateCoordinateBadges(position.lat, position.lng);
+  mapStates.forEach((state, id) => {
+    const shouldCenter = centerMap && (!mapId || mapId === id);
+    renderLocationOnMapState(state, position, shouldCenter);
+  });
+}
+
+function applyLocationToInput(input, coords, label) {
+  if (!input) return;
+  input.value = label;
+  userEditedInputs.delete(input);
+  input.dataset.geolocated = "true";
+  selectedCoordinates.set(input, coords);
+  input.dispatchEvent(
+    new Event("ridesync:location-selected", { bubbles: true }),
+  );
+}
+
+function formatGeolocationError(error) {
+  if (!error) return "Unable to fetch device location.";
+  if (error.code === error.PERMISSION_DENIED) {
+    return "Location permission was denied. Allow browser location access or enter pickup manually.";
+  }
+  if (error.code === error.POSITION_UNAVAILABLE) {
+    return "Device location is unavailable right now. Enter pickup manually or try again.";
+  }
+  if (error.code === error.TIMEOUT) {
+    return "Timed out waiting for device location. Tap locate to try again.";
+  }
+  return "Unable to fetch device location.";
+}
+
+function getCurrentBrowserPosition(manual) {
+  if (geolocationRequestPromise) return geolocationRequestPromise;
+  geolocationRequestPromise = new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: manual ? 15000 : 60000,
+    });
+  }).finally(() => {
+    geolocationRequestPromise = null;
+  });
+  return geolocationRequestPromise;
+}
+
+function setLocateButtonsBusy(isBusy) {
+  geolocateButtons.forEach((button) => {
+    button.disabled = isBusy;
+    if (isBusy) {
+      button.setAttribute("aria-busy", "true");
+    } else {
+      button.removeAttribute("aria-busy");
+    }
+  });
+}
+
+async function applyResolvedDevicePosition(
+  coordsPayload,
+  { manual = false, targetInput = null, mapId = "" } = {},
+) {
+  const { longitude: lng, latitude: lat, accuracy } = coordsPayload;
+  const position = { lng, lat, accuracy };
+  lastDevicePosition = position;
+  showLocationAcrossMaps(position, { mapId, centerMap: true });
+
+  const label = await reverseGeocodeCoordinates(lng, lat);
+  const coords = [lng, lat];
+
+  if (targetInput) {
+    applyLocationToInput(targetInput, coords, label);
+  }
+  locationInputs.forEach((input) => {
+    if (input === targetInput) return;
+    if (
+      input.dataset.autoGeolocate === "true" &&
+      !userEditedInputs.has(input)
+    ) {
+      applyLocationToInput(input, coords, label);
+    }
+  });
+
+  if (manual || targetInput) {
+    setMapStatus(`Using your device location: ${label}`);
+  }
+  return label;
+}
+
+async function locateDevice({
+  manual = false,
+  targetInput = null,
+  mapId = "",
+} = {}) {
+  if (!("geolocation" in navigator)) {
+    const message = "Device location is not supported in this browser.";
+    if (manual) {
+      setMapStatus(message);
+      window.RideSync?.showToast?.(message, "error");
+    }
+    return;
+  }
+
+  if (manual) {
+    setLocateButtonsBusy(true);
+    setMapStatus("Fetching current device location…");
+  }
+
+  try {
+    const pos = await getCurrentBrowserPosition(manual);
+    await applyResolvedDevicePosition(pos.coords, {
+      manual,
+      targetInput,
+      mapId,
+    });
+  } catch (error) {
+    const message = formatGeolocationError(error);
+    if (manual) {
+      setMapStatus(message);
+      window.RideSync?.showToast?.(message, "error");
+    } else if (error?.code === error?.PERMISSION_DENIED) {
+      setMapStatus(
+        "Location access not granted · tap Use my location to detect pickup from your device.",
+      );
+    }
+  } finally {
+    if (manual) {
+      setLocateButtonsBusy(false);
+    }
+  }
+}
+
+async function runAutoGeolocation() {
+  if (!("geolocation" in navigator)) return;
+  const shouldAutoLocate = locationInputs.some(
+    (input) => input.dataset.autoGeolocate === "true",
+  );
+  if (!shouldAutoLocate && !mapElements.length) return;
+
+  if (navigator.permissions?.query) {
+    try {
+      const status = await navigator.permissions.query({ name: "geolocation" });
+      if (status.state === "denied") {
+        setMapStatus(
+          "Location access blocked · click Use my location or enter pickup manually.",
+        );
+        return;
+      }
+    } catch {
+      // Ignore browsers where Permissions API does not support geolocation query
+    }
+  }
+  locateDevice({ manual: false });
 }
 
 function createSessionToken() {
@@ -159,6 +479,17 @@ async function selectSuggestion(input, state, suggestion) {
       );
     }
 
+    const label = (
+      feature.properties?.name_preferred ||
+      feature.properties?.name ||
+      suggestion.name_preferred ||
+      suggestion.name ||
+      input.value
+    ).trim();
+    if (label) {
+      input.value = label;
+    }
+    delete input.dataset.geolocated;
     selectedCoordinates.set(input, coordinates.slice(0, 2));
     state.sessionToken = null;
     hideSuggestions(input, state);
@@ -180,12 +511,15 @@ async function loadSuggestions(input, state, query, requestId) {
   state.controller?.abort();
   state.controller = new AbortController();
   try {
+    const proximity = lastDevicePosition
+      ? `${lastDevicePosition.lng},${lastDevicePosition.lat}`
+      : "73.8567,18.5204";
     const url = createSearchUrl("suggest", {
       q: query.slice(0, 256),
       language: "en",
       limit: "5",
       country: "IN",
-      proximity: "73.8567,18.5204",
+      proximity,
       session_token: state.sessionToken,
     });
     const payload = await fetchJson(url, state.controller.signal);
@@ -262,6 +596,7 @@ function initializeLocationInput(input) {
 }
 
 function clearRoute(state) {
+  state.hasActiveRoute = false;
   state.map.getSource("ridesync-route")?.setData(emptyRoute);
 }
 
@@ -292,8 +627,12 @@ async function previewRoute(form) {
     state.lastRouteKey = "";
     state.controller?.abort();
     clearRoute(state);
-    state.status.textContent =
-      "Choose pickup and destination from the suggestions to preview a route.";
+    if (origin && originInput.dataset.geolocated === "true") {
+      state.status.textContent = `Current location set (${originInput.value}). Pick a destination from suggestions to preview route.`;
+    } else {
+      state.status.textContent =
+        "Choose pickup and destination from the suggestions to preview a route.";
+    }
     return;
   }
 
@@ -332,6 +671,7 @@ async function previewRoute(form) {
         "Mapbox could not load the map. Check the public token and style access.";
       return;
     }
+    state.hasActiveRoute = true;
     state.map.getSource("ridesync-route").setData({
       type: "Feature",
       properties: {},
@@ -362,16 +702,27 @@ function scheduleRoutePreview(form) {
 
 function initializeMapboxMap(element) {
   element.classList.remove("hidden");
+  const initialCenter = lastDevicePosition
+    ? [lastDevicePosition.lng, lastDevicePosition.lat]
+    : [73.8567, 18.5204];
   const map = new window.mapboxgl.Map({
     container: element,
     style: "mapbox://styles/mapbox/streets-v12",
-    center: [73.8567, 18.5204],
-    zoom: 11,
+    center: initialCenter,
+    zoom: lastDevicePosition ? 13.5 : 11,
   });
   map.addControl(
     new window.mapboxgl.NavigationControl({ showCompass: false }),
     "bottom-right",
   );
+
+  const geolocateControl = new window.mapboxgl.GeolocateControl({
+    positionOptions: { enableHighAccuracy: true, timeout: 10000 },
+    trackUserLocation: true,
+    showUserHeading: true,
+    showAccuracyCircle: true,
+  });
+  map.addControl(geolocateControl, "bottom-right");
 
   let resolveReady;
   const state = {
@@ -382,11 +733,53 @@ function initializeMapboxMap(element) {
     requestId: 0,
     lastRouteKey: "",
     loaded: false,
+    hasActiveRoute: false,
+    usingGeolocateControl: false,
+    userCoords: null,
+    userMarker: null,
     ready: new Promise((resolve) => {
       resolveReady = resolve;
     }),
   };
+
+  geolocateControl.on("geolocate", (event) => {
+    state.usingGeolocateControl = true;
+    const defaultTarget =
+      element.id === "ride-map"
+        ? document.getElementById("ride-pickup-input")
+        : document.getElementById("ex-pickup");
+    applyResolvedDevicePosition(event.coords, {
+      manual: true,
+      targetInput: defaultTarget,
+      mapId: element.id,
+    });
+  });
+
+  geolocateControl.on("error", (error) => {
+    setMapStatus(formatGeolocationError(error));
+  });
+
   map.once("load", () => {
+    map.addSource("ridesync-user-accuracy", {
+      type: "geojson",
+      data: emptyRoute,
+    });
+    map.addLayer({
+      id: "ridesync-user-accuracy-fill",
+      type: "fill",
+      source: "ridesync-user-accuracy",
+      paint: { "fill-color": "#1A73E8", "fill-opacity": 0.14 },
+    });
+    map.addLayer({
+      id: "ridesync-user-accuracy-stroke",
+      type: "line",
+      source: "ridesync-user-accuracy",
+      paint: {
+        "line-color": "#1A73E8",
+        "line-width": 1.5,
+        "line-opacity": 0.45,
+      },
+    });
     map.addSource("ridesync-route", {
       type: "geojson",
       data: emptyRoute,
@@ -400,7 +793,16 @@ function initializeMapboxMap(element) {
     });
     state.loaded = true;
     resolveReady(true);
+
+    if (pendingDeviceLocation) {
+      renderLocationOnMapState(
+        state,
+        pendingDeviceLocation,
+        pendingDeviceLocation.centerMap,
+      );
+    }
   });
+
   map.on("error", (event) => {
     console.error("Mapbox map error.", event.error || event);
     if (!state.loaded) {
@@ -437,6 +839,29 @@ function initializeMapboxScript() {
     script.onerror = () => reject(new Error("Mapbox GL JS failed to load."));
     document.head.append(script);
   });
+}
+
+function initializeGeolocationControls() {
+  locationInputs.forEach((input) => {
+    input.addEventListener("input", () => {
+      userEditedInputs.add(input);
+      delete input.dataset.geolocated;
+    });
+  });
+
+  geolocateButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const targetId = button.dataset.geolocateTarget;
+      const targetInput = targetId ? document.getElementById(targetId) : null;
+      const mapId = button.dataset.geolocateMap || "";
+      locateDevice({ manual: true, targetInput, mapId });
+    });
+  });
+}
+
+if (locationInputs.length || geolocateButtons.length || mapElements.length) {
+  initializeGeolocationControls();
+  runAutoGeolocation();
 }
 
 if (accessToken && (mapElements.length || locationInputs.length)) {

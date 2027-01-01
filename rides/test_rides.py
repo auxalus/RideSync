@@ -4,6 +4,7 @@ from decimal import Decimal
 from io import StringIO
 from unittest.mock import patch
 
+from django.contrib.messages import get_messages
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -216,6 +217,33 @@ class RidesWorkflowTests(TestCase):
             response,
             "https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css",
         )
+
+    @override_settings(MAPBOX_PUBLIC_TOKEN="public-token")
+    def test_device_location_controls_and_auto_geolocate_flag(self):
+        self.client.force_login(self.rider)
+
+        dash = self.client.get(reverse("rides:dashboard"))
+        self.assertContains(dash, 'id="ride-use-location-btn"')
+        self.assertContains(dash, 'id="ride-map-coords"')
+        self.assertContains(dash, 'id="svg-user-location-pin"')
+        self.assertContains(dash, 'aria-label="Use current device location for pickup"')
+        self.assertContains(dash, 'aria-label="Use current device location for starting location"')
+        self.assertContains(dash, 'data-auto-geolocate="true"')
+
+        dash_explicit = self.client.get(reverse("rides:dashboard"), {"pickup": "Kothrud"})
+        self.assertContains(dash_explicit, 'value="Kothrud"')
+        self.assertContains(dash_explicit, 'id="ride-pickup-input"')
+        self.assertContains(dash_explicit, 'data-auto-geolocate="false"')
+
+        explore = self.client.get(reverse("rides:explore"))
+        self.assertContains(explore, 'id="explore-use-location-btn"')
+        self.assertContains(explore, 'id="explore-map-coords"')
+        self.assertContains(explore, 'data-geolocate-target="ex-pickup"')
+        self.assertContains(explore, 'data-geolocate-target="ex-hr-origin"')
+
+        explore_explicit = self.client.get(reverse("rides:explore"), {"pickup": "Wakad"})
+        self.assertContains(explore_explicit, 'value="Wakad"')
+        self.assertContains(explore_explicit, 'data-auto-geolocate="false"')
 
     def test_dashboard_moves_summary_cards_after_main_content_on_mobile(self):
         self.client.force_login(self.rider)
@@ -435,6 +463,45 @@ class RidesWorkflowTests(TestCase):
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(route_response.status_code, 400)
+        self.assertIn("Please wait for Campus Admin approval", route_response.json()["error"])
+
+        dashboard_response = self.client.get(reverse("rides:dashboard"), {"role": "owner"})
+        self.assertContains(dashboard_response, "Verification Pending")
+        dashboard_html = dashboard_response.content.decode()
+        self.assertRegex(dashboard_html, r'id="host-ride-shortcut"[^>]*disabled')
+        self.assertRegex(dashboard_html, r'id="publish-new-ride-button"[^>]*disabled')
+        explore_response = self.client.get(reverse("rides:explore"))
+        self.assertRegex(
+            explore_response.content.decode(),
+            r'id="explore-host-ride-button"[^>]*disabled',
+        )
+        self.client.force_login(self.host)
+        profile_response = self.client.get(reverse("accounts:profile"))
+        self.assertContains(profile_response, "Vehicle Verification Pending")
+
+        form_response = self.client.post(reverse("rides:host_route"), {"mode": "create"})
+        self.assertEqual(form_response.status_code, 302)
+        self.assertTrue(
+            any(
+                "Please wait for Campus Admin approval" in str(message)
+                for message in get_messages(form_response.wsgi_request)
+            )
+        )
+
+    def test_verified_vehicle_enables_hosting_and_profile_badge(self):
+        self.client.force_login(self.host)
+        dashboard_response = self.client.get(reverse("rides:dashboard"), {"role": "owner"})
+        self.assertNotRegex(
+            dashboard_response.content.decode(),
+            r'id="publish-new-ride-button"[^>]*disabled',
+        )
+        explore_response = self.client.get(reverse("rides:explore"))
+        self.assertNotRegex(
+            explore_response.content.decode(),
+            r'id="explore-host-ride-button"[^>]*disabled',
+        )
+        profile_response = self.client.get(reverse("accounts:profile"))
+        self.assertContains(profile_response, "Verified Vehicle")
 
     def test_explore_filters_and_multi_vehicle_garage(self):
         self.client.force_login(self.rider)
