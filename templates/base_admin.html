@@ -42,6 +42,15 @@
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
             <span>Overview</span>
           </a>
+          <a href="{% url 'notifications:admin_console' %}?section=users"
+             {% if active_section == 'users' %}aria-current="page"{% endif %}
+             class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'users' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+              <span>Current Users</span>
+            </span>
+            <span class="px-2 py-0.5 rounded-full bg-light-on-primary/15 text-light-on-primary font-mono text-label-sm tabular-nums">{{ stats.total_students }}</span>
+          </a>
           <a href="{% url 'notifications:admin_console' %}?section=students"
              {% if active_section == 'students' %}aria-current="page"{% endif %}
              class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'students' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
@@ -174,10 +183,14 @@
   </div>
 
   <!-- Mobile Admin Bottom Nav -->
-  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-5 gap-1">
+  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-6 gap-1">
     <a href="{% url 'notifications:admin_console' %}?section=overview" class="flex flex-col items-center py-1 {% if active_section == 'overview' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
       <span class="font-label text-[10px]">Overview</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=users" class="flex flex-col items-center py-1 {% if active_section == 'users' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+      <span class="font-label text-[10px]">Users</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=students" class="flex flex-col items-center py-1 {% if active_section == 'students' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">how_to_reg</span>

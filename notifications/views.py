@@ -162,12 +162,38 @@ def admin_console_view(request):
         return redirect("rides:dashboard")
 
     active_section = request.GET.get("section", "overview")
-    if active_section not in ("overview", "students", "vehicles", "rides", "complaints"):
+    if active_section not in ("overview", "users", "students", "vehicles", "rides", "complaints"):
         active_section = "overview"
 
     active_tab = request.GET.get("tab", "pending")
     if active_tab not in ("pending", "verified"):
         active_tab = "pending"
+
+    user_query = request.GET.get("user_q", "").strip()
+    user_filter = request.GET.get("user_filter", "all").lower()
+    if user_filter not in (
+        "all",
+        "active",
+        "suspended",
+        "verified",
+        "pending",
+        "rejected",
+        "email_verified",
+        "mobile_verified",
+    ):
+        user_filter = "all"
+    user_sort = request.GET.get("user_sort", "newest").lower()
+    if user_sort not in (
+        "newest",
+        "oldest",
+        "name_asc",
+        "name_desc",
+        "rating_desc",
+        "pools_desc",
+        "co2_desc",
+        "wallet_desc",
+    ):
+        user_sort = "newest"
 
     student_query = request.GET.get("q", "").strip()
     student_filter = request.GET.get("student_filter", "all").lower()
@@ -204,7 +230,7 @@ def admin_console_view(request):
         action = request.POST.get("action")
         return_section = request.POST.get("section", active_section)
         return_tab = request.POST.get("tab", "pending")
-        if return_section not in ("overview", "students", "vehicles", "rides", "complaints"):
+        if return_section not in ("overview", "users", "students", "vehicles", "rides", "complaints"):
             return_section = "overview"
         if return_tab not in ("pending", "verified"):
             return_tab = "pending"
@@ -318,6 +344,72 @@ def admin_console_view(request):
         return redirect(f"{reverse('notifications:admin_console')}?section={return_section}&tab={return_tab}")
 
     all_students = StudentUser.objects.filter(is_staff=False).order_by("-date_joined")
+
+    users_qs = (
+        StudentUser.objects.filter(is_staff=False)
+        .select_related("wallet")
+        .prefetch_related("vehicles")
+        .order_by("-date_joined")
+    )
+    if user_query:
+        if (
+            user_query.startswith("#")
+            and user_query[1:].isascii()
+            and user_query[1:].isdecimal()
+        ):
+            users_qs = users_qs.filter(id=int(user_query[1:]))
+        else:
+            users_qs = users_qs.filter(
+                Q(first_name__icontains=user_query)
+                | Q(last_name__icontains=user_query)
+                | Q(username__icontains=user_query)
+                | Q(email__icontains=user_query)
+                | Q(phone__icontains=user_query)
+                | Q(campus__icontains=user_query)
+                | Q(student_id_number__icontains=user_query)
+                | Q(sos_contact_name__icontains=user_query)
+            )
+    if user_filter == "active":
+        users_qs = users_qs.filter(is_active=True)
+    elif user_filter == "suspended":
+        users_qs = users_qs.filter(is_active=False)
+    elif user_filter in ("verified", "pending", "rejected"):
+        users_qs = users_qs.filter(verification_status=user_filter)
+    elif user_filter == "email_verified":
+        users_qs = users_qs.filter(college_email_verified=True)
+    elif user_filter == "mobile_verified":
+        users_qs = users_qs.filter(mobile_verified=True)
+
+    users_list = list(users_qs)
+    for u in users_list:
+        wallet = getattr(u, "wallet", None)
+        u.wallet_balance_display = wallet.balance if wallet else 0
+        vehicles = list(u.vehicles.all())
+        u.vehicles_count = len(vehicles)
+        u.vehicles_summary = (
+            "; ".join(
+                f"{v.make_model} ({v.plate_number}, {v.get_verification_status_display()})"
+                for v in vehicles
+            )
+            if vehicles
+            else "No vehicles registered"
+        )
+
+    if user_sort == "oldest":
+        users_list.sort(key=lambda u: u.date_joined)
+    elif user_sort == "name_asc":
+        users_list.sort(key=lambda u: u.display_name.lower())
+    elif user_sort == "name_desc":
+        users_list.sort(key=lambda u: u.display_name.lower(), reverse=True)
+    elif user_sort == "rating_desc":
+        users_list.sort(key=lambda u: u.rating_avg, reverse=True)
+    elif user_sort == "pools_desc":
+        users_list.sort(key=lambda u: u.total_pools, reverse=True)
+    elif user_sort == "co2_desc":
+        users_list.sort(key=lambda u: u.co2_saved_kg, reverse=True)
+    elif user_sort == "wallet_desc":
+        users_list.sort(key=lambda u: u.wallet_balance_display, reverse=True)
+
     filtered_students = all_students
     if student_query:
         if (
@@ -513,6 +605,10 @@ def admin_console_view(request):
         {
             "active_section": active_section,
             "active_tab": active_tab,
+            "user_query": user_query,
+            "user_filter": user_filter,
+            "user_sort": user_sort,
+            "users_list": users_list,
             "student_query": student_query,
             "student_filter": student_filter,
             "student_sort": student_sort,

@@ -3,14 +3,15 @@
 {% block title %}RideSync Admin — {{ active_section|title }}{% endblock %}
 
 {% block page_heading %}
-  {% if active_section == 'students' %}Student Verification
+  {% if active_section == 'users' %}Current Users
+  {% elif active_section == 'students' %}Student Verification
   {% elif active_section == 'vehicles' %}Vehicle Verification
   {% elif active_section == 'rides' %}Ride Management
   {% elif active_section == 'complaints' %}Complaints &amp; Transactions
   {% else %}Admin Overview{% endif %}
 {% endblock %}
 
-{% block page_subheading %}IMCC Pune Campus Moderation · 5 Management Sections{% endblock %}
+{% block page_subheading %}IMCC Pune Campus Moderation · 6 Management Sections{% endblock %}
 
 {% block header_actions %}
 {% if active_section == 'students' or active_section == 'vehicles' or active_section == 'complaints' %}
@@ -106,6 +107,144 @@
     </table>
   </section>
 </div>
+{% endif %}
+
+<!-- ==================== 1B. CURRENT USERS SECTION ==================== -->
+{% if active_section == 'users' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="users">
+      <label for="admin-user-search" class="sr-only">Search current users</label>
+      <input id="admin-user-search" name="user_q" type="search" value="{{ user_query }}" placeholder="Search name, @username, email, phone, campus, SOS, or #user ID..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-user-filter" class="sr-only">Filter current users</label>
+      <select id="admin-user-filter" name="user_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if user_filter == 'all' %}selected{% endif %}>Filter: All users</option>
+        <option value="active" {% if user_filter == 'active' %}selected{% endif %}>Active</option>
+        <option value="suspended" {% if user_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+        <option value="verified" {% if user_filter == 'verified' %}selected{% endif %}>Verified student</option>
+        <option value="pending" {% if user_filter == 'pending' %}selected{% endif %}>Pending verification</option>
+        <option value="rejected" {% if user_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+        <option value="email_verified" {% if user_filter == 'email_verified' %}selected{% endif %}>Email verified</option>
+        <option value="mobile_verified" {% if user_filter == 'mobile_verified' %}selected{% endif %}>Mobile verified</option>
+      </select>
+      <label for="admin-user-sort" class="sr-only">Sort current users</label>
+      <select id="admin-user-sort" name="user_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if user_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if user_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="name_asc" {% if user_sort == 'name_asc' %}selected{% endif %}>Name A–Z</option>
+        <option value="name_desc" {% if user_sort == 'name_desc' %}selected{% endif %}>Name Z–A</option>
+        <option value="rating_desc" {% if user_sort == 'rating_desc' %}selected{% endif %}>Highest rating</option>
+        <option value="pools_desc" {% if user_sort == 'pools_desc' %}selected{% endif %}>Most pools</option>
+        <option value="co2_desc" {% if user_sort == 'co2_desc' %}selected{% endif %}>Most CO2 saved</option>
+        <option value="wallet_desc" {% if user_sort == 'wallet_desc' %}selected{% endif %}>Highest wallet</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if user_query or user_filter != 'all' or user_sort != 'newest' %}
+      <a href="?section=users" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+  <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+    <h2 class="font-title text-title-lg text-light-on-surface">Registered Student Directory</h2>
+    <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">{{ users_list|length }} user{{ users_list|length|pluralize }}</span>
+  </div>
+  <table class="w-full text-left border-collapse">
+    <caption class="sr-only">All current RideSync student users and account information</caption>
+    <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+      <tr>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">User &amp; Contact</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; Profile</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Verification</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Activity &amp; Wallet</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-light-outline-variant font-body text-body-sm text-light-on-surface">
+      {% for u in users_list %}
+      <tr data-user-row-id="{{ u.id }}">
+        <td class="px-5 py-3.5">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-navy-road text-amber flex items-center justify-center font-headline text-label-md shrink-0">{{ u.initials }}</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface">{{ u.display_name }} <span class="font-mono text-light-on-surface-variant">#{{ u.id }}</span></p>
+              <p class="text-light-on-surface-variant truncate">@{{ u.username }} · {{ u.email }}</p>
+              <p class="text-light-on-surface-variant font-mono">{{ u.phone|default:"No phone" }}</p>
+            </div>
+          </div>
+        </td>
+        <td class="px-5 py-3.5">
+          <p class="font-label text-light-on-surface">{{ u.campus }}</p>
+          <p class="text-light-on-surface-variant">ID: <span class="font-mono">{{ u.student_id_number|default:"—" }}</span> · {{ u.get_gender_display }}</p>
+          <p class="text-light-on-surface-variant">Role: {{ u.get_preferred_role_display }} · Joined {{ u.date_joined|date:"d M Y" }}</p>
+        </td>
+        <td class="px-5 py-3.5">
+          <div class="flex flex-wrap gap-1 mb-1">
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if u.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif u.verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-amber/30 text-light-tertiary{% endif %}">
+              {{ u.get_verification_status_display }}
+            </span>
+            {% if not u.is_active %}
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error text-light-on-error">Suspended</span>
+            {% endif %}
+          </div>
+          <p class="text-light-on-surface-variant">
+            Email: {% if u.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if u.mobile_verified %}✓{% else %}✗{% endif %}
+          </p>
+        </td>
+        <td class="px-5 py-3.5 tabular-nums">
+          <p class="font-mono text-light-on-surface">₹{{ u.wallet_balance_display }} · {{ u.rating_avg }} ★</p>
+          <p class="text-light-on-surface-variant">{{ u.total_pools }} pools · {{ u.green_streak_days }}d streak · {{ u.co2_saved_kg }} kg CO2</p>
+          <p class="text-light-on-surface-variant">{{ u.vehicles_count }} vehicle{{ u.vehicles_count|pluralize }}</p>
+        </td>
+        <td class="px-5 py-3.5 text-right">
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button"
+              data-u-id="#{{ u.id }}"
+              data-u-name="{{ u.display_name }}"
+              data-u-username="@{{ u.username }}"
+              data-u-email="{{ u.email }}"
+              data-u-phone="{{ u.phone|default:'Not set' }}"
+              data-u-gender="{{ u.get_gender_display }}"
+              data-u-campus="{{ u.campus }}"
+              data-u-sid="{{ u.student_id_number|default:'Not set' }}"
+              data-u-role="{{ u.get_preferred_role_display }}"
+              data-u-status="{{ u.get_verification_status_display }}"
+              data-u-active="{% if u.is_active %}Active{% else %}Suspended{% endif %}"
+              data-u-email-otp="{% if u.college_email_verified %}Verified{% else %}Not verified{% endif %}"
+              data-u-mobile-otp="{% if u.mobile_verified %}Verified{% else %}Not verified{% endif %}"
+              data-u-joined="{{ u.date_joined|date:'d M Y, g:i A' }}"
+              data-u-login="{{ u.last_login|date:'d M Y, g:i A'|default:'Never' }}"
+              data-u-rating="{{ u.rating_avg }} ★"
+              data-u-pools="{{ u.total_pools }}"
+              data-u-streak="{{ u.green_streak_days }} day(s)"
+              data-u-co2="{{ u.co2_saved_kg }} kg"
+              data-u-wallet="₹{{ u.wallet_balance_display }}"
+              data-u-vehicles="{{ u.vehicles_summary }}"
+              data-u-sos="{{ u.sos_contact_name }} ({{ u.sos_contact_phone }})"
+              class="open-user-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+              All Info
+            </button>
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_suspend">
+              <input type="hidden" name="student_id" value="{{ u.id }}">
+              <input type="hidden" name="section" value="users">
+              <button type="submit" class="px-2.5 py-1 rounded-md border border-light-outline-variant font-label text-label-sm {% if u.is_active %}text-light-error{% else %}text-park-green{% endif %}">
+                {% if u.is_active %}Suspend{% else %}Restore{% endif %}
+              </button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="px-5 py-8 text-center text-light-on-surface-variant">No users match this search or filter.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
 {% endif %}
 
 <!-- ==================== 2. STUDENT VERIFICATION SECTION ==================== -->
@@ -666,6 +805,53 @@
   </form>
 </dialog>
 
+<!-- Modal: Full User Info -->
+<dialog id="admin-user-dialog" closedby="any" aria-labelledby="au-dlg-title" class="w-full max-w-lg rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h1 id="au-dlg-title" class="font-headline text-headline-sm text-light-on-surface">User Profile</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant"><span id="au-dlg-id" class="font-mono"></span> · <span id="au-dlg-username"></span></p>
+    </div>
+    <span id="au-dlg-active" class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container"></span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 text-body-sm">
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Contact &amp; Identity</p>
+      <p><strong>Email:</strong> <span id="au-dlg-email" class="break-all"></span></p>
+      <p><strong>Phone:</strong> <span id="au-dlg-phone" class="font-mono"></span></p>
+      <p><strong>Gender:</strong> <span id="au-dlg-gender"></span></p>
+      <p><strong>Campus:</strong> <span id="au-dlg-campus"></span></p>
+      <p><strong>Student ID:</strong> <span id="au-dlg-sid" class="font-mono"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Verification &amp; Account</p>
+      <p><strong>Status:</strong> <span id="au-dlg-status"></span></p>
+      <p><strong>Email OTP:</strong> <span id="au-dlg-email-otp"></span></p>
+      <p><strong>Mobile OTP:</strong> <span id="au-dlg-mobile-otp"></span></p>
+      <p><strong>Role:</strong> <span id="au-dlg-role"></span></p>
+      <p><strong>Joined:</strong> <span id="au-dlg-joined"></span></p>
+      <p><strong>Last Login:</strong> <span id="au-dlg-login"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Activity &amp; Wallet</p>
+      <p><strong>Wallet Balance:</strong> <span id="au-dlg-wallet" class="font-mono"></span></p>
+      <p><strong>Rating:</strong> <span id="au-dlg-rating"></span></p>
+      <p><strong>Total Pools:</strong> <span id="au-dlg-pools"></span></p>
+      <p><strong>Green Streak:</strong> <span id="au-dlg-streak"></span></p>
+      <p><strong>CO2 Saved:</strong> <span id="au-dlg-co2"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Safety &amp; Vehicles</p>
+      <p><strong>SOS Contact:</strong> <span id="au-dlg-sos"></span></p>
+      <p class="mt-1.5"><strong>Vehicles:</strong> <span id="au-dlg-vehicles" class="text-light-on-surface-variant"></span></p>
+    </div>
+  </div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+
 <!-- Modal: Ride Details Inspection -->
 <dialog id="admin-ride-dialog" closedby="any" aria-labelledby="ar-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="ar-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Ride Pool Details</h1>
@@ -737,6 +923,40 @@
           }
         });
         vDlg.showModal();
+      });
+    });
+
+    const uDlg = document.getElementById('admin-user-dialog');
+    document.querySelectorAll('.open-user-detail-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('au-dlg-title').textContent = btn.getAttribute('data-u-name');
+        document.getElementById('au-dlg-id').textContent = btn.getAttribute('data-u-id');
+        document.getElementById('au-dlg-username').textContent = btn.getAttribute('data-u-username');
+        document.getElementById('au-dlg-email').textContent = btn.getAttribute('data-u-email');
+        document.getElementById('au-dlg-phone').textContent = btn.getAttribute('data-u-phone');
+        document.getElementById('au-dlg-gender').textContent = btn.getAttribute('data-u-gender');
+        document.getElementById('au-dlg-campus').textContent = btn.getAttribute('data-u-campus');
+        document.getElementById('au-dlg-sid').textContent = btn.getAttribute('data-u-sid');
+        document.getElementById('au-dlg-role').textContent = btn.getAttribute('data-u-role');
+        document.getElementById('au-dlg-status').textContent = btn.getAttribute('data-u-status');
+        document.getElementById('au-dlg-email-otp').textContent = btn.getAttribute('data-u-email-otp');
+        document.getElementById('au-dlg-mobile-otp').textContent = btn.getAttribute('data-u-mobile-otp');
+        document.getElementById('au-dlg-joined').textContent = btn.getAttribute('data-u-joined');
+        document.getElementById('au-dlg-login').textContent = btn.getAttribute('data-u-login');
+        document.getElementById('au-dlg-rating').textContent = btn.getAttribute('data-u-rating');
+        document.getElementById('au-dlg-pools').textContent = btn.getAttribute('data-u-pools');
+        document.getElementById('au-dlg-streak').textContent = btn.getAttribute('data-u-streak');
+        document.getElementById('au-dlg-co2').textContent = btn.getAttribute('data-u-co2');
+        document.getElementById('au-dlg-wallet').textContent = btn.getAttribute('data-u-wallet');
+        document.getElementById('au-dlg-vehicles').textContent = btn.getAttribute('data-u-vehicles');
+        document.getElementById('au-dlg-sos').textContent = btn.getAttribute('data-u-sos');
+        const activeBadge = document.getElementById('au-dlg-active');
+        const activeVal = btn.getAttribute('data-u-active');
+        activeBadge.textContent = activeVal;
+        activeBadge.className = activeVal === 'Active'
+          ? 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container'
+          : 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error text-light-on-error';
+        uDlg.showModal();
       });
     });
 

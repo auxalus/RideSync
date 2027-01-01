@@ -977,3 +977,21 @@ class RidesWorkflowTests(TestCase):
         self.assertContains(c_res, 'id="admin-complaint-filter"')
         self.assertContains(c_res, 'id="admin-complaint-sort"')
         self.assertContains(c_res, "Helmet check issue reported")
+
+        # Current Users tab: all user info, search by #id, filter, and sort
+        u_res = self.client.get(
+            reverse("notifications:admin_console"),
+            {
+                "section": "users",
+                "user_q": f"#{self.host.id}",
+                "user_filter": "active",
+                "user_sort": "name_asc",
+            },
+        )
+        self.assertEqual(u_res.status_code, 200)
+        self.assertContains(u_res, "Registered Student Directory")
+        self.assertContains(u_res, 'id="admin-user-dialog"')
+        self.assertContains(u_res, self.host.display_name)
+        self.assertContains(u_res, self.host.email)
+        self.assertContains(u_res, self.vehicle.plate_number)
+        self.assertNotContains(u_res, self.rider.email)
