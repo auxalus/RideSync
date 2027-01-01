@@ -19,7 +19,7 @@ from notifications.services import create_user_notification, notify_staff_admins
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from ridesync_project.http_security import safe_redirect_target
 from .models import RideBooking, RideFeedback, RidePool, Vehicle
-from .services import refund_confirmed_booking
+from .services import estimate_rapido_fares, refund_confirmed_booking
 
 
 def _wants_json(request):
@@ -436,10 +436,23 @@ def host_route_view(request):
     else:
         gender_pref = "any"
 
+    raw_distance_km = (data.get("distance_km") or "").strip()
+    distance_km_val = None
+    if raw_distance_km:
+        try:
+            distance_km_val = max(0.5, min(150.0, float(raw_distance_km)))
+        except (TypeError, ValueError):
+            distance_km_val = None
+
+    est = estimate_rapido_fares(
+        distance_km_val if distance_km_val is not None else 12.4,
+        is_ev=False,
+    )
+    raw_fare = (data.get("fare_per_seat") or "").strip()
     try:
-        fare = max(10, min(500, int(data.get("fare_per_seat") or 45)))
+        fare = max(10, min(500, int(raw_fare))) if raw_fare else est["fare_per_seat"]
     except (TypeError, ValueError):
-        fare = 45
+        fare = est["fare_per_seat"]
 
     dep_dt = timezone.now() + timedelta(minutes=20)
     dep_date_str = (data.get("departure_date") or "").strip()
@@ -533,6 +546,9 @@ def host_route_view(request):
         pool.available_seats = seats
         pool.total_seats = max(seats, 1)
         pool.fare_per_seat = fare
+        if distance_km_val is not None:
+            pool.distance_km = Decimal(str(round(distance_km_val, 1)))
+        pool.solo_cab_fare = estimate_rapido_fares(pool.distance_km, is_ev=pool.is_ev)["solo_cab_fare"]
         pool.gender_preference = gender_pref
         pool.is_recurring = is_recurring
         pool.recurring_days = recurring_days
@@ -543,6 +559,9 @@ def host_route_view(request):
             pool.is_ev = vehicle.is_ev
         pool.save()
     else:
+        pool_is_ev = vehicle.is_ev if vehicle else False
+        pool_distance = Decimal(str(round(distance_km_val, 1))) if distance_km_val is not None else Decimal("12.4")
+        pool_est = estimate_rapido_fares(pool_distance, is_ev=pool_is_ev)
         pool = RidePool.objects.create(
             host=user,
             vehicle=vehicle,
@@ -550,11 +569,13 @@ def host_route_view(request):
             destination=destination,
             corridor_via=corridor_via,
             departure_time=dep_dt,
+            distance_km=pool_distance,
             available_seats=seats,
             total_seats=max(seats, 1),
             fare_per_seat=fare,
+            solo_cab_fare=pool_est["solo_cab_fare"],
             gender_preference=gender_pref,
-            is_ev=vehicle.is_ev if vehicle else False,
+            is_ev=pool_is_ev,
             is_recurring=is_recurring,
             recurring_days=recurring_days,
             spare_helmet_ready=spare_helmet,
@@ -710,10 +731,17 @@ def join_pool_view(request, pool_id):
         drop = (data.get("drop_point") or pool.destination).strip()
         carries_own_helmet = str(data.get("carries_own_helmet", "")).lower() in ("true", "1", "yes", "on")
         payment_choice = (data.get("payment_source") or "auto").lower()
+        raw_tip = str(data.get("tip_amount") or "0").strip()
+        try:
+            tip_amount = int(raw_tip) if raw_tip else 0
+        except (TypeError, ValueError):
+            return _invalid_payload_response(request)
         if (
             len(pickup) > 160
             or len(drop) > 160
             or payment_choice not in ("auto", "wallet", "pass")
+            or tip_amount < 0
+            or tip_amount > 200
         ):
             return _invalid_payload_response(request)
         try:
@@ -740,46 +768,60 @@ def join_pool_view(request, pool_id):
             messages.error(request, message)
             return redirect("rides:dashboard")
         if active_pass and payment_choice != "wallet":
+            if tip_amount > 0 and wallet.balance < tip_amount:
+                message = f"Your wallet balance is too low for the ₹{tip_amount} tip."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("wallet:wallet")
             active_pass.rides_remaining -= 1
             if active_pass.rides_remaining == 0:
                 active_pass.is_active = False
             active_pass.save(update_fields=["rides_remaining", "is_active"])
-            payment_method = "Campus Pass"
+            if tip_amount > 0:
+                wallet.balance -= tip_amount
+            payment_method = f"Campus Pass + ₹{tip_amount} tip" if tip_amount > 0 else "Campus Pass"
             used_pass = True
         else:
-            if wallet.balance < pool.fare_per_seat:
+            total_debit = pool.fare_per_seat + tip_amount
+            if wallet.balance < total_debit:
                 message = "Your wallet balance is too low to book this ride."
                 if _wants_json(request):
                     return JsonResponse({"ok": False, "error": message}, status=400)
                 messages.error(request, message)
                 return redirect("wallet:wallet")
-            wallet.balance -= pool.fare_per_seat
-            payment_method = "Wallet"
+            wallet.balance -= total_debit
+            payment_method = f"Wallet (incl. ₹{tip_amount} tip)" if tip_amount > 0 else "Wallet"
 
         wallet.total_saved_vs_cab += max(pool.solo_cab_fare - pool.fare_per_seat, 0)
         wallet.save()
 
+        rider_debit_amount = -tip_amount if used_pass else -(pool.fare_per_seat + tip_amount)
         WalletTransaction.objects.create(
             wallet=wallet,
             tx_type="ride_debit",
             title=f"Pool split · {pickup} → {drop}",
             subtitle=f"{timezone.localtime().strftime('%d %b')} · {pool.host.short_name}",
             method=payment_method,
-            amount=0 if used_pass else -pool.fare_per_seat,
+            amount=rider_debit_amount,
             balance_after=wallet.balance,
         )
 
+        host_credit = pool.fare_per_seat + tip_amount
         host_wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=pool.host)
-        host_wallet.balance += pool.fare_per_seat
-        host_wallet.host_earnings_total += pool.fare_per_seat
+        host_wallet.balance += host_credit
+        host_wallet.host_earnings_total += host_credit
         host_wallet.save()
         WalletTransaction.objects.create(
             wallet=host_wallet,
             tx_type="host_credit",
             title=f"Ride Host offset · {user.short_name}",
-            subtitle=f"{timezone.localtime().strftime('%d %b')} · {pickup}",
+            subtitle=(
+                f"{timezone.localtime().strftime('%d %b')} · {pickup}"
+                + (f" (+₹{tip_amount} tip)" if tip_amount > 0 else "")
+            ),
             method="Host payout",
-            amount=pool.fare_per_seat,
+            amount=host_credit,
             balance_after=host_wallet.balance,
         )
 
@@ -797,6 +839,7 @@ def join_pool_view(request, pool_id):
             carries_own_helmet=carries_own_helmet,
             status="confirmed",
             fare_amount=pool.fare_per_seat,
+            tip_amount=tip_amount,
             co2_saved_kg=Decimal(str(pool.co2_estimate_kg)),
             campus_pass=active_pass if used_pass else None,
             host_payout_settled=True,
@@ -805,18 +848,19 @@ def join_pool_view(request, pool_id):
         pool.available_seats -= 1
         pool.save(update_fields=["available_seats"])
 
+        tip_note = f" + ₹{tip_amount} tip" if tip_amount > 0 else ""
         create_user_notification(
             user=user,
             category="booking",
             title=f"Boarding PIN {pin} confirmed",
-            message=f"{pool.host.display_name} ({pool.vehicle.make_model if pool.vehicle else 'Bike'}) · {pickup} → {drop}.",
+            message=f"{pool.host.display_name} ({pool.vehicle.make_model if pool.vehicle else 'Bike'}) · {pickup} → {drop}{tip_note}.",
             link_url="/commutes/",
         )
         create_user_notification(
             user=pool.host,
             category="booking",
             title="New pillion joined",
-            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{pool.fare_per_seat}. Ask the rider for their 4-digit boarding PIN at pickup.",
+            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{host_credit}{tip_note}. Ask the rider for their 4-digit boarding PIN at pickup.",
             link_url="/dashboard/?role=owner",
         )
         notify_staff_admins(

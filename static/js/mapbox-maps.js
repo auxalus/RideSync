@@ -710,6 +710,15 @@ function clearRoute(state) {
   state.map.getSource("ridesync-route")?.setData(emptyRoute);
 }
 
+function estimateRapidoFare(distanceMeters) {
+  if (!Number.isFinite(distanceMeters)) return null;
+  const km = Math.max(0, distanceMeters / 1000);
+  const extraKm = Math.max(0, km - 1.5);
+  const bikeFare = Math.max(20, Math.min(500, Math.round(20 + extraKm * 7)));
+  const cabFare = Math.max(60, Math.round(40 + km * 14));
+  return { km: km.toFixed(1), bikeFare, cabFare };
+}
+
 function formatRouteSummary(route) {
   const distance = Number.isFinite(route.distance)
     ? `${(route.distance / 1000).toFixed(1)} km`
@@ -717,7 +726,9 @@ function formatRouteSummary(route) {
   const duration = Number.isFinite(route.duration)
     ? `${Math.max(1, Math.round(route.duration / 60))} min`
     : "ETA unavailable";
-  return `Driving-profile estimate · ${distance} · ${duration}`;
+  const est = estimateRapidoFare(route.distance);
+  const fareText = est ? ` · Est. ₹${est.bikeFare} (vs ₹${est.cabFare} cab)` : "";
+  return `Driving-profile estimate · ${distance} · ${duration}${fareText}`;
 }
 
 async function previewRoute(form) {

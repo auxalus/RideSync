@@ -639,6 +639,22 @@
       </select>
     </div>
 
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-label text-label-sm text-light-on-surface">Add a tip for your host</span>
+        <span class="font-body text-[11px] text-park-green">100% goes to host</span>
+      </div>
+      <input type="hidden" id="bk-tip-amount" name="tip_amount" value="0">
+      <div role="group" aria-label="Optional host tip" class="flex flex-wrap gap-1.5">
+        <button type="button" data-tip="0" class="bk-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm">No tip</button>
+        <button type="button" data-tip="10" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹10</button>
+        <button type="button" data-tip="20" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹20</button>
+        <button type="button" data-tip="30" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹30</button>
+        <button type="button" data-tip="50" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹50</button>
+      </div>
+      <p id="bk-total-summary" class="font-body text-body-sm text-light-on-surface-variant tabular-nums"></p>
+    </div>
+
     <label class="inline-flex items-center gap-2 cursor-pointer text-body-sm">
       <input type="checkbox" name="carries_own_helmet" value="true" class="rounded text-navy-road">
       <span>I carry my own ISI-certified helmet</span>
@@ -762,6 +778,39 @@
     // Booking Confirmation Modal wiring
     const bookingDialog = document.getElementById('booking-dialog');
     const bookingForm = document.getElementById('booking-confirm-form');
+    const bkTipInput = document.getElementById('bk-tip-amount');
+    const bkPayment = document.getElementById('bk-payment');
+    const bkTotalSummary = document.getElementById('bk-total-summary');
+    const bkSubmitBtn = document.getElementById('bk-submit-btn');
+    let currentBkFare = 0;
+    const syncBkTotals = () => {
+      const tip = Math.max(0, parseInt(bkTipInput?.value || '0', 10) || 0);
+      const isPass = bkPayment?.value === 'pass';
+      const base = isPass ? 0 : currentBkFare;
+      const total = base + tip;
+      if (bkTotalSummary) {
+        bkTotalSummary.textContent = isPass
+          ? `Total payable: ₹${total} (Campus Pass${tip > 0 ? ' + ₹' + tip + ' tip' : ''})`
+          : `Total payable: ₹${total} (Fare ₹${currentBkFare}${tip > 0 ? ' + Tip ₹' + tip : ''})`;
+      }
+      if (bkSubmitBtn) {
+        bkSubmitBtn.textContent = `Confirm & Get PIN · ₹${total}`;
+      }
+    };
+    const setBkTip = (amount) => {
+      if (bkTipInput) bkTipInput.value = String(amount);
+      document.querySelectorAll('.bk-tip-chip').forEach((chip) => {
+        const active = chip.getAttribute('data-tip') === String(amount);
+        chip.className = active
+          ? 'bk-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm'
+          : 'bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm';
+      });
+      syncBkTotals();
+    };
+    document.querySelectorAll('.bk-tip-chip').forEach((chip) => {
+      chip.addEventListener('click', () => setBkTip(chip.getAttribute('data-tip') || '0'));
+    });
+    bkPayment?.addEventListener('change', syncBkTotals);
     document.querySelectorAll('.open-booking-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         bookingForm.action = btn.getAttribute('data-join-url');
@@ -778,7 +827,8 @@
           document.getElementById('bk-rider-lat'),
           document.getElementById('bk-rider-lng')
         );
-        document.getElementById('bk-submit-btn').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
+        currentBkFare = parseInt(btn.getAttribute('data-fare') || '0', 10) || 0;
+        setBkTip(0);
         bookingDialog.showModal();
       });
     });

@@ -995,3 +995,51 @@ class RidesWorkflowTests(TestCase):
         self.assertContains(u_res, self.host.email)
         self.assertContains(u_res, self.vehicle.plate_number)
         self.assertNotContains(u_res, self.rider.email)
+
+    def test_rapido_fare_estimate_and_booking_tip_settlement_and_refund(self):
+        from rides.services import estimate_rapido_fares
+
+        petrol_est = estimate_rapido_fares(10.0, is_ev=False)
+        ev_est = estimate_rapido_fares(10.0, is_ev=True)
+        self.assertEqual(petrol_est["fare_per_seat"], 80)
+        self.assertEqual(ev_est["fare_per_seat"], 67)
+        self.assertEqual(petrol_est["solo_cab_fare"], 180)
+        # Base fare applies up to 1.5 km
+        self.assertEqual(estimate_rapido_fares(1.0)["fare_per_seat"], 20)
+
+        self.client.force_login(self.rider)
+        dash = self.client.get(reverse("rides:dashboard"))
+        self.assertContains(dash, 'name="tip_amount"')
+        self.assertContains(dash, "Add a tip for your host")
+        explore = self.client.get(reverse("rides:explore"))
+        self.assertContains(explore, 'name="tip_amount"')
+
+        rider_before = WalletAccount.objects.get(user=self.rider).balance
+        host_before = WalletAccount.objects.get(user=self.host).balance
+
+        join_res = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.id]),
+            data=json.dumps(
+                {
+                    "pickup_point": "FC Road",
+                    "drop_point": "Hinjawadi Phase 1",
+                    "payment_source": "wallet",
+                    "tip_amount": "20",
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(join_res.status_code, 200)
+        booking = RideBooking.objects.get(id=join_res.json()["booking_id"])
+        self.assertEqual(booking.tip_amount, 20)
+
+        rider_after = WalletAccount.objects.get(user=self.rider).balance
+        host_after = WalletAccount.objects.get(user=self.host).balance
+        self.assertEqual(rider_before - rider_after, self.pool.fare_per_seat + 20)
+        self.assertEqual(host_after - host_before, self.pool.fare_per_seat + 20)
+
+        # Cancelling refunds fare + tip back to rider and reverses host payout
+        self.client.post(reverse("rides:cancel_booking", args=[booking.id]))
+        self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, rider_before)
+        self.assertEqual(WalletAccount.objects.get(user=self.host).balance, host_before)
