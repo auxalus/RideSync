@@ -318,11 +318,15 @@ def admin_console_view(request):
         rides_qs = [p for p in rides_qs if p.status == ride_status_filter]
     if host_query:
         hq = host_query.lower()
-        rides_qs = [
-            p
-            for p in rides_qs
-            if hq in p.host.display_name.lower() or hq in p.host.email.lower()
-        ]
+        if hq.startswith("#") and hq[1:].isascii() and hq[1:].isdecimal():
+            target_pool_id = int(hq[1:])
+            rides_qs = [p for p in rides_qs if p.id == target_pool_id]
+        else:
+            rides_qs = [
+                p
+                for p in rides_qs
+                if hq in p.host.display_name.lower() or hq in p.host.email.lower()
+            ]
     for pool in rides_qs:
         bookings = list(pool.bookings.all())
         pool.cancelled_bookings_count = sum(1 for b in bookings if b.status == "cancelled")

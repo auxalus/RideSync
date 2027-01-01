@@ -351,8 +351,8 @@
       <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
         <input type="hidden" name="section" value="rides">
         <input type="hidden" name="ride_status" value="{{ ride_status_filter }}">
-        <label for="admin-ride-host-search" class="sr-only">Search rides by host name</label>
-        <input id="admin-ride-host-search" name="host_q" type="search" value="{{ host_query }}" placeholder="Search by host name..." class="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+        <label for="admin-ride-host-search" class="sr-only">Search rides by host name or ride ID</label>
+        <input id="admin-ride-host-search" name="host_q" type="search" value="{{ host_query }}" placeholder="Search by host name or #ride ID..." class="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
         <button type="submit" class="px-3.5 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Search</button>
         {% if host_query %}
         <a href="?section=rides&ride_status={{ ride_status_filter }}" class="px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface-variant">Clear</a>
@@ -681,9 +681,12 @@
     const adminConsoleUrl = "{% url 'notifications:admin_console' %}";
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const getHostQuery = () => (hostSearchInput?.value || '').trim().toLowerCase();
-    const matchesHostQuery = (hostName, hostEmail) => {
+    const matchesHostQuery = (hostName, hostEmail, rideId) => {
       const q = getHostQuery();
       if (!q) return true;
+      if (/^#\d+$/.test(q)) {
+        return String(rideId) === q.slice(1);
+      }
       return `${hostName || ''} ${hostEmail || ''}`.toLowerCase().includes(q);
     };
     const ensureEmptyRow = () => {
@@ -841,7 +844,7 @@
         data.rides.slice().reverse().forEach((ride) => {
           const matchesFilter =
             (rideStatusFilter === 'all' || ride.status === rideStatusFilter) &&
-            matchesHostQuery(ride.host_name, ride.host_email);
+            matchesHostQuery(ride.host_name, ride.host_email, ride.id);
           const row = ridesTbody?.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
           if (!row) {
             if (matchesFilter && ridesTbody) {
@@ -885,9 +888,14 @@
     };
     hostSearchInput?.addEventListener('input', () => {
       const q = getHostQuery();
+      const isIdQuery = /^#\d+$/.test(q);
       ridesTbody?.querySelectorAll('tr[data-pool-row-id]').forEach((row) => {
-        const hostText = row.getAttribute('data-pool-host') || '';
-        if (q && !hostText.includes(q)) row.remove();
+        if (isIdQuery) {
+          if (row.getAttribute('data-pool-row-id') !== q.slice(1)) row.remove();
+        } else {
+          const hostText = row.getAttribute('data-pool-host') || '';
+          if (q && !hostText.includes(q)) row.remove();
+        }
       });
       ensureEmptyRow();
       pollAdminRides();

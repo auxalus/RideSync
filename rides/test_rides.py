@@ -903,3 +903,11 @@ class RidesWorkflowTests(TestCase):
             {"section": "rides", "host_q": "NoSuchHost"},
         )
         self.assertContains(res_none, "No rides match this filter.")
+
+        res_by_id = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "rides", "host_q": f"#{self.pool.id}"},
+        )
+        self.assertEqual(res_by_id.status_code, 200)
+        self.assertContains(res_by_id, f'data-pool-row-id="{self.pool.id}"')
+        self.assertNotContains(res_by_id, "Priya Kulkarni")
