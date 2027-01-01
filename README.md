@@ -7,14 +7,15 @@ RideSync is a full-stack college student ride-sharing and pooling platform built
 ## 📋 Table of Contents
 
 1. [Application Architecture](#-application-architecture)
-2. [Frameworks, Tools, Data & External Services](#-frameworks-tools-data--external-services)
-3. [Repositories & Open-Source Dependencies](#-repositories--open-source-dependencies)
-4. [First-Time Setup on a New Machine](#-first-time-setup-on-a-new-machine)
-5. [Commands to Run the Project](#-commands-to-run-the-project)
-6. [Cloudflare Tunnel Setup (Without Breaking Django)](#-cloudflare-tunnel-setup-without-breaking-django)
-7. [Running Tests & Quality Checks](#-running-tests--quality-checks)
-8. [Diagnosing Common Issues](#-diagnosing-common-issues)
-9. [Project Information](#-project-information)
+2. [Screenshots](#-screenshots)
+3. [Frameworks, Tools, Data & External Services](#-frameworks-tools-data--external-services)
+4. [Repositories & Open-Source Dependencies](#-repositories--open-source-dependencies)
+5. [First-Time Setup on a New Machine](#-first-time-setup-on-a-new-machine)
+6. [Commands to Run the Project](#-commands-to-run-the-project)
+7. [Cloudflare Tunnel Setup (Without Breaking Django)](#-cloudflare-tunnel-setup-without-breaking-django)
+8. [Running Tests & Quality Checks](#-running-tests--quality-checks)
+9. [Diagnosing Common Issues](#-diagnosing-common-issues)
+10. [Project Information](#-project-information)
 
 ---
 
@@ -31,6 +32,36 @@ RideSync is a full-stack college student ride-sharing and pooling platform built
   6. **Complaints & Transactions** (safety/fare reports + wallet ledger)
 - **Superadmin Gateway Console (`/superadmin/`):** Isolated `is_superuser=True` screen for configuring **Baileys WhatsApp QR pairing** and **Gmail SMTP** (encrypted App Password) with live test message sending.
 - **Native Modals (`<dialog>` & Popover API):** Host/Edit Ride, Booking Confirmation (with Rapido-style fare & optional host tipping), Rider/Host Live Location & Distance Map, Boarding PIN, Cancel Confirmation, Rate Ride, Report Complaint, Emergency SOS, Reject/Revoke Reason dialogs, and Full User Info modal.
+
+---
+
+## 📸 Screenshots
+
+### Student App
+| Login & Registration | Home Dashboard |
+|---|---|
+| ![Login & Registration](docs/screenshots/01_login_register.png) | ![Home Dashboard](docs/screenshots/02_student_dashboard.png) |
+
+| Explore Rides | My Commutes |
+|---|---|
+| ![Explore Rides](docs/screenshots/03_explore_rides.png) | ![My Commutes](docs/screenshots/04_my_commutes.png) |
+
+| My Garage | Wallet & Campus Pass |
+|---|---|
+| ![My Garage](docs/screenshots/05_my_garage.png) | ![Wallet & Campus Pass](docs/screenshots/06_wallet_campus_pass.png) |
+
+| My Profile & College ID Verification |
+|---|
+| ![My Profile & College ID Verification](docs/screenshots/07_my_profile_id_verification.png) |
+
+### Admin Console
+| Overview | Current Users Directory |
+|---|---|
+| ![Admin Overview](docs/screenshots/08_admin_overview.png) | ![Admin Current Users](docs/screenshots/09_admin_current_users.png) |
+
+| Student Verification | Ride Management |
+|---|---|
+| ![Admin Student Verification](docs/screenshots/10_admin_student_verification.png) | ![Admin Ride Management](docs/screenshots/11_admin_ride_management.png) |
 
 ---
 
