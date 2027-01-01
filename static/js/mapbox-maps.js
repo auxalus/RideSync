@@ -135,13 +135,83 @@ async function reverseGeocodeCoordinates(lng, lat) {
   }
 }
 
-function createDeviceDotElement() {
-  const dot = document.createElement("div");
-  dot.className = "ridesync-device-dot";
-  dot.setAttribute("role", "img");
-  dot.setAttribute("aria-label", "Your current device location");
-  dot.title = "Your current location";
-  return dot;
+function createSvgNode(tag, attrs) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(attrs).forEach(([key, value]) => {
+    node.setAttribute(key, value);
+  });
+  return node;
+}
+
+function createStandingUserMarkerElement() {
+  const wrapper = document.createElement("div");
+  wrapper.className = "ridesync-user-marker";
+  wrapper.setAttribute("role", "img");
+  wrapper.setAttribute("aria-label", "Your current device location");
+  wrapper.title = "You are here";
+
+  const inner = document.createElement("div");
+  inner.className = "ridesync-user-marker-inner";
+
+  const svg = createSvgNode("svg", {
+    viewBox: "0 0 42 50",
+    width: "42",
+    height: "50",
+    "aria-hidden": "true",
+    style:
+      "overflow:visible; filter:drop-shadow(0 3px 5px rgb(7 20 50 / 0.35));",
+  });
+
+  // Ground stance shadow + spot dot directly beneath the feet
+  svg.append(
+    createSvgNode("ellipse", {
+      cx: "21",
+      cy: "44.5",
+      rx: "9.5",
+      ry: "3.5",
+      fill: "#1A73E8",
+      opacity: "0.35",
+    }),
+    createSvgNode("circle", {
+      cx: "21",
+      cy: "44.5",
+      r: "3.2",
+      fill: "#1A73E8",
+      stroke: "#FFFFFF",
+      "stroke-width": "1.6",
+    }),
+    // Standing person legs
+    createSvgNode("path", {
+      d: "M16.2 29.5 H20.2 V42.4 C20.2 43.6 19.3 44.3 18.2 44.3 C17.1 44.3 16.2 43.6 16.2 42.4 Z M21.8 29.5 H25.8 V42.4 C25.8 43.6 24.9 44.3 23.8 44.3 C22.7 44.3 21.8 43.6 21.8 42.4 Z",
+      fill: "#1D2948",
+      stroke: "#FFFFFF",
+      "stroke-width": "3",
+      "stroke-linejoin": "round",
+      style: "paint-order: stroke;",
+    }),
+    // Torso & arms
+    createSvgNode("path", {
+      d: "M12.4 26.8 V18.8 C12.4 15.9 15.1 14.3 21 14.3 C26.9 14.3 29.6 15.9 29.6 18.8 V26.8 C29.6 28.2 27.1 28.2 27.1 26.8 V19.8 H26 V30 H16 V19.8 H14.9 V26.8 C14.9 28.2 12.4 28.2 12.4 26.8 Z",
+      fill: "#1A73E8",
+      stroke: "#FFFFFF",
+      "stroke-width": "3",
+      "stroke-linejoin": "round",
+      style: "paint-order: stroke;",
+    }),
+    // Head
+    createSvgNode("circle", {
+      cx: "21",
+      cy: "8.8",
+      r: "4.6",
+      fill: "#1D2948",
+      stroke: "#FFFFFF",
+      "stroke-width": "2.6",
+    }),
+  );
+
+  inner.append(svg);
+  wrapper.append(inner);
+  return wrapper;
 }
 
 async function renderLocationOnMapState(state, position, centerMap) {
@@ -150,17 +220,11 @@ async function renderLocationOnMapState(state, position, centerMap) {
   const ready = await state.ready;
   if (!ready || !window.mapboxgl) return;
 
-  if (state.usingGeolocateControl) {
-    state.userMarker?.remove();
-    state.userMarker = null;
-    state.map.getSource("ridesync-user-accuracy")?.setData(emptyRoute);
-    return;
-  }
-
   if (!state.userMarker) {
     state.userMarker = new window.mapboxgl.Marker({
-      element: createDeviceDotElement(),
-      anchor: "center",
+      element: createStandingUserMarkerElement(),
+      anchor: "bottom",
+      offset: [0, 5],
     })
       .setLngLat([lng, lat])
       .addTo(state.map);
@@ -175,7 +239,7 @@ async function renderLocationOnMapState(state, position, centerMap) {
   if (centerMap && !state.hasActiveRoute) {
     state.map.easeTo({
       center: [lng, lat],
-      zoom: Math.max(state.map.getZoom(), 13.5),
+      zoom: Math.max(state.map.getZoom(), 14),
       duration: 600,
     });
   }
@@ -719,8 +783,8 @@ function initializeMapboxMap(element) {
   const geolocateControl = new window.mapboxgl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true, timeout: 10000 },
     trackUserLocation: true,
-    showUserHeading: true,
-    showAccuracyCircle: true,
+    showUserHeading: false,
+    showAccuracyCircle: false,
   });
   map.addControl(geolocateControl, "bottom-right");
 
@@ -734,7 +798,6 @@ function initializeMapboxMap(element) {
     lastRouteKey: "",
     loaded: false,
     hasActiveRoute: false,
-    usingGeolocateControl: false,
     userCoords: null,
     userMarker: null,
     ready: new Promise((resolve) => {
@@ -743,7 +806,6 @@ function initializeMapboxMap(element) {
   };
 
   geolocateControl.on("geolocate", (event) => {
-    state.usingGeolocateControl = true;
     const defaultTarget =
       element.id === "ride-map"
         ? document.getElementById("ride-pickup-input")

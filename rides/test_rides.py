@@ -226,6 +226,7 @@ class RidesWorkflowTests(TestCase):
         self.assertContains(dash, 'id="ride-use-location-btn"')
         self.assertContains(dash, 'id="ride-map-coords"')
         self.assertContains(dash, 'id="svg-user-location-pin"')
+        self.assertContains(dash, 'M518.5 227')
         self.assertContains(dash, 'aria-label="Use current device location for pickup"')
         self.assertContains(dash, 'aria-label="Use current device location for starting location"')
         self.assertContains(dash, 'data-auto-geolocate="true"')
