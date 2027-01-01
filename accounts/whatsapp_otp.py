@@ -133,16 +133,16 @@ def trigger_gateway_action(action):
         return False, "Baileys gateway is offline. Start it with: npm --prefix whatsapp_gateway start"
 
 
-def send_whatsapp_otp(phone, otp_code, purpose="login"):
-    """Attempt to deliver a 6-digit OTP via the linked Baileys WhatsApp session.
+def send_whatsapp_otp_detailed(phone, otp_code, purpose="login"):
+    """Deliver a 6-digit OTP via Baileys and return delivery metadata.
 
-    Returns (delivered: bool, code: str, error_message: str | None).
+    Returns (delivered: bool, code: str, error_message: str | None, meta: dict).
     """
     enabled, _, token = _effective_gateway_settings()
     if not enabled:
-        return False, "disabled", "Baileys gateway disabled."
+        return False, "disabled", "Baileys gateway disabled.", {}
     if not token:
-        return False, "not_configured", "BAILEYS_GATEWAY_TOKEN is not configured."
+        return False, "not_configured", "BAILEYS_GATEWAY_TOKEN is not configured.", {}
 
     try:
         _, body = _gateway_request(
@@ -151,13 +151,25 @@ def send_whatsapp_otp(phone, otp_code, purpose="login"):
             timeout=5.0,
         )
         if body.get("ok"):
-            return True, "whatsapp", None
-        return False, body.get("code", "send_failed"), body.get("error", "WhatsApp send failed.")
+            return True, "whatsapp", None, {
+                "jid": body.get("jid"),
+                "message_id": body.get("messageId"),
+            }
+        return False, body.get("code", "send_failed"), body.get("error", "WhatsApp send failed."), {}
     except urllib.error.HTTPError as exc:
         try:
             body = json.loads(exc.read().decode("utf-8") or "{}")
-            return False, body.get("code", "http_error"), body.get("error") or str(exc)
+            return False, body.get("code", "http_error"), body.get("error") or str(exc), {}
         except ValueError:
-            return False, "http_error", str(exc)
+            return False, "http_error", str(exc), {}
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return False, "offline", "Baileys WhatsApp gateway is offline."
+        return False, "offline", "Baileys WhatsApp gateway is offline.", {}
+
+
+def send_whatsapp_otp(phone, otp_code, purpose="login"):
+    """Attempt to deliver a 6-digit OTP via the linked Baileys WhatsApp session.
+
+    Returns (delivered: bool, code: str, error_message: str | None).
+    """
+    delivered, code, error_message, _ = send_whatsapp_otp_detailed(phone, otp_code, purpose=purpose)
+    return delivered, code, error_message

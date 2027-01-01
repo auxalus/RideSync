@@ -63,9 +63,22 @@
       </div>
       {% endif %}
 
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <!-- Screen View Selector (All / Baileys QR Screen / SMTP Screen) -->
+      <div role="tablist" aria-label="Superadmin setup screens" class="inline-flex flex-wrap p-1 rounded-lg bg-[#0F172A] border border-light-on-primary/15 gap-1 self-start">
+        <button role="tab" type="button" data-screen-tab="all" aria-selected="true" class="sa-screen-tab px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md font-bold transition-colors">
+          All Setup Screens
+        </button>
+        <button role="tab" type="button" data-screen-tab="whatsapp" aria-selected="false" class="sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors">
+          Baileys QR Setup &amp; Test
+        </button>
+        <button role="tab" type="button" data-screen-tab="smtp" aria-selected="false" class="sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors">
+          SMTP Email Setup &amp; Test
+        </button>
+      </div>
+
+      <div id="superadmin-screens-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <!-- WINDOW 1: WHATSAPP CONFIG (BAILEYS QR) -->
-        <section aria-labelledby="whatsapp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
+        <section id="whatsapp-setup-screen" aria-labelledby="whatsapp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
           <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-light-outline-variant">
             <div class="flex items-start gap-3">
               <span class="w-10 h-10 rounded-full bg-light-secondary-container text-park-green inline-flex items-center justify-center shrink-0">
@@ -171,20 +184,28 @@
           <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="wa-test-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
             {% csrf_token %}
             <input type="hidden" name="action" value="test_whatsapp_otp">
-            <h3 id="wa-test-heading" class="font-title text-title-md text-light-on-surface">Send Test WhatsApp OTP</h3>
+            <h3 id="wa-test-heading" class="font-title text-title-md text-light-on-surface">Test WhatsApp OTP Message Check</h3>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <label for="test-phone-input" class="sr-only">Recipient WhatsApp Number</label>
               <input id="test-phone-input" name="test_phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+91 98450 21890" class="flex-1 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
               <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-park-green text-white font-label text-label-md hover:opacity-95 transition-opacity shrink-0">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
-                <span>Send Test OTP</span>
+                <span>Send Test Message Check</span>
               </button>
             </div>
+            {% if wa_check %}
+            <div id="wa-check-result" role="status" aria-live="polite" class="p-3 rounded-md border text-body-sm {% if wa_check.ok %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% else %}bg-light-error-container text-light-on-error-container border-light-error/30{% endif %}">
+              <p class="font-label text-label-sm">
+                {% if wa_check.ok %}PASS{% else %}FAIL{% endif %} · {{ wa_check.checked_at }}
+              </p>
+              <p class="font-body text-body-sm mt-0.5">{{ wa_check.detail }}</p>
+            </div>
+            {% endif %}
           </form>
         </section>
 
         <!-- WINDOW 2: SMTP CONFIG (GMAIL OR CUSTOM SMTP) -->
-        <section aria-labelledby="smtp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
+        <section id="smtp-setup-screen" aria-labelledby="smtp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
           <div class="flex items-start justify-between gap-3 pb-4 border-b border-light-outline-variant">
             <div class="flex items-start gap-3">
               <span class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container inline-flex items-center justify-center shrink-0">
@@ -303,11 +324,10 @@
             </div>
           </form>
 
-          <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="smtp-test-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="test_email_smtp">
-            <h3 id="smtp-test-heading" class="font-title text-title-md text-light-on-surface">Test SMTP Delivery</h3>
-            <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
+            <h3 id="smtp-test-heading" class="font-title text-title-md text-light-on-surface">Test SMTP Connection &amp; Email Check</h3>
+            <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="smtp-test-heading" class="flex flex-col sm:flex-row gap-2.5">
+              {% csrf_token %}
               <label for="test-email-recipient" class="sr-only">Test recipient email</label>
               <input
                 id="test-email-recipient"
@@ -321,11 +341,23 @@
                 placeholder="Recipient email (defaults to sender)"
                 class="flex-1 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
-              <button type="submit" {% if not smtp_config.is_enabled %}disabled{% endif %} class="px-4 py-2.5 rounded-md border border-light-outline-variant font-label text-label-md enabled:hover:bg-light-surface-container-low disabled:opacity-50 shrink-0">
-                Send test email
+              <button type="submit" name="action" value="check_smtp_connection" {% if not smtp_config.is_enabled %}disabled{% endif %} class="px-3.5 py-2.5 rounded-md border border-light-outline-variant font-label text-label-md enabled:hover:bg-light-surface-container-low disabled:opacity-50 shrink-0">
+                Check Handshake
               </button>
+              <button type="submit" name="action" value="test_email_smtp" {% if not smtp_config.is_enabled %}disabled{% endif %} class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md bg-park-green text-white font-label text-label-md enabled:hover:opacity-95 disabled:opacity-50 shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_read</span>
+                <span>Send Test Email</span>
+              </button>
+            </form>
+            {% if smtp_check %}
+            <div id="smtp-check-result" role="status" aria-live="polite" class="p-3 rounded-md border text-body-sm {% if smtp_check.ok %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% else %}bg-light-error-container text-light-on-error-container border-light-error/30{% endif %}">
+              <p class="font-label text-label-sm">
+                {% if smtp_check.ok %}PASS{% else %}FAIL{% endif %} ({{ smtp_check.mode|upper }}) · {{ smtp_check.checked_at }}
+              </p>
+              <p class="font-body text-body-sm mt-0.5">{{ smtp_check.detail }}</p>
             </div>
-          </form>
+            {% endif %}
+          </div>
 
           <aside class="rounded-lg bg-light-surface-container-low p-3.5 font-body text-body-sm text-light-on-surface-variant border border-light-outline-variant/60">
             Active fallback backend: <span class="font-mono text-light-on-surface">{{ email_backend }}</span>
@@ -408,6 +440,27 @@
 
       document.getElementById('gw-reconnect-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_reconnect" %}'));
       document.getElementById('gw-logout-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_logout" %}'));
+
+      const screensGrid = document.getElementById('superadmin-screens-grid');
+      const waScreen = document.getElementById('whatsapp-setup-screen');
+      const smtpScreen = document.getElementById('smtp-setup-screen');
+      document.querySelectorAll('.sa-screen-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const mode = tab.getAttribute('data-screen-tab');
+          document.querySelectorAll('.sa-screen-tab').forEach((t) => {
+            const active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.className = active
+              ? 'sa-screen-tab px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md font-bold transition-colors'
+              : 'sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors';
+          });
+          waScreen.hidden = mode === 'smtp';
+          smtpScreen.hidden = mode === 'whatsapp';
+          screensGrid.className = mode === 'all'
+            ? 'grid grid-cols-1 xl:grid-cols-2 gap-6 items-start'
+            : 'grid grid-cols-1 max-w-3xl gap-6 items-start';
+        });
+      });
 
       setInterval(pollStatus, 2500);
     })();

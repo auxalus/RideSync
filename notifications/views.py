@@ -22,8 +22,17 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import OTPVerification, StudentUser
 from accounts.rate_limits import login_rate_limited
-from accounts.whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger_gateway_action
-from .email_delivery import EmailCredentialError, encrypt_app_password, send_email
+from accounts.whatsapp_otp import (
+    get_gateway_status,
+    send_whatsapp_otp_detailed,
+    trigger_gateway_action,
+)
+from .email_delivery import (
+    EmailCredentialError,
+    check_smtp_connection,
+    encrypt_app_password,
+    send_email,
+)
 from rides.models import RideBooking, RidePool, Vehicle
 from rides.services import refund_confirmed_booking
 from wallet.models import WalletTransaction
@@ -332,6 +341,18 @@ def superadmin_login_view(request):
     )
 
 
+def _smtp_error_message(exc):
+    """Map SMTP exceptions to safe, actionable diagnostic copy for Superadmin."""
+    if isinstance(exc, EmailCredentialError):
+        return str(exc)
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return (
+            "SMTP rejected the credentials (SMTPAuthenticationError). "
+            "Enable 2-Step Verification and paste a valid 16-character Google App Password."
+        )
+    return f"SMTP connection failed ({exc.__class__.__name__})."
+
+
 @never_cache
 def superadmin_view(request):
     """Hidden /superadmin/ console containing WhatsApp QR and Gmail SMTP config windows."""
@@ -450,45 +471,90 @@ def superadmin_view(request):
                 else:
                     messages.success(request, "WhatsApp OTP delivery disabled.")
 
+        elif action == "check_smtp_connection":
+            checked_at = timezone.localtime().strftime("%d %b %Y, %H:%M:%S")
+            try:
+                ok, detail = check_smtp_connection()
+            except (EmailCredentialError, OSError, smtplib.SMTPException) as exc:
+                ok, detail = False, _smtp_error_message(exc)
+            request.session["superadmin_smtp_check"] = {
+                "ok": ok,
+                "mode": "handshake",
+                "target": getattr(
+                    GmailSMTPConfiguration.objects.filter(pk=1).first(), "sender_email", ""
+                ),
+                "detail": detail,
+                "checked_at": checked_at,
+            }
+            if ok:
+                messages.success(request, detail)
+            else:
+                messages.error(request, detail)
+
         elif action == "test_email_smtp":
+            checked_at = timezone.localtime().strftime("%d %b %Y, %H:%M:%S")
             config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
             if not config or not config.sender_email or not config.encrypted_app_password:
-                messages.error(request, "Save and enable Gmail SMTP settings before sending a test email.")
+                detail = "Save and enable SMTP settings before sending a test email."
+                request.session["superadmin_smtp_check"] = {
+                    "ok": False,
+                    "mode": "email",
+                    "target": "",
+                    "detail": detail,
+                    "checked_at": checked_at,
+                }
+                messages.error(request, detail)
             else:
                 recipient = (request.POST.get("test_recipient") or config.sender_email).strip().lower()
                 try:
                     validate_email(recipient)
                 except ValidationError:
-                    messages.error(request, "Enter a valid recipient email address for the SMTP test.")
+                    detail = "Enter a valid recipient email address for the SMTP test."
+                    request.session["superadmin_smtp_check"] = {
+                        "ok": False,
+                        "mode": "email",
+                        "target": recipient,
+                        "detail": detail,
+                        "checked_at": checked_at,
+                    }
+                    messages.error(request, detail)
                     return redirect("notifications:superadmin")
 
                 error_detail = None
+                test_code = f"{secrets.randbelow(900000) + 100000}"
                 try:
                     sent, _ = send_email(
-                        "RideSync SMTP test",
-                        "Your Gmail SMTP configuration is working.",
+                        "RideSync SMTP Test Check",
+                        f"Your RideSync SMTP configuration is working.\nSample test OTP: {test_code}",
                         recipient,
                     )
-                except EmailCredentialError as exc:
+                except (EmailCredentialError, OSError, smtplib.SMTPException) as exc:
                     sent = 0
-                    error_detail = str(exc)
-                except smtplib.SMTPAuthenticationError:
-                    sent = 0
-                    error_detail = (
-                        "Gmail rejected the login (SMTPAuthenticationError). "
-                        "Enable Google 2-Step Verification and paste a valid 16-character App Password."
-                    )
-                except (OSError, smtplib.SMTPException) as exc:
-                    sent = 0
-                    error_detail = f"SMTP delivery failed ({exc.__class__.__name__})."
+                    error_detail = _smtp_error_message(exc)
 
                 if sent:
+                    detail = (
+                        f"Delivered test email (OTP check #{test_code}) to {recipient} "
+                        f"via {config.smtp_host or 'smtp.gmail.com'}:{config.smtp_port or 587}."
+                    )
+                    request.session["superadmin_smtp_check"] = {
+                        "ok": True,
+                        "mode": "email",
+                        "target": recipient,
+                        "detail": detail,
+                        "checked_at": checked_at,
+                    }
                     messages.success(request, f"Test email sent to {recipient}.")
                 else:
-                    messages.error(
-                        request,
-                        error_detail or "SMTP test failed. Check the Gmail address and Google App Password.",
-                    )
+                    detail = error_detail or "SMTP test failed. Check your host, email, and App Password."
+                    request.session["superadmin_smtp_check"] = {
+                        "ok": False,
+                        "mode": "email",
+                        "target": recipient,
+                        "detail": detail,
+                        "checked_at": checked_at,
+                    }
+                    messages.error(request, detail)
 
         elif action in ("reconnect", "logout"):
             ok, msg = trigger_gateway_action(action)
@@ -498,10 +564,18 @@ def superadmin_view(request):
                 messages.error(request, msg)
 
         elif action == "test_whatsapp_otp":
+            checked_at = timezone.localtime().strftime("%d %b %Y, %H:%M:%S")
             test_phone = (request.POST.get("test_phone") or "").strip()
             digits = "".join(ch for ch in test_phone if ch.isdigit())
-            if len(digits) < 10:
-                messages.error(request, "Enter a valid 10-digit or +91 WhatsApp mobile number.")
+            if len(digits) < 10 or len(digits) > 15:
+                detail = "Enter a valid 10- to 15-digit WhatsApp mobile number (e.g. +91 98450 21890)."
+                request.session["superadmin_wa_check"] = {
+                    "ok": False,
+                    "target": test_phone,
+                    "detail": detail,
+                    "checked_at": checked_at,
+                }
+                messages.error(request, detail)
             else:
                 code = f"{secrets.randbelow(900000) + 100000}"
                 OTPVerification.objects.create(
@@ -511,24 +585,40 @@ def superadmin_view(request):
                     code=make_password(code),
                     expires_at=timezone.now() + timedelta(minutes=10),
                 )
-                delivered, wa_code, wa_error = send_whatsapp_otp(
+                delivered, wa_code, wa_error, meta = send_whatsapp_otp_detailed(
                     test_phone, code, purpose="login"
                 )
                 if delivered:
-                    messages.success(
-                        request, f"Test WhatsApp OTP {code} sent to {test_phone} via Baileys!"
+                    jid = meta.get("jid") or ""
+                    msg_id = meta.get("message_id") or ""
+                    extra = " · ".join(part for part in (jid, msg_id and f"id:{msg_id}") if part)
+                    detail = f"Delivered test OTP {code} to {test_phone} via Baileys" + (
+                        f" ({extra})." if extra else "."
                     )
+                    request.session["superadmin_wa_check"] = {
+                        "ok": True,
+                        "target": test_phone,
+                        "detail": detail,
+                        "checked_at": checked_at,
+                    }
+                    messages.success(request, detail)
                 else:
-                    messages.error(
-                        request,
-                        wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first.",
-                    )
+                    detail = wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first."
+                    request.session["superadmin_wa_check"] = {
+                        "ok": False,
+                        "target": test_phone,
+                        "detail": detail,
+                        "checked_at": checked_at,
+                    }
+                    messages.error(request, detail)
 
         return redirect("notifications:superadmin")
 
     smtp_config = GmailSMTPConfiguration.objects.filter(pk=1).first()
     wa_config = WhatsAppGatewayConfiguration.objects.filter(pk=1).first()
     gateway = get_gateway_status()
+    wa_check = request.session.pop("superadmin_wa_check", None)
+    smtp_check = request.session.pop("superadmin_smtp_check", None)
     return render(
         request,
         "notifications/superadmin.html",
@@ -547,5 +637,7 @@ def superadmin_view(request):
                 (wa_config.gateway_url if wa_config and wa_config.gateway_url else None)
                 or getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100")
             ),
+            "wa_check": wa_check,
+            "smtp_check": smtp_check,
         },
     )

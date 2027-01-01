@@ -310,13 +310,61 @@ class NotificationsAndAdminTests(TestCase):
                 "action": "test_email_smtp",
                 "test_recipient": "ridesync.sender@gmail.com",
             },
+            follow=True,
         )
-        self.assertRedirects(tested, superadmin_url)
-        mock_send_email.assert_called_once_with(
-            "RideSync SMTP test",
-            "Your Gmail SMTP configuration is working.",
-            "ridesync.sender@gmail.com",
+        self.assertEqual(tested.status_code, 200)
+        self.assertEqual(mock_send_email.call_count, 1)
+        self.assertEqual(mock_send_email.call_args.args[0], "RideSync SMTP Test Check")
+        self.assertIn("Sample test OTP:", mock_send_email.call_args.args[1])
+        self.assertEqual(mock_send_email.call_args.args[2], "ridesync.sender@gmail.com")
+        self.assertContains(tested, 'id="smtp-check-result"')
+        self.assertContains(tested, "PASS (EMAIL)")
+
+    @patch(
+        "notifications.views.check_smtp_connection",
+        return_value=(True, "SMTP TLS login succeeded on smtp.gmail.com:587 as ridesync.sender@gmail.com."),
+    )
+    @patch(
+        "notifications.views.send_whatsapp_otp_detailed",
+        return_value=(True, "whatsapp", None, {"jid": "919845021890@s.whatsapp.net", "message_id": "MSG123"}),
+    )
+    @patch(
+        "notifications.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "connected",
+            "qr_data_url": None,
+            "connected_phone": "919845021890",
+            "connected_name": "RideSync WhatsApp",
+            "last_error": None,
+        },
+    )
+    def test_superadmin_test_message_checking_panels(
+        self, _mock_gw, mock_wa_test, mock_smtp_check
+    ):
+        superadmin_url = reverse("notifications:superadmin")
+        self.client.force_login(self.superadmin)
+
+        wa_res = self.client.post(
+            superadmin_url,
+            {"action": "test_whatsapp_otp", "test_phone": "+91 98450 21890"},
+            follow=True,
         )
+        self.assertEqual(wa_res.status_code, 200)
+        self.assertEqual(mock_wa_test.call_count, 1)
+        self.assertContains(wa_res, 'id="wa-check-result"')
+        self.assertContains(wa_res, "919845021890@s.whatsapp.net")
+        self.assertContains(wa_res, "id:MSG123")
+
+        smtp_res = self.client.post(
+            superadmin_url,
+            {"action": "check_smtp_connection"},
+            follow=True,
+        )
+        self.assertEqual(smtp_res.status_code, 200)
+        mock_smtp_check.assert_called_once_with()
+        self.assertContains(smtp_res, 'id="smtp-check-result"')
+        self.assertContains(smtp_res, "PASS (HANDSHAKE)")
 
     @patch("notifications.views.trigger_gateway_action", return_value=(True, "Reconnecting..."))
     @patch(
