@@ -77,19 +77,20 @@ as salted hashes.
 ### Scheduled ride reminders
 
 RideSync creates an in-app notification for both confirmed ride participants
-30 minutes before departure and sends the same reminder to each participant's
-verified WhatsApp number through the linked Baileys gateway. The reminder
-worker is separate from Django's web server. For local development, run it in
-another terminal:
+30 minutes before departure. All new user-facing notifications—including
+booking, cancellation, wallet, and admin verification decisions—are also
+queued as separate WhatsApp messages for verified phone numbers. Failed
+WhatsApp deliveries are retried up to five times. The worker is separate from
+Django's web server. For local development, run it in another terminal:
 
 ```bash
 python manage.py send_ride_reminders --loop
 ```
 
 For deployments, run `python manage.py send_ride_reminders` from a scheduler
-once per minute. In-app notifications are created once per participant;
-WhatsApp failures are recorded and retried while the ride is still upcoming.
-The gateway must be running, linked, and configured with the shared token.
+once per minute. In-app ride reminders are created once per participant, and
+the worker delivers all queued WhatsApp notifications. The gateway must be
+running, linked, and configured with the shared token.
 
 ### Mapbox maps setup
 

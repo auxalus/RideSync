@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import StudentUser
-from notifications.models import ComplaintReport, Notification
+from notifications.models import ComplaintReport, Notification, WhatsAppDelivery
 from rides.models import RideBooking, RideFeedback, RidePool, RideReminder, Vehicle
 from wallet.models import CampusPass, WalletAccount
 
@@ -365,7 +365,7 @@ class RidesWorkflowTests(TestCase):
         self.assertFalse(RideFeedback.objects.exists())
 
     @patch(
-        "rides.management.commands.send_ride_reminders.send_whatsapp_message",
+        "notifications.services.send_whatsapp_message",
         side_effect=[(False, "gateway temporarily offline"), (True, None), (True, None)],
     )
     def test_scheduled_ride_reminders_notify_both_participants_and_retry_whatsapp(self, send):
@@ -390,7 +390,10 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(Notification.objects.filter(user__in=[self.rider, self.host]).count(), 2)
         self.assertEqual(RideReminder.objects.filter(booking=booking).count(), 2)
         self.assertEqual(
-            RideReminder.objects.filter(booking=booking, whatsapp_status="failed").count(),
+            WhatsAppDelivery.objects.filter(
+                notification__ride_reminder__booking=booking,
+                status="failed",
+            ).count(),
             1,
         )
         self.assertEqual(send.call_count, 2)
@@ -400,7 +403,10 @@ class RidesWorkflowTests(TestCase):
 
         self.assertEqual(Notification.objects.filter(user__in=[self.rider, self.host]).count(), 2)
         self.assertEqual(
-            RideReminder.objects.filter(booking=booking, whatsapp_status="sent").count(),
+            WhatsAppDelivery.objects.filter(
+                notification__ride_reminder__booking=booking,
+                status="sent",
+            ).count(),
             2,
         )
         self.assertEqual(send.call_count, 3)

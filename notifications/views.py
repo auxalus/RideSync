@@ -36,6 +36,7 @@ from .email_delivery import (
 from rides.models import RideBooking, RidePool, Vehicle
 from rides.services import refund_confirmed_booking
 from wallet.models import WalletTransaction
+from .services import create_user_notification
 from .models import (
     ComplaintReport,
     GmailSMTPConfiguration,
@@ -104,7 +105,7 @@ def submit_report_view(request):
         category=category,
         description=description,
     )
-    Notification.objects.create(
+    create_user_notification(
         user=request.user,
         category="alert",
         title="Safety report logged",
@@ -151,7 +152,7 @@ def admin_console_view(request):
             if decision in ("verified", "rejected", "pending"):
                 student.verification_status = decision
                 student.save(update_fields=["verification_status"])
-                Notification.objects.create(
+                create_user_notification(
                     user=student,
                     category="verification",
                     title=f"Student ID {decision}",
@@ -168,7 +169,7 @@ def admin_console_view(request):
                 student.is_active = not student.is_active
                 student.save(update_fields=["is_active"])
                 state_lbl = "reactivated" if student.is_active else "suspended"
-                Notification.objects.create(
+                create_user_notification(
                     user=student,
                     category="alert",
                     title=f"Account {state_lbl}",
@@ -203,7 +204,7 @@ def admin_console_view(request):
                     )
                     toast_msg = f"{vehicle.plate_number} marked as {decision}."
                 vehicle.save(update_fields=["verification_status", "rejection_reason", "updated_at"])
-                Notification.objects.create(
+                create_user_notification(
                     user=vehicle.owner,
                     category="verification",
                     title=notif_title,
@@ -233,7 +234,7 @@ def admin_console_view(request):
                                 refund_confirmed_booking(
                                     b, f"Admin cancelled refund · {b.pickup_point}"
                                 )
-                            Notification.objects.create(
+                            create_user_notification(
                                 user=b.rider,
                                 category="alert",
                                 title="Ride cancelled by Campus Admin",

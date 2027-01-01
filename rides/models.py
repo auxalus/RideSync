@@ -209,14 +209,7 @@ class RideBooking(models.Model):
 
 
 class RideReminder(models.Model):
-    """Idempotent in-app reminder and retryable WhatsApp delivery for one participant."""
-
-    WHATSAPP_STATUS_CHOICES = [
-        ("pending", "Pending"),
-        ("sending", "Sending"),
-        ("sent", "Sent"),
-        ("failed", "Failed"),
-    ]
+    """Idempotency marker linking a scheduled ride reminder to its notification."""
 
     booking = models.ForeignKey(
         RideBooking,
@@ -228,15 +221,13 @@ class RideReminder(models.Model):
         on_delete=models.CASCADE,
         related_name="ride_reminders",
     )
-    whatsapp_status = models.CharField(
-        max_length=12,
-        choices=WHATSAPP_STATUS_CHOICES,
-        default="pending",
+    notification = models.OneToOneField(
+        "notifications.Notification",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="ride_reminder",
     )
-    whatsapp_attempts = models.PositiveSmallIntegerField(default=0)
-    whatsapp_last_attempt_at = models.DateTimeField(null=True, blank=True)
-    whatsapp_sent_at = models.DateTimeField(null=True, blank=True)
-    whatsapp_error = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -246,12 +237,9 @@ class RideReminder(models.Model):
                 name="unique_ride_reminder_per_participant",
             )
         ]
-        indexes = [
-            models.Index(fields=("whatsapp_status", "whatsapp_last_attempt_at"))
-        ]
 
     def __str__(self):
-        return f"Ride reminder for {self.recipient.short_name} ({self.whatsapp_status})"
+        return f"Ride reminder for {self.recipient.short_name}"
 
 
 class RideFeedback(models.Model):

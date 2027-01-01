@@ -11,8 +11,10 @@ from notifications.models import (
     ComplaintReport,
     GmailSMTPConfiguration,
     Notification,
+    WhatsAppDelivery,
     WhatsAppGatewayConfiguration,
 )
+from notifications.services import dispatch_pending_whatsapp_notifications
 from rides.models import RideBooking, RidePool, Vehicle
 
 
@@ -236,6 +238,53 @@ class NotificationsAndAdminTests(TestCase):
         self.assertEqual(invalid_category.status_code, 302)
         self.assertEqual(invalid_category["Location"], reverse("rides:commutes"))
         self.assertFalse(ComplaintReport.objects.exists())
+
+    @patch("notifications.services.send_whatsapp_message", return_value=(True, None))
+    def test_admin_verification_decisions_send_separate_whatsapp_messages(self, send):
+        self.student.phone = "+919876543210"
+        self.student.mobile_verified = True
+        self.student.save(update_fields=["phone", "mobile_verified"])
+        self.client.force_login(self.staff)
+
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": self.student.pk,
+                "decision": "verified",
+                "section": "students",
+            },
+        )
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_vehicle",
+                "vehicle_id": self.vehicle.pk,
+                "decision": "rejected",
+                "rejection_reason": "Upload a clearer registration document.",
+                "section": "vehicles",
+            },
+        )
+
+        deliveries = WhatsAppDelivery.objects.filter(
+            notification__user=self.student
+        ).order_by("pk")
+        self.assertEqual(deliveries.count(), 2)
+        self.assertEqual(dispatch_pending_whatsapp_notifications(), {"sent": 2, "failed": 0})
+
+        self.assertEqual(send.call_count, 2)
+        messages = [call.args[1] for call in send.call_args_list]
+        self.assertIn("Student ID verified", messages[0])
+        self.assertIn("Verified Student", messages[0])
+        self.assertIn("Vehicle MH-14-AB-2290 rejected", messages[1])
+        self.assertIn("Upload a clearer registration document.", messages[1])
+        self.assertEqual(
+            WhatsAppDelivery.objects.filter(
+                notification__user=self.student,
+                status="sent",
+            ).count(),
+            2,
+        )
 
     @patch("notifications.views.send_email", return_value=(1, "smtp"))
     @patch(

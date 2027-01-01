@@ -31,6 +31,35 @@ class Notification(models.Model):
         return f"{self.user.short_name}: {self.title}"
 
 
+class WhatsAppDelivery(models.Model):
+    """Retryable WhatsApp outbox entry for one in-app notification."""
+
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("sending", "Sending"),
+        ("sent", "Sent"),
+        ("failed", "Failed"),
+    ]
+
+    notification = models.OneToOneField(
+        Notification,
+        on_delete=models.CASCADE,
+        related_name="whatsapp_delivery",
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("status", "last_attempt_at"))]
+
+    def __str__(self):
+        return f"WhatsApp delivery for notification {self.notification_id} ({self.status})"
+
+
 class ComplaintReport(models.Model):
     """Safety, helmet, fare, or conduct reports handled by RideSync Admin."""
 

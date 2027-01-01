@@ -21,8 +21,8 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
 from ridesync_project.http_security import safe_redirect_target
-from notifications.models import Notification
 from notifications.email_delivery import EmailCredentialError, send_email
+from notifications.services import create_user_notification
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .rate_limits import login_rate_limited, rate_limit_api
@@ -80,7 +80,7 @@ def _ensure_student_wallet_and_welcome(user):
             rides_remaining=3,
             is_active=True,
         )
-        Notification.objects.create(
+        create_user_notification(
             user=user,
             category="verification",
             title="Student account verified",

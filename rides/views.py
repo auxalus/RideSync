@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from notifications.models import Notification
+from notifications.services import create_user_notification
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from ridesync_project.http_security import safe_redirect_target
 from .models import RideBooking, RideFeedback, RidePool, Vehicle
@@ -459,7 +459,7 @@ def host_route_view(request):
             status=status,
         )
 
-    Notification.objects.create(
+    create_user_notification(
         user=user,
         category="booking",
         title="Host ride published" if mode == "create" else "Host route updated",
@@ -514,7 +514,7 @@ def manage_host_pool_view(request, pool_id):
                 b.save(update_fields=["status"])
                 if was_confirmed:
                     refund_confirmed_booking(b, f"Host cancelled refund · {b.pickup_point}")
-                Notification.objects.create(
+                create_user_notification(
                     user=b.rider,
                     category="alert",
                     title="Hosted ride cancelled",
@@ -658,14 +658,14 @@ def join_pool_view(request, pool_id):
         pool.available_seats -= 1
         pool.save(update_fields=["available_seats"])
 
-        Notification.objects.create(
+        create_user_notification(
             user=user,
             category="booking",
             title=f"Boarding PIN {pin} confirmed",
             message=f"{pool.host.display_name} ({pool.vehicle.make_model if pool.vehicle else 'Bike'}) · {pickup} → {drop}.",
             link_url="/commutes/",
         )
-        Notification.objects.create(
+        create_user_notification(
             user=pool.host,
             category="booking",
             title=f"New pillion joined · PIN {pin}",
@@ -796,7 +796,7 @@ def respond_pillion_request(request, booking_id):
                 amount=booking.fare_amount,
                 balance_after=host_wallet.balance,
             )
-            Notification.objects.create(
+            create_user_notification(
                 user=booking.rider,
                 category="booking",
                 title=f"Pillion accepted · PIN {booking.boarding_pin}",
@@ -807,7 +807,7 @@ def respond_pillion_request(request, booking_id):
         else:
             booking.status = "declined"
             booking.save(update_fields=["status"])
-            Notification.objects.create(
+            create_user_notification(
                 user=booking.rider,
                 category="alert",
                 title="Pillion request declined",
@@ -897,7 +897,7 @@ def cancel_booking_view(request, booking_id):
                 booking.pool.available_seats += 1
                 booking.pool.save(update_fields=["available_seats"])
                 refund_confirmed_booking(booking, f"Ride cancelled refund · {booking.pickup_point}")
-            Notification.objects.create(
+            create_user_notification(
                 user=pool.host,
                 category="alert",
                 title="Rider cancelled booking",
@@ -941,7 +941,7 @@ def complete_booking_view(request, booking_id):
                     update_fields=["total_pools", "green_streak_days", "co2_saved_kg"]
                 )
 
-            Notification.objects.create(
+            create_user_notification(
                 user=booking.rider,
                 category="booking",
                 title="Ride completed! Rate your host",
@@ -992,7 +992,7 @@ def submit_feedback_view(request, booking_id):
         reviewee.rating_avg = Decimal(str(round(avg, 2)))
         reviewee.save(update_fields=["rating_avg"])
 
-    Notification.objects.create(
+    create_user_notification(
         user=reviewee,
         category="alert",
         title=f"New {rating}★ ride review",
@@ -1065,7 +1065,7 @@ def garage_view(request):
                     spare_helmet_ready=target_vehicle.spare_helmet_verified,
                 )
 
-            Notification.objects.create(
+            create_user_notification(
                 user=user,
                 category="verification",
                 title="New vehicle submitted" if action == "add_vehicle" else "Vehicle & license updated",
