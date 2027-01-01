@@ -217,6 +217,7 @@ def _post_login_destination(user, login_role=""):
     return "rides:dashboard"
 
 
+@never_cache
 def login_register_view(request):
     """Unified Sign-In & OTP Student Registration view."""
     if request.user.is_authenticated:
@@ -775,13 +776,29 @@ def verify_otp_api(request):
     return JsonResponse({"ok": True, "message": "OTP verified successfully."})
 
 
+@never_cache
 @require_POST
 def logout_view(request):
     logout(request)
-    return redirect("accounts:login")
+    response = redirect("accounts:login")
+    response.delete_cookie(
+        settings.SESSION_COOKIE_NAME,
+        path=settings.SESSION_COOKIE_PATH,
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+    response["Clear-Site-Data"] = '"cookies", "storage", "cache"'
+    return response
+
+
+@never_cache
+def session_status_api(request):
+    """Return minimal uncached authentication status for history/bfcache guards."""
+    return JsonResponse({"authenticated": bool(request.user.is_authenticated)})
 
 
 @login_required
+@never_cache
 def profile_view(request):
     """Student profile, campus verification status, and SOS emergency settings."""
     user = request.user

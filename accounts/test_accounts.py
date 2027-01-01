@@ -3,6 +3,7 @@ import re
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend as LocmemEmailBackend
 from django.contrib.auth.hashers import check_password, make_password
@@ -856,3 +857,92 @@ class BaileysWhatsAppOTPTests(TestCase):
         recon = self.client.post(reverse("accounts:whatsapp_reconnect"))
         self.assertEqual(recon.status_code, 200)
         mock_action.assert_called_once_with("reconnect")
+
+
+class LogoutSessionHardeningTests(TestCase):
+    def setUp(self):
+        self.student = StudentUser.objects.create_user(
+            username="logout_guard_student",
+            email="logout.guard@imcc.edu.in",
+            phone="+919822001122",
+            password="StrongPassword123!",
+        )
+        self.admin_user = StudentUser.objects.create_user(
+            username="logout_guard_admin",
+            email="admin.guard@ridesync.edu.in",
+            password="StrongPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+
+    def _assert_no_cache_headers(self, response):
+        cache_control = response.headers.get("Cache-Control", "")
+        for directive in ("no-store", "no-cache", "must-revalidate", "private"):
+            self.assertIn(directive, cache_control)
+        self.assertEqual(response.headers.get("Pragma"), "no-cache")
+        self.assertIn("Cookie", response.headers.get("Vary", ""))
+
+    def test_logout_prevents_session_reuse_and_caching_on_student_pages(self):
+        self.client.force_login(self.student)
+        pre_logout_session_key = self.client.session.session_key
+
+        for route in ("rides:dashboard", "rides:explore", "accounts:profile", "wallet:wallet"):
+            res = self.client.get(reverse(route))
+            self.assertEqual(res.status_code, 200)
+            self._assert_no_cache_headers(res)
+            self.assertContains(res, 'meta name="ridesync-auth" content="authenticated"')
+
+        status_before = self.client.get(reverse("accounts:session_status"))
+        self._assert_no_cache_headers(status_before)
+        self.assertTrue(status_before.json()["authenticated"])
+
+        logout_res = self.client.post(reverse("accounts:logout"))
+        self.assertEqual(logout_res.status_code, 302)
+        self.assertEqual(logout_res["Location"], reverse("accounts:login"))
+        self._assert_no_cache_headers(logout_res)
+        self.assertIn('"cache"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertIn('"cookies"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertIn('"storage"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertEqual(logout_res.cookies[settings.SESSION_COOKIE_NAME].value, "")
+
+        status_after = self.client.get(reverse("accounts:session_status"))
+        self._assert_no_cache_headers(status_after)
+        self.assertFalse(status_after.json()["authenticated"])
+
+        # Attempting to revisit protected pages after logout redirects back to login
+        for route in ("rides:dashboard", "rides:explore", "accounts:profile", "wallet:wallet"):
+            back_res = self.client.get(reverse(route))
+            self.assertEqual(back_res.status_code, 302)
+            self.assertTrue(back_res["Location"].startswith(reverse("accounts:login")))
+            self._assert_no_cache_headers(back_res)
+
+        # Replaying the pre-logout session cookie directly cannot revive authentication
+        stale_client = Client()
+        stale_client.cookies[settings.SESSION_COOKIE_NAME] = pre_logout_session_key
+        replay_res = stale_client.get(reverse("rides:dashboard"))
+        self.assertEqual(replay_res.status_code, 302)
+        self.assertTrue(replay_res["Location"].startswith(reverse("accounts:login")))
+        self.assertFalse(stale_client.get(reverse("accounts:session_status")).json()["authenticated"])
+
+    def test_logout_blocks_back_navigation_into_admin_and_superadmin(self):
+        self.client.force_login(self.admin_user)
+        admin_res = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_res.status_code, 200)
+        self._assert_no_cache_headers(admin_res)
+        self.assertContains(admin_res, 'meta name="ridesync-auth" content="authenticated"')
+
+        sa_res = self.client.get(reverse("notifications:superadmin"))
+        self.assertEqual(sa_res.status_code, 200)
+        self._assert_no_cache_headers(sa_res)
+        self.assertContains(sa_res, 'meta name="ridesync-auth" content="authenticated"')
+        self.assertContains(sa_res, "ridesync.js")
+
+        self.client.post(reverse("accounts:logout"))
+
+        admin_after = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_after.status_code, 302)
+        self.assertTrue(admin_after["Location"].startswith(reverse("accounts:login")))
+
+        sa_after = self.client.get(reverse("notifications:superadmin"))
+        self.assertRedirects(sa_after, reverse("notifications:superadmin_login"))
+
