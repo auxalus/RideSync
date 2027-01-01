@@ -154,13 +154,17 @@ async function selectSuggestion(input, state, suggestion) {
       coordinates.length < 2 ||
       !coordinates.slice(0, 2).every(Number.isFinite)
     ) {
-      throw new Error("Mapbox did not return usable coordinates for this place.");
+      throw new Error(
+        "Mapbox did not return usable coordinates for this place.",
+      );
     }
 
     selectedCoordinates.set(input, coordinates.slice(0, 2));
     state.sessionToken = null;
     hideSuggestions(input, state);
-    input.dispatchEvent(new Event("ridesync:location-selected", { bubbles: true }));
+    input.dispatchEvent(
+      new Event("ridesync:location-selected", { bubbles: true }),
+    );
   } catch (error) {
     if (error.name === "AbortError" || requestId !== state.requestId) return;
     console.error("Mapbox location lookup failed.", error);
@@ -224,7 +228,9 @@ function initializeLocationInput(input) {
     if (query.length < 3) {
       state.sessionToken = null;
       hideSuggestions(input, state);
-      input.dispatchEvent(new Event("ridesync:location-changed", { bubbles: true }));
+      input.dispatchEvent(
+        new Event("ridesync:location-changed", { bubbles: true }),
+      );
       return;
     }
     state.sessionToken ||= createSessionToken();
@@ -232,7 +238,9 @@ function initializeLocationInput(input) {
       () => loadSuggestions(input, state, query, requestId),
       250,
     );
-    input.dispatchEvent(new Event("ridesync:location-changed", { bubbles: true }));
+    input.dispatchEvent(
+      new Event("ridesync:location-changed", { bubbles: true }),
+    );
   });
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" && !state.list.hidden) {
@@ -258,20 +266,20 @@ function clearRoute(state) {
 }
 
 function formatRouteSummary(route) {
-  const distance =
-    Number.isFinite(route.distance)
-      ? `${(route.distance / 1000).toFixed(1)} km`
-      : "distance unavailable";
-  const duration =
-    Number.isFinite(route.duration)
-      ? `${Math.max(1, Math.round(route.duration / 60))} min`
-      : "ETA unavailable";
+  const distance = Number.isFinite(route.distance)
+    ? `${(route.distance / 1000).toFixed(1)} km`
+    : "distance unavailable";
+  const duration = Number.isFinite(route.duration)
+    ? `${Math.max(1, Math.round(route.duration / 60))} min`
+    : "ETA unavailable";
   return `Driving-profile estimate · ${distance} · ${duration}`;
 }
 
 async function previewRoute(form) {
   const state = mapStates.get(form.dataset.routePreviewMap);
-  const originInput = form.querySelector('[data-mapbox-location-role="origin"]');
+  const originInput = form.querySelector(
+    '[data-mapbox-location-role="origin"]',
+  );
   const destinationInput = form.querySelector(
     '[data-mapbox-location-role="destination"]',
   );
@@ -312,7 +320,8 @@ async function previewRoute(form) {
     const route = payload.routes?.[0];
     if (!route?.geometry?.coordinates?.length) {
       state.lastRouteKey = "";
-      state.status.textContent = "Mapbox could not find a road route for those places.";
+      state.status.textContent =
+        "Mapbox could not find a road route for those places.";
       return;
     }
 
@@ -399,7 +408,9 @@ function initializeMapboxMap(element) {
       if (element.id === "ride-map") {
         element.classList.add("hidden");
         document.getElementById("pune-gmap-svg")?.removeAttribute("hidden");
-        document.getElementById("legacy-map-controls")?.classList.remove("hidden");
+        document
+          .getElementById("legacy-map-controls")
+          ?.classList.remove("hidden");
       }
     }
     if (state.status) {
@@ -435,31 +446,37 @@ if (accessToken && (mapElements.length || locationInputs.length)) {
       mapElements.forEach(initializeMapboxMap);
       locationInputs.forEach(initializeLocationInput);
 
-      document.querySelectorAll("form[data-route-preview-map]").forEach((form) => {
-        form.addEventListener("ridesync:location-selected", () =>
-          scheduleRoutePreview(form),
-        );
-        form.addEventListener("ridesync:location-changed", () =>
-          scheduleRoutePreview(form),
-        );
-        form.addEventListener("ridesync:locations-swapped", () => {
-          const [origin, destination] = form.querySelectorAll(
-            '[data-mapbox-location-role]',
+      document
+        .querySelectorAll("form[data-route-preview-map]")
+        .forEach((form) => {
+          form.addEventListener("ridesync:location-selected", () =>
+            scheduleRoutePreview(form),
           );
-          const originCoordinates = selectedCoordinates.get(origin);
-          const destinationCoordinates = selectedCoordinates.get(destination);
-          selectedCoordinates.delete(origin);
-          selectedCoordinates.delete(destination);
-          if (destinationCoordinates) selectedCoordinates.set(origin, destinationCoordinates);
-          if (originCoordinates) selectedCoordinates.set(destination, originCoordinates);
-          scheduleRoutePreview(form);
+          form.addEventListener("ridesync:location-changed", () =>
+            scheduleRoutePreview(form),
+          );
+          form.addEventListener("ridesync:locations-swapped", () => {
+            const [origin, destination] = form.querySelectorAll(
+              "[data-mapbox-location-role]",
+            );
+            const originCoordinates = selectedCoordinates.get(origin);
+            const destinationCoordinates = selectedCoordinates.get(destination);
+            selectedCoordinates.delete(origin);
+            selectedCoordinates.delete(destination);
+            if (destinationCoordinates)
+              selectedCoordinates.set(origin, destinationCoordinates);
+            if (originCoordinates)
+              selectedCoordinates.set(destination, originCoordinates);
+            scheduleRoutePreview(form);
+          });
         });
-      });
     })
     .catch((error) => {
       console.error("Mapbox initialization failed.", error);
       document.getElementById("pune-gmap-svg")?.removeAttribute("hidden");
-      document.getElementById("legacy-map-controls")?.classList.remove("hidden");
+      document
+        .getElementById("legacy-map-controls")
+        ?.classList.remove("hidden");
       setMapStatus(
         "Mapbox could not initialize. Check the public token and browser restrictions.",
       );
