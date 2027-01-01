@@ -21,6 +21,23 @@
 {% endblock %}
 
 {% block content %}
+{% if started_active_booking %}
+<section id="started-ride-banner" role="status" class="rounded-xl bg-light-secondary-container border border-park-green/35 px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-light-on-secondary-container">
+  <div class="flex items-center gap-3 min-w-0">
+    <span class="w-10 h-10 rounded-full bg-park-green text-white flex items-center justify-center shrink-0">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">map</span>
+    </span>
+    <div class="min-w-0">
+      <p class="font-title text-title-md">Ride in progress · {{ started_active_booking.pool.host.display_name }}</p>
+      <p class="font-body text-body-sm truncate">{{ started_active_booking.pickup_point }} → {{ started_active_booking.drop_point }}</p>
+    </div>
+  </div>
+  <a href="{% url 'rides:commutes' %}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md hover:bg-light-primary transition-colors shrink-0">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">location_on</span>
+    <span>Open live ride map</span>
+  </a>
+</section>
+{% endif %}
 <!-- Welcome & Quick Actions Strip -->
 <section class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-light-on-primary">
   <div class="flex items-center gap-3">

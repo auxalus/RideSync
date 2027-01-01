@@ -743,3 +743,49 @@ class RidesWorkflowTests(TestCase):
             ).status_code,
             404,
         )
+
+    def test_started_ride_auto_opens_manual_reload_map_until_cancelled(self):
+        self.pool.available_seats = 0
+        self.pool.save(update_fields=["available_seats"])
+        booking = RideBooking.objects.create(
+            pool=self.pool,
+            rider=self.rider,
+            pickup_point="FC Road",
+            drop_point="Hinjawadi Phase 1",
+            boarding_pin="4321",
+            status="confirmed",
+            fare_amount=42,
+            rider_lat=18.5044,
+            rider_lng=73.8178,
+            rider_location_updated_at=timezone.now(),
+        )
+
+        # Before ride starts, map screen does not auto-open
+        self.client.force_login(self.rider)
+        before_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertNotContains(before_commutes, 'data-auto-open-ride-map="true"')
+        before_dash = self.client.get(reverse("rides:dashboard"))
+        self.assertNotContains(before_dash, 'id="started-ride-banner"')
+
+        # Once host verifies PIN and starts the ride, passenger gets default live map screen
+        self.client.force_login(self.host)
+        start_res = self.client.post(
+            reverse("rides:start_booking", args=[booking.id]),
+            {"boarding_pin": "4321"},
+        )
+        self.assertRedirects(start_res, reverse("rides:commutes"))
+
+        self.client.force_login(self.rider)
+        active_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertContains(active_commutes, 'data-auto-open-ride-map="true"')
+        self.assertContains(active_commutes, "Reload map")
+        self.assertContains(active_commutes, 'id="rl-cancel-btn"')
+        active_dash = self.client.get(reverse("rides:dashboard"))
+        self.assertContains(active_dash, 'id="started-ride-banner"')
+
+        # After passenger cancels the ride, default live map screen clears
+        self.client.post(reverse("rides:cancel_booking", args=[booking.id]))
+        after_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertNotContains(after_commutes, 'data-auto-open-ride-map="true"')
+        after_dash = self.client.get(reverse("rides:dashboard"))
+        self.assertNotContains(after_dash, 'id="started-ride-banner"')

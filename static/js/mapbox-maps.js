@@ -828,7 +828,7 @@ function initializeMapboxMap(element) {
 
   const geolocateControl = new window.mapboxgl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true, timeout: 10000 },
-    trackUserLocation: true,
+    trackUserLocation: false,
     showUserHeading: false,
     showAccuracyCircle: false,
   });
@@ -1049,17 +1049,6 @@ function initRiderLocationSharing() {
   };
 
   shareBtn.addEventListener("click", () => pushLocation(true));
-
-  if (navigator.permissions?.query) {
-    navigator.permissions
-      .query({ name: "geolocation" })
-      .then((perm) => {
-        if (perm.state === "granted") {
-          pushLocation(false);
-        }
-      })
-      .catch(() => {});
-  }
 }
 
 function initRiderLocationModal() {
@@ -1076,6 +1065,7 @@ function initRiderLocationModal() {
   const mapEl = document.getElementById("rider-check-map");
   const fallbackEl = document.getElementById("rider-check-fallback");
   const refreshBtn = document.getElementById("rl-refresh-btn");
+  const cancelBtn = document.getElementById("rl-cancel-btn");
 
   let activeRequest = null;
   let modalMap = null;
@@ -1123,9 +1113,10 @@ function initRiderLocationModal() {
     return modalMap;
   }
 
-  async function refreshModal() {
+  async function refreshModal({ fetchFreshHostGps = false } = {}) {
     if (!activeRequest) return;
-    const { url, riderName, pickupPoint } = activeRequest;
+    const { url, riderName, pickupPoint, cancelUrl, cancelRoute } =
+      activeRequest;
     subtitleEl.textContent = `${riderName} · Pickup: ${pickupPoint}`;
     distValEl.textContent = "Checking…";
     distSubEl.textContent = "Fetching device GPS and rider location…";
@@ -1134,10 +1125,20 @@ function initRiderLocationModal() {
     statusEl.textContent = "";
     refreshBtn.disabled = true;
 
+    if (cancelBtn) {
+      if (cancelUrl) {
+        cancelBtn.hidden = false;
+        cancelBtn.dataset.cancelUrl = cancelUrl;
+        cancelBtn.dataset.cancelRoute = cancelRoute || pickupPoint;
+      } else {
+        cancelBtn.hidden = true;
+      }
+    }
+
     let hostPos = lastDevicePosition;
-    if ("geolocation" in navigator) {
+    if ((fetchFreshHostGps || !hostPos) && "geolocation" in navigator) {
       try {
-        const pos = await getCurrentBrowserPosition(false);
+        const pos = await getCurrentBrowserPosition(fetchFreshHostGps);
         hostPos = {
           lat: Number(pos.coords.latitude.toFixed(6)),
           lng: Number(pos.coords.longitude.toFixed(6)),
@@ -1288,8 +1289,8 @@ function initRiderLocationModal() {
           }
         }
         statusEl.textContent = hostPos
-          ? `Rider ${data.rider_name} is ${distValEl.textContent} (${sourceText}).`
-          : `Showing ${data.rider_name} at ${addrValEl.textContent}. Allow location access to measure distance.`;
+          ? `Rider ${data.rider_name} is ${distValEl.textContent} (${sourceText}). Tap Reload map to update.`
+          : `Showing ${data.rider_name} at ${addrValEl.textContent}. Allow location access and tap Reload map to update distance.`;
       } else {
         addrValEl.textContent = data.pickup_point || "Unavailable";
         srcSubEl.textContent = "Rider has not shared GPS coordinates yet";
@@ -1308,19 +1309,51 @@ function initRiderLocationModal() {
     }
   }
 
-  document.querySelectorAll(".open-rider-location-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activeRequest = {
-        url: btn.dataset.checkRiderUrl,
-        riderName: btn.dataset.riderName || "Rider",
-        pickupPoint: btn.dataset.riderPickup || "",
-      };
+  const openForButton = (btn, { fetchFreshHostGps = false } = {}) => {
+    activeRequest = {
+      url: btn.dataset.checkRiderUrl,
+      riderName: btn.dataset.riderName || "Rider",
+      pickupPoint: btn.dataset.riderPickup || "",
+      cancelUrl: btn.dataset.cancelUrl || "",
+      cancelRoute: btn.dataset.cancelRoute || "",
+    };
+    if (!dialog.open) {
       dialog.showModal();
-      refreshModal();
-    });
+    }
+    refreshModal({ fetchFreshHostGps });
+  };
+
+  document.querySelectorAll(".open-rider-location-btn").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      openForButton(btn, { fetchFreshHostGps: false }),
+    );
   });
 
-  refreshBtn?.addEventListener("click", () => refreshModal());
+  cancelBtn?.addEventListener("click", () => {
+    const cancelDlg = document.getElementById("cancel-booking-dialog");
+    const cancelForm = document.getElementById("cancel-booking-form");
+    const cancelDesc = document.getElementById("cancel-booking-desc");
+    if (cancelDlg && cancelForm && cancelBtn.dataset.cancelUrl) {
+      cancelForm.action = cancelBtn.dataset.cancelUrl;
+      if (cancelDesc) {
+        cancelDesc.textContent = `Cancel ride "${cancelBtn.dataset.cancelRoute}"? Your seat reopens and your split fare is refunded.`;
+      }
+      dialog.close();
+      cancelDlg.showModal();
+    }
+  });
+
+  refreshBtn?.addEventListener("click", () =>
+    refreshModal({ fetchFreshHostGps: true }),
+  );
+
+  // Default screen for passengers as soon as the ride has started (until cancelled/completed)
+  const autoOpenBtn = document.querySelector(
+    '[data-auto-open-ride-map="true"]',
+  );
+  if (autoOpenBtn) {
+    openForButton(autoOpenBtn, { fetchFreshHostGps: false });
+  }
 }
 
 window.RideSyncMaps = {

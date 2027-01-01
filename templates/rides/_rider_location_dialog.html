@@ -45,11 +45,14 @@
     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
       <button type="button" id="rl-refresh-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50">
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
-        <span>Refresh location &amp; distance</span>
+        <span>Reload map</span>
       </button>
-      <form method="dialog">
-        <button type="submit" autofocus class="px-5 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road">Done</button>
-      </form>
+      <div class="flex items-center gap-2">
+        <button type="button" id="rl-cancel-btn" hidden class="px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">Cancel ride</button>
+        <form method="dialog">
+          <button type="submit" autofocus class="px-5 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road">Done</button>
+        </form>
+      </div>
     </div>
   </div>
 </dialog>

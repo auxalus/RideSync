@@ -50,6 +50,17 @@
         Share live ETA
       </button>
       {% if active_booking.started_at %}
+        <button type="button" id="open-active-ride-map-btn"
+          data-check-rider-url="{% url 'rides:rider_location' active_booking.id %}"
+          data-rider-name="{{ active_booking.rider.display_name }}"
+          data-rider-pickup="{{ active_booking.pickup_point }}"
+          data-auto-open-ride-map="true"
+          data-cancel-url="{% url 'rides:cancel_booking' active_booking.id %}"
+          data-cancel-route="{{ active_booking.pickup_point }} → {{ active_booking.drop_point }}"
+          class="open-rider-location-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">map</span>
+          <span>Open live ride map</span>
+        </button>
         <form method="POST" action="{% url 'rides:complete_booking' active_booking.id %}">
           {% csrf_token %}
           <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">

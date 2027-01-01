@@ -175,6 +175,12 @@ def dashboard_view(request):
         .filter(pool__host=user, status="confirmed")
         .order_by("pool__departure_time")
     )
+    started_active_booking = (
+        RideBooking.objects.select_related("pool", "pool__host")
+        .filter(rider=user, status="confirmed", started_at__isnull=False)
+        .order_by("-started_at")
+        .first()
+    )
 
     wallet = _ensure_wallet(user)
     active_pass = CampusPass.objects.filter(user=user, is_active=True).first()
@@ -283,6 +289,7 @@ def dashboard_view(request):
             "published_pools": published_pools,
             "incoming_requests": incoming_requests,
             "hosted_confirmed": hosted_confirmed,
+            "started_active_booking": started_active_booking,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
             "has_verified_vehicle": has_verified_vehicle,
@@ -969,6 +976,7 @@ def commutes_view(request):
         {
             "active_nav": "trips",
             "active_booking": active_booking,
+            "has_started_active_booking": bool(active_booking and active_booking.started_at),
             "scheduled_bookings": scheduled_bookings,
             "hosted_upcoming": hosted_upcoming,
             "history_bookings": history_bookings,
