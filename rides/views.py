@@ -1124,19 +1124,44 @@ def booking_rider_location_view(request, booking_id):
         host_lat, host_lng = _parse_optional_coordinate(
             request.GET.get("host_lat"), request.GET.get("host_lng")
         )
+        viewer_rider_lat, viewer_rider_lng = _parse_optional_coordinate(
+            request.GET.get("rider_lat"), request.GET.get("rider_lng")
+        )
     except ValueError:
         return JsonResponse({"ok": False, "error": "Invalid host coordinates."}, status=400)
 
+    is_host = request.user.id == booking.pool.host_id
+    is_rider = request.user.id == booking.rider_id
+
+    # Persist the caller's own fresh device GPS automatically so both sides see real-time positions
+    if is_host and host_lat is not None and host_lng is not None:
+        booking.host_lat = host_lat
+        booking.host_lng = host_lng
+        booking.host_location_updated_at = timezone.now()
+        booking.save(update_fields=["host_lat", "host_lng", "host_location_updated_at"])
+    elif is_rider and viewer_rider_lat is not None and viewer_rider_lng is not None:
+        booking.rider_lat = viewer_rider_lat
+        booking.rider_lng = viewer_rider_lng
+        booking.rider_location_updated_at = timezone.now()
+        booking.save(update_fields=["rider_lat", "rider_lng", "rider_location_updated_at"])
+
     rider_lat, rider_lng, source = booking.best_rider_coordinates()
+    effective_host_lat = booking.host_lat if host_lat is None else host_lat
+    effective_host_lng = booking.host_lng if host_lng is None else host_lng
     distance_meters = (
-        _haversine_meters(host_lat, host_lng, rider_lat, rider_lng)
-        if host_lat is not None and host_lng is not None and rider_lat is not None
+        _haversine_meters(effective_host_lat, effective_host_lng, rider_lat, rider_lng)
+        if effective_host_lat is not None
+        and effective_host_lng is not None
+        and rider_lat is not None
+        and rider_lng is not None
         else None
     )
     return JsonResponse(
         {
             "ok": True,
             "booking_id": booking.id,
+            "viewer_role": "host" if is_host else "rider",
+            "host_name": booking.pool.host.display_name,
             "rider_name": booking.rider.display_name,
             "pickup_point": booking.pickup_point,
             "drop_point": booking.drop_point,
@@ -1144,6 +1169,13 @@ def booking_rider_location_view(request, booking_id):
             "started": bool(booking.started_at),
             "rider_lat": rider_lat,
             "rider_lng": rider_lng,
+            "host_lat": booking.host_lat,
+            "host_lng": booking.host_lng,
+            "host_updated_at": (
+                booking.host_location_updated_at.isoformat()
+                if booking.host_location_updated_at
+                else None
+            ),
             "location_source": source,
             "updated_at": (
                 booking.rider_location_updated_at.isoformat()

@@ -1218,10 +1218,16 @@ function initRiderLocationModal() {
       }
     }
 
+    const isPassengerMode = Boolean(cancelUrl);
     const fetchUrl = new URL(url, window.location.origin);
     if (hostPos) {
-      fetchUrl.searchParams.set("host_lat", String(hostPos.lat));
-      fetchUrl.searchParams.set("host_lng", String(hostPos.lng));
+      if (isPassengerMode) {
+        fetchUrl.searchParams.set("rider_lat", String(hostPos.lat));
+        fetchUrl.searchParams.set("rider_lng", String(hostPos.lng));
+      } else {
+        fetchUrl.searchParams.set("host_lat", String(hostPos.lat));
+        fetchUrl.searchParams.set("host_lng", String(hostPos.lng));
+      }
     }
 
     try {
@@ -1235,16 +1241,25 @@ function initRiderLocationModal() {
         throw new Error(data.error || "Unable to fetch rider location.");
       }
 
-      let rLat = data.rider_lat;
-      let rLng = data.rider_lng;
-      let sourceText =
-        data.location_source === "live_gps"
+      const viewingAsRider = data.viewer_role === "rider" || isPassengerMode;
+      const otherLabel = viewingAsRider
+        ? `Host ${data.host_name || "Captain"}`
+        : `Rider ${data.rider_name}`;
+      let rLat = viewingAsRider ? data.host_lat : data.rider_lat;
+      let rLng = viewingAsRider ? data.host_lng : data.rider_lng;
+      let updatedAtValue = viewingAsRider ? data.host_updated_at : data.updated_at;
+      let sourceText = viewingAsRider
+        ? Number.isFinite(data.host_lat)
+          ? "Live host device GPS"
+          : "Waiting for host live GPS"
+        : data.location_source === "live_gps"
           ? "Live rider device GPS"
           : data.location_source === "pickup_point"
             ? "Selected pickup location"
             : "Lookup from pickup address";
 
       if (
+        !viewingAsRider &&
         (!Number.isFinite(rLat) || !Number.isFinite(rLng)) &&
         data.pickup_point
       ) {
@@ -1262,12 +1277,12 @@ function initRiderLocationModal() {
           reverseLabel ||
           data.pickup_point ||
           `${rLat.toFixed(4)}, ${rLng.toFixed(4)}`;
-        const timeText = data.updated_at
-          ? ` · updated ${new Date(data.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        const timeText = updatedAtValue
+          ? ` · updated ${new Date(updatedAtValue).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
           : "";
         srcSubEl.textContent = `${sourceText}${timeText}`;
         if (fallbackCoordsEl) {
-          fallbackCoordsEl.textContent = `Rider: ${rLat.toFixed(4)}° N, ${rLng.toFixed(4)}° E`;
+          fallbackCoordsEl.textContent = `${otherLabel}: ${rLat.toFixed(4)}° N, ${rLng.toFixed(4)}° E`;
         }
 
         let straightMeters = data.distance_meters;
@@ -1356,8 +1371,15 @@ function initRiderLocationModal() {
           }
         }
         statusEl.textContent = hostPos
-          ? `Rider ${data.rider_name} is ${distValEl.textContent} (${sourceText}). Tap Reload map to update.`
-          : `Showing ${data.rider_name} at ${addrValEl.textContent}. Allow location access and tap Reload map to update distance.`;
+          ? `${otherLabel} is ${distValEl.textContent} (${sourceText}). Tap Reload map to update.`
+          : `Showing ${otherLabel} at ${addrValEl.textContent}. Allow location access and tap Reload map to update distance.`;
+      } else if (viewingAsRider) {
+        addrValEl.textContent = data.pickup_point || "Waiting for host";
+        srcSubEl.textContent = `${otherLabel} has not shared live GPS yet`;
+        distValEl.textContent = "Waiting for host GPS";
+        distSubEl.textContent =
+          "Ask the host to open Check rider location so their live GPS updates.";
+        statusEl.textContent = `Waiting for ${otherLabel}'s live device GPS. Tap Reload map to retry.`;
       } else {
         addrValEl.textContent = data.pickup_point || "Unavailable";
         srcSubEl.textContent = "Rider has not shared GPS coordinates yet";
