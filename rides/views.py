@@ -1110,6 +1110,19 @@ def cancel_booking_view(request, booking_id):
                 message=f"{request.user.display_name} cancelled boarding PIN {booking.boarding_pin}. Seat reopened.",
                 link_url="/dashboard/?role=owner",
             )
+            for admin_user in pool.host.__class__.objects.filter(is_staff=True, is_active=True):
+                if admin_user.id == pool.host_id:
+                    continue
+                create_user_notification(
+                    user=admin_user,
+                    category="alert",
+                    title="Rider cancelled booking",
+                    message=(
+                        f"{request.user.display_name} cancelled on "
+                        f"{pool.origin} → {pool.destination}. Seat reopened."
+                    ),
+                    link_url="/admin-panel/?section=rides",
+                )
     messages.info(request, "Ride cancelled. Any paid fare has been returned.")
     return redirect("rides:commutes")
 

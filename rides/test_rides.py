@@ -811,3 +811,19 @@ class RidesWorkflowTests(TestCase):
         pool_entry = next(r for r in api_res.json()["rides"] if r["id"] == self.pool.id)
         self.assertEqual(pool_entry["cancelled_bookings_count"], 1)
         self.assertEqual(pool_entry["available_seats"], 1)
+
+        # Admin Console pop-up notifications panel & realtime feed
+        self.assertContains(admin_rides, 'id="notifications-popover"')
+        self.assertContains(admin_rides, 'id="ridesync-toast"')
+        self.assertContains(admin_rides, 'id="notif-bell-btn"')
+        notif_res = self.client.get(reverse("notifications:admin_notifications"))
+        self.assertEqual(notif_res.status_code, 200)
+        self.assertGreaterEqual(notif_res.json()["unread_count"], 1)
+        self.assertTrue(
+            any("cancelled" in n["title"].lower() for n in notif_res.json()["notifications"])
+        )
+        self.client.force_login(self.rider)
+        self.assertEqual(
+            self.client.get(reverse("notifications:admin_notifications")).status_code,
+            403,
+        )

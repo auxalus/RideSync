@@ -112,6 +112,16 @@ def submit_report_view(request):
         message="Your report has been queued for RideSync Campus Admin review.",
         link_url="/commutes/",
     )
+    for admin_user in StudentUser.objects.filter(is_staff=True, is_active=True):
+        if admin_user.id == request.user.id:
+            continue
+        Notification.objects.create(
+            user=admin_user,
+            category="alert",
+            title=f"New {category.replace('_', ' ')} report",
+            message=f"{request.user.display_name} submitted a report for review.",
+            link_url="/admin-panel/?section=complaints",
+        )
     messages.success(request, "Report submitted. RideSync Campus Admin will review it shortly.")
     return _redirect_to_referer(request, "rides:commutes")
 
@@ -378,6 +388,37 @@ def admin_rides_status_api(request):
             }
         )
     return JsonResponse({"ok": True, "rides": payload})
+
+
+@login_required
+@never_cache
+def admin_notifications_api(request):
+    """Realtime JSON notifications feed for the Admin Console popover and pop-up toasts."""
+    if not request.user.is_staff:
+        return JsonResponse({"ok": False, "error": "Admin access required."}, status=403)
+
+    recent = list(
+        Notification.objects.filter(user=request.user).order_by("-created_at")[:12]
+    )
+    unread_count = Notification.objects.filter(user=request.user, is_read=False).count()
+    return JsonResponse(
+        {
+            "ok": True,
+            "unread_count": unread_count,
+            "notifications": [
+                {
+                    "id": n.id,
+                    "category": n.category,
+                    "title": n.title,
+                    "message": n.message,
+                    "link_url": n.link_url or "/admin-panel/",
+                    "is_read": n.is_read,
+                    "created_at": timezone.localtime(n.created_at).strftime("%d %b, %I:%M %p"),
+                }
+                for n in recent
+            ],
+        }
+    )
 
 
 @never_cache
