@@ -82,8 +82,11 @@ class ComplaintReport(models.Model):
 
 
 class GmailSMTPConfiguration(models.Model):
-    """Admin-managed Gmail SMTP sender; the app password is encrypted at rest."""
+    """Superadmin-managed SMTP sender; password is encrypted at rest."""
 
+    smtp_host = models.CharField(max_length=255, default="smtp.gmail.com")
+    smtp_port = models.PositiveIntegerField(default=587)
+    use_tls = models.BooleanField(default=True)
     sender_email = models.EmailField(blank=True)
     encrypted_app_password = models.TextField(blank=True, editable=False)
     is_enabled = models.BooleanField(default=False)
@@ -94,4 +97,22 @@ class GmailSMTPConfiguration(models.Model):
         verbose_name_plural = "Gmail SMTP configuration"
 
     def __str__(self):
-        return "Gmail SMTP sender"
+        return self.sender_email or "SMTP sender"
+
+
+class WhatsAppGatewayConfiguration(models.Model):
+    """Superadmin-managed Baileys QR WhatsApp gateway configuration."""
+
+    display_name = models.CharField(max_length=120, blank=True, default="RideSync WhatsApp")
+    sender_phone = models.CharField(max_length=25, blank=True)
+    gateway_url = models.URLField(max_length=255, blank=True, default="http://127.0.0.1:3100")
+    encrypted_gateway_token = models.TextField(blank=True, editable=False)
+    is_enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "WhatsApp gateway configuration"
+        verbose_name_plural = "WhatsApp gateway configuration"
+
+    def __str__(self):
+        return self.display_name or self.sender_phone or "WhatsApp Baileys Gateway"

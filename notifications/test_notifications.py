@@ -7,7 +7,12 @@ from django.utils import timezone
 
 from accounts.models import StudentUser
 from notifications.email_delivery import decrypt_app_password
-from notifications.models import ComplaintReport, GmailSMTPConfiguration, Notification
+from notifications.models import (
+    ComplaintReport,
+    GmailSMTPConfiguration,
+    Notification,
+    WhatsAppGatewayConfiguration,
+)
 from rides.models import RideBooking, RidePool, Vehicle
 
 
@@ -272,7 +277,8 @@ class NotificationsAndAdminTests(TestCase):
         page = self.client.get(superadmin_url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "WhatsApp Config (Baileys QR)")
-        self.assertContains(page, "SMTP Config (Google Gmail)")
+        self.assertContains(page, "SMTP Config (Email OTP)")
+        self.assertContains(page, "Add / Configure WhatsApp Gateway")
 
         app_password = "abcd efgh ijkl mnop"
         saved = self.client.post(
@@ -311,3 +317,71 @@ class NotificationsAndAdminTests(TestCase):
             "Your Gmail SMTP configuration is working.",
             "ridesync.sender@gmail.com",
         )
+
+    @patch("notifications.views.trigger_gateway_action", return_value=(True, "Reconnecting..."))
+    @patch(
+        "notifications.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "qr_ready",
+            "qr_data_url": "data:image/png;base64,FAKEQR",
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": None,
+        },
+    )
+    def test_superadmin_can_configure_whatsapp_and_rejects_non_loopback_urls(
+        self, _mock_gateway, mock_reconnect
+    ):
+        superadmin_url = reverse("notifications:superadmin")
+
+        # Non-superuser cannot submit WhatsApp config
+        self.client.force_login(self.staff)
+        self.client.post(
+            superadmin_url,
+            {
+                "action": "save_whatsapp_config",
+                "display_name": "Blocked",
+                "gateway_url": "http://127.0.0.1:3100",
+                "whatsapp_enabled": "on",
+            },
+        )
+        self.assertFalse(WhatsAppGatewayConfiguration.objects.exists())
+
+        self.client.force_login(self.superadmin)
+        # Non-loopback gateway URL is rejected
+        bad_token = "T" * 40
+        self.client.post(
+            superadmin_url,
+            {
+                "action": "save_whatsapp_config",
+                "display_name": "External Host",
+                "gateway_url": "https://evil.example:3100",
+                "gateway_token": bad_token,
+                "whatsapp_enabled": "on",
+            },
+        )
+        self.assertFalse(WhatsAppGatewayConfiguration.objects.exists())
+
+        # Valid loopback URL + token saves encrypted token and triggers reconnect for QR
+        good_token = "R" * 48
+        res = self.client.post(
+            superadmin_url,
+            {
+                "action": "save_whatsapp_config",
+                "display_name": "Campus Baileys Desk",
+                "sender_phone": "+91 98450 21890",
+                "gateway_url": "http://127.0.0.1:3100",
+                "gateway_token": good_token,
+                "whatsapp_enabled": "on",
+            },
+        )
+        self.assertRedirects(res, superadmin_url)
+        cfg = WhatsAppGatewayConfiguration.objects.get(pk=1)
+        self.assertTrue(cfg.is_enabled)
+        self.assertEqual(cfg.display_name, "Campus Baileys Desk")
+        self.assertEqual(cfg.sender_phone, "+91 98450 21890")
+        self.assertEqual(cfg.gateway_url, "http://127.0.0.1:3100")
+        self.assertNotIn(good_token, cfg.encrypted_gateway_token)
+        self.assertEqual(decrypt_app_password(cfg.encrypted_gateway_token), good_token)
+        mock_reconnect.assert_called_once_with("reconnect")

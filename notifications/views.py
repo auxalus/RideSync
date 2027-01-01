@@ -1,6 +1,7 @@
 import os
 import secrets
 import smtplib
+import urllib.parse
 from datetime import timedelta
 
 from django.conf import settings
@@ -25,7 +26,12 @@ from accounts.whatsapp_otp import get_gateway_status, send_whatsapp_otp, trigger
 from .email_delivery import EmailCredentialError, encrypt_app_password, send_email
 from rides.models import RideBooking, RidePool, Vehicle
 from wallet.models import WalletAccount, WalletTransaction
-from .models import ComplaintReport, GmailSMTPConfiguration, Notification
+from .models import (
+    ComplaintReport,
+    GmailSMTPConfiguration,
+    Notification,
+    WhatsAppGatewayConfiguration,
+)
 from ridesync_project.http_security import safe_redirect_target
 
 
@@ -347,23 +353,46 @@ def superadmin_view(request):
         action = request.POST.get("action", "")
 
         if action == "save_email_smtp":
-            config, _ = GmailSMTPConfiguration.objects.get_or_create(pk=1)
+            config = (
+                GmailSMTPConfiguration.objects.filter(pk=1).first()
+                or GmailSMTPConfiguration(pk=1)
+            )
+            smtp_host = (request.POST.get("smtp_host") or "smtp.gmail.com").strip()
+            smtp_port_raw = (request.POST.get("smtp_port") or "587").strip()
+            use_tls = (
+                request.POST.get("use_tls") == "on"
+                if "smtp_host" in request.POST
+                else True
+            )
             sender_email = request.POST.get("sender_email", "").strip().lower()
-            app_password = "".join(request.POST.get("app_password", "").split())
+            raw_pw = request.POST.get("app_password", "")
+            app_password = (
+                "".join(raw_pw.split())
+                if smtp_host.lower().endswith("gmail.com")
+                else raw_pw.strip()
+            )
             enabled = request.POST.get("smtp_enabled") == "on"
 
             try:
+                if not smtp_host or any(ch.isspace() for ch in smtp_host) or len(smtp_host) > 255:
+                    raise ValidationError("Enter a valid SMTP server hostname.")
+                if not smtp_port_raw.isdigit() or not (1 <= int(smtp_port_raw) <= 65535):
+                    raise ValidationError("SMTP port must be between 1 and 65535.")
+                smtp_port = int(smtp_port_raw)
                 if sender_email:
                     validate_email(sender_email)
                 if enabled and not sender_email:
-                    raise ValidationError("Enter the Gmail address used to send OTP emails.")
+                    raise ValidationError("Enter the sender email address for SMTP.")
                 if enabled and not app_password and not config.encrypted_app_password:
-                    raise ValidationError("Enter a Google App Password before enabling SMTP.")
+                    raise ValidationError("Enter the SMTP / Google App Password before enabling SMTP.")
                 if len(app_password) > 256:
-                    raise ValidationError("The Google App Password is too long.")
+                    raise ValidationError("The SMTP password is too long.")
             except ValidationError as exc:
                 messages.error(request, " ".join(exc.messages))
             else:
+                config.smtp_host = smtp_host
+                config.smtp_port = smtp_port
+                config.use_tls = use_tls
                 config.sender_email = sender_email
                 if app_password:
                     config.encrypted_app_password = encrypt_app_password(app_password)
@@ -371,10 +400,63 @@ def superadmin_view(request):
                 config.save()
                 messages.success(
                     request,
-                    "Gmail SMTP settings saved. OTP emails will use this sender."
+                    "SMTP settings saved. OTP emails will use this sender."
                     if enabled
-                    else "Gmail SMTP settings saved and disabled.",
+                    else "SMTP settings saved and disabled.",
                 )
+
+        elif action == "save_whatsapp_config":
+            wa_config = (
+                WhatsAppGatewayConfiguration.objects.filter(pk=1).first()
+                or WhatsAppGatewayConfiguration(pk=1)
+            )
+            display_name = (request.POST.get("display_name") or "RideSync WhatsApp").strip()
+            sender_phone = (request.POST.get("sender_phone") or "").strip()
+            gateway_url = (
+                request.POST.get("gateway_url")
+                or getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100")
+            ).strip()
+            gateway_token = (request.POST.get("gateway_token") or "").strip()
+            whatsapp_enabled = request.POST.get("whatsapp_enabled") == "on"
+
+            try:
+                if len(display_name) > 120:
+                    raise ValidationError("WhatsApp label must be 120 characters or fewer.")
+                if len(sender_phone) > 25:
+                    raise ValidationError("WhatsApp phone number must be 25 characters or fewer.")
+                parsed = urllib.parse.urlparse(gateway_url)
+                if parsed.scheme not in ("http", "https") or parsed.hostname not in (
+                    "127.0.0.1",
+                    "localhost",
+                    "::1",
+                ):
+                    raise ValidationError(
+                        "Baileys gateway URL must use http(s) on loopback (127.0.0.1, localhost, or ::1)."
+                    )
+                if gateway_token and len(gateway_token) < 32:
+                    raise ValidationError(
+                        "Gateway token must be at least 32 characters (or leave blank to keep existing/env token)."
+                    )
+                if len(gateway_token) > 512:
+                    raise ValidationError("Gateway token is too long.")
+            except ValidationError as exc:
+                messages.error(request, " ".join(exc.messages))
+            else:
+                wa_config.display_name = display_name or "RideSync WhatsApp"
+                wa_config.sender_phone = sender_phone
+                wa_config.gateway_url = gateway_url.rstrip("/")
+                if gateway_token:
+                    wa_config.encrypted_gateway_token = encrypt_app_password(gateway_token)
+                wa_config.is_enabled = whatsapp_enabled
+                wa_config.save()
+                if whatsapp_enabled:
+                    trigger_gateway_action("reconnect")
+                    messages.success(
+                        request,
+                        "WhatsApp Baileys settings saved. Scan the QR code below to link WhatsApp.",
+                    )
+                else:
+                    messages.success(request, "WhatsApp OTP delivery disabled.")
 
         elif action == "test_email_smtp":
             config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
@@ -453,6 +535,7 @@ def superadmin_view(request):
         return redirect("notifications:superadmin")
 
     smtp_config = GmailSMTPConfiguration.objects.filter(pk=1).first()
+    wa_config = WhatsAppGatewayConfiguration.objects.filter(pk=1).first()
     gateway = get_gateway_status()
     return render(
         request,
@@ -462,7 +545,15 @@ def superadmin_view(request):
             "smtp_app_password_set": bool(smtp_config and smtp_config.encrypted_app_password),
             "env_smtp_configured": bool(os.getenv("EMAIL_HOST_USER", "").strip()),
             "email_backend": settings.EMAIL_BACKEND,
+            "wa_config": wa_config,
+            "wa_token_set": bool(
+                (wa_config and wa_config.encrypted_gateway_token)
+                or getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip()
+            ),
             "gateway": gateway,
-            "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
+            "gateway_url": (
+                (wa_config.gateway_url if wa_config and wa_config.gateway_url else None)
+                or getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100")
+            ),
         },
     )

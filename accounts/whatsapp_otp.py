@@ -2,14 +2,54 @@
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from django.conf import settings
+from django.db.utils import OperationalError, ProgrammingError
+
+
+def _effective_gateway_settings():
+    """Resolve enabled flag, loopback base URL, and bearer token from DB or settings."""
+    env_enabled = getattr(settings, "BAILEYS_GATEWAY_ENABLED", True)
+    base_url = getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100").rstrip("/")
+    token = getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip()
+    if not env_enabled:
+        return False, base_url, token
+
+    try:
+        from notifications.email_delivery import EmailCredentialError, decrypt_app_password
+        from notifications.models import WhatsAppGatewayConfiguration
+
+        db_cfg = WhatsAppGatewayConfiguration.objects.filter(pk=1).first()
+        if db_cfg is not None:
+            if not db_cfg.is_enabled:
+                return False, base_url, token
+            if db_cfg.gateway_url:
+                parsed = urllib.parse.urlparse(db_cfg.gateway_url.strip())
+                if parsed.scheme in ("http", "https") and parsed.hostname in (
+                    "127.0.0.1",
+                    "localhost",
+                    "::1",
+                ):
+                    base_url = db_cfg.gateway_url.strip().rstrip("/")
+            if db_cfg.encrypted_gateway_token:
+                try:
+                    decrypted = decrypt_app_password(db_cfg.encrypted_gateway_token).strip()
+                    if decrypted:
+                        token = decrypted
+                except EmailCredentialError:
+                    pass
+    except (OperationalError, ProgrammingError):
+        pass
+
+    return True, base_url, token
 
 
 def _gateway_request(path, payload=None, timeout=3.0):
-    base_url = getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100").rstrip("/")
-    token = getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip()
+    enabled, base_url, token = _effective_gateway_settings()
+    if not enabled:
+        raise urllib.error.URLError("Baileys gateway is disabled.")
     if not token:
         raise urllib.error.URLError("BAILEYS_GATEWAY_TOKEN is not configured.")
 
@@ -30,7 +70,8 @@ def _gateway_request(path, payload=None, timeout=3.0):
 
 def get_gateway_status():
     """Return current Baileys QR/session status without raising on network errors."""
-    if not getattr(settings, "BAILEYS_GATEWAY_ENABLED", True):
+    enabled, _, token = _effective_gateway_settings()
+    if not enabled:
         return {
             "reachable": False,
             "status": "disabled",
@@ -39,7 +80,7 @@ def get_gateway_status():
             "connected_name": None,
             "last_error": "Baileys gateway is disabled in settings.",
         }
-    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+    if not token:
         return {
             "reachable": False,
             "status": "disabled",
@@ -74,7 +115,10 @@ def trigger_gateway_action(action):
     """Trigger reconnect or logout on the Baileys WhatsApp gateway."""
     if action not in ("reconnect", "logout"):
         return False, "Unsupported gateway action."
-    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+    enabled, _, token = _effective_gateway_settings()
+    if not enabled:
+        return False, "WhatsApp gateway is disabled in Superadmin settings."
+    if not token:
         return False, "BAILEYS_GATEWAY_TOKEN is not configured."
     try:
         _, body = _gateway_request(f"/{action}", payload={}, timeout=3.0)
@@ -94,9 +138,10 @@ def send_whatsapp_otp(phone, otp_code, purpose="login"):
 
     Returns (delivered: bool, code: str, error_message: str | None).
     """
-    if not getattr(settings, "BAILEYS_GATEWAY_ENABLED", True):
+    enabled, _, token = _effective_gateway_settings()
+    if not enabled:
         return False, "disabled", "Baileys gateway disabled."
-    if not getattr(settings, "BAILEYS_GATEWAY_TOKEN", "").strip():
+    if not token:
         return False, "not_configured", "BAILEYS_GATEWAY_TOKEN is not configured."
 
     try:

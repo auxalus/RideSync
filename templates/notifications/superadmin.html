@@ -28,7 +28,7 @@
             RideSync Superadmin Console
           </h1>
           <p class="font-body text-body-sm text-light-on-primary/75">
-            Signed in as {{ user.display_name }} ({{ user.email }}) · WhatsApp Baileys QR &amp; Gmail SMTP
+            Restricted Infrastructure Controls · Signed in as {{ user.display_name }} ({{ user.email }})
           </p>
         </div>
       </div>
@@ -82,7 +82,7 @@
             </span>
           </div>
 
-          <div class="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-6 flex flex-col items-center justify-center text-center min-h-[260px]">
+          <div class="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-5 flex flex-col items-center justify-center text-center min-h-[250px]">
             <div id="gw-connected-box" {% if gateway.status != 'connected' %}hidden{% endif %} class="flex flex-col items-center gap-3">
               <div class="w-14 h-14 rounded-full bg-light-secondary-container text-park-green flex items-center justify-center">
                 <span class="material-symbols-outlined text-[32px]" aria-hidden="true">verified_user</span>
@@ -129,6 +129,45 @@
           </div>
           <p id="gw-action-status" hidden role="status" aria-live="polite" class="font-label text-label-sm text-light-primary"></p>
 
+          <!-- Add / Save WhatsApp Settings Form -->
+          <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="wa-config-form-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3.5">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_whatsapp_config">
+            <h3 id="wa-config-form-heading" class="font-title text-title-md text-light-on-surface">Add / Configure WhatsApp Gateway</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="wa-display-name" class="font-label text-label-sm text-light-on-surface">Account label</label>
+                <input id="wa-display-name" name="display_name" type="text" maxlength="120" value="{{ wa_config.display_name|default:'RideSync WhatsApp' }}" placeholder="RideSync Campus Desk" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="wa-sender-phone" class="font-label text-label-sm text-light-on-surface">WhatsApp phone (reference)</label>
+                <input id="wa-sender-phone" name="sender_phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" value="{{ wa_config.sender_phone|default:gateway.connected_phone|default:'' }}" placeholder="+91 98450 21890" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="wa-gateway-url" class="font-label text-label-sm text-light-on-surface">Baileys URL (loopback only)</label>
+                <input id="wa-gateway-url" name="gateway_url" type="url" required value="{{ gateway_url }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="http://127.0.0.1:3100" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="wa-gateway-token" class="font-label text-label-sm text-light-on-surface">Gateway bearer token</label>
+                <input id="wa-gateway-token" name="gateway_token" type="password" maxlength="512" autocomplete="new-password" placeholder="{% if wa_token_set %}Leave blank to keep saved / .env token{% else %}32+ char token matching gateway .env{% endif %}" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </div>
+
+            <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+              <input type="checkbox" name="whatsapp_enabled" class="accent-light-primary" {% if wa_config is None or wa_config.is_enabled %}checked{% endif %}>
+              <span>Enable WhatsApp OTP delivery (Baileys QR)</span>
+            </label>
+
+            <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+              <span>Save WhatsApp Settings &amp; Load QR</span>
+            </button>
+          </form>
+
           <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="wa-test-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
             {% csrf_token %}
             <input type="hidden" name="action" value="test_whatsapp_otp">
@@ -144,7 +183,7 @@
           </form>
         </section>
 
-        <!-- WINDOW 2: SMTP CONFIG (GOOGLE GMAIL SMTP) -->
+        <!-- WINDOW 2: SMTP CONFIG (GMAIL OR CUSTOM SMTP) -->
         <section aria-labelledby="smtp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
           <div class="flex items-start justify-between gap-3 pb-4 border-b border-light-outline-variant">
             <div class="flex items-start gap-3">
@@ -152,9 +191,9 @@
                 <span class="material-symbols-outlined text-[22px]" aria-hidden="true">mail</span>
               </span>
               <div>
-                <h2 id="smtp-window-heading" class="font-title text-title-lg text-light-on-surface">SMTP Config (Google Gmail)</h2>
+                <h2 id="smtp-window-heading" class="font-title text-title-lg text-light-on-surface">SMTP Config (Email OTP)</h2>
                 <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">
-                  OTP emails for registration, sign-in, and password reset use this sender when enabled.
+                  Configure Google Gmail SMTP or any custom SMTP server for OTP delivery.
                 </p>
               </div>
             </div>
@@ -164,11 +203,11 @@
             <div class="rounded-lg bg-light-surface-container-low p-3.5 border border-light-outline-variant/60">
               <p class="font-label text-label-sm text-light-on-surface-variant">Delivery status</p>
               <p class="font-title text-title-md mt-0.5 {% if smtp_config.is_enabled %}text-park-green{% else %}text-light-on-surface{% endif %}">
-                {% if smtp_config.is_enabled %}Gmail SMTP enabled{% else %}Not enabled{% endif %}
+                {% if smtp_config.is_enabled %}SMTP enabled{% else %}Not enabled{% endif %}
               </p>
             </div>
             <div class="rounded-lg bg-light-surface-container-low p-3.5 border border-light-outline-variant/60">
-              <p class="font-label text-label-sm text-light-on-surface-variant">App password</p>
+              <p class="font-label text-label-sm text-light-on-surface-variant">SMTP / App password</p>
               <p class="font-title text-title-md text-light-on-surface mt-0.5">
                 {% if smtp_app_password_set %}Saved securely{% else %}Not configured{% endif %}
               </p>
@@ -179,8 +218,40 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="save_email_smtp">
 
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2 flex flex-col gap-1">
+                <label for="smtp-host" class="font-label text-label-md text-light-on-surface">SMTP host</label>
+                <input
+                  id="smtp-host"
+                  name="smtp_host"
+                  type="text"
+                  required
+                  value="{{ smtp_config.smtp_host|default:'smtp.gmail.com' }}"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="smtp.gmail.com"
+                  class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                >
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="smtp-port" class="font-label text-label-md text-light-on-surface">Port</label>
+                <input
+                  id="smtp-port"
+                  name="smtp_port"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]{1,5}"
+                  required
+                  value="{{ smtp_config.smtp_port|default:'587' }}"
+                  placeholder="587"
+                  class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                >
+              </div>
+            </div>
+
             <div class="flex flex-col gap-1">
-              <label for="gmail-sender-email" class="font-label text-label-md text-light-on-surface">Google account email</label>
+              <label for="gmail-sender-email" class="font-label text-label-md text-light-on-surface">Sender email address</label>
               <input
                 id="gmail-sender-email"
                 name="sender_email"
@@ -197,7 +268,7 @@
             </div>
 
             <div class="flex flex-col gap-1">
-              <label for="gmail-app-password" class="font-label text-label-md text-light-on-surface">Google App Password</label>
+              <label for="gmail-app-password" class="font-label text-label-md text-light-on-surface">Google App Password / SMTP password</label>
               <input
                 id="gmail-app-password"
                 name="app_password"
@@ -209,19 +280,25 @@
                 class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
               <p id="app-pw-hint" class="font-body text-body-sm text-light-on-surface-variant">
-                Use a 16-character Google App Password (encrypted via DJANGO_SECRET_KEY), not your normal Google login password.
+                For Gmail, enable 2-Step Verification and generate a 16-character App Password (encrypted via DJANGO_SECRET_KEY).
               </p>
             </div>
 
-            <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
-              <input type="checkbox" name="smtp_enabled" class="accent-light-primary" {% if smtp_config.is_enabled %}checked{% endif %}>
-              <span>Enable Gmail SMTP for OTP emails</span>
-            </label>
+            <div class="flex flex-wrap gap-5">
+              <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+                <input type="checkbox" name="use_tls" class="accent-light-primary" {% if smtp_config is None or smtp_config.use_tls %}checked{% endif %}>
+                <span>Use STARTTLS (recommended for port 587)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+                <input type="checkbox" name="smtp_enabled" class="accent-light-primary" {% if smtp_config.is_enabled %}checked{% endif %}>
+                <span>Enable SMTP for OTP emails</span>
+              </label>
+            </div>
 
-            <div class="pt-2">
+            <div class="pt-1">
               <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
-                <span>Save email settings</span>
+                <span>Save SMTP settings</span>
               </button>
             </div>
           </form>
@@ -252,7 +329,7 @@
 
           <aside class="rounded-lg bg-light-surface-container-low p-3.5 font-body text-body-sm text-light-on-surface-variant border border-light-outline-variant/60">
             Active fallback backend: <span class="font-mono text-light-on-surface">{{ email_backend }}</span>
-            · Gmail uses <span class="font-mono text-light-on-surface">smtp.gmail.com:587</span> with TLS.
+            · Configured SMTP: <span class="font-mono text-light-on-surface">{{ smtp_config.smtp_host|default:"smtp.gmail.com" }}:{{ smtp_config.smtp_port|default:"587" }}</span>.
           </aside>
         </section>
       </div>

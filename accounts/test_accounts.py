@@ -755,7 +755,8 @@ class BaileysWhatsAppOTPTests(TestCase):
         self.assertEqual(sa_page.status_code, 200)
         self.assertContains(sa_page, "data:image/png;base64,FAKEQR")
         self.assertContains(sa_page, "WhatsApp Config (Baileys QR)")
-        self.assertContains(sa_page, "SMTP Config (Google Gmail)")
+        self.assertContains(sa_page, "SMTP Config (Email OTP)")
+        self.assertContains(sa_page, "Add / Configure WhatsApp Gateway")
 
         self.assertRedirects(
             self.client.get(reverse("accounts:whatsapp_gateway")),

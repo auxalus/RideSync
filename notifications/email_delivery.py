@@ -31,16 +31,16 @@ def decrypt_app_password(encrypted_password):
 
 
 def send_email(subject, body, recipient):
-    """Send an email using the admin Gmail account or the configured Django backend."""
+    """Send an email using the Superadmin SMTP account or configured Django backend."""
     gmail_config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
     if gmail_config:
         connection = get_connection(
             backend="django.core.mail.backends.smtp.EmailBackend",
-            host="smtp.gmail.com",
-            port=587,
+            host=gmail_config.smtp_host or "smtp.gmail.com",
+            port=gmail_config.smtp_port or 587,
             username=gmail_config.sender_email,
             password=decrypt_app_password(gmail_config.encrypted_app_password),
-            use_tls=True,
+            use_tls=bool(gmail_config.use_tls),
             timeout=10,
             fail_silently=False,
         )
