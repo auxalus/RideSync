@@ -559,6 +559,11 @@ def send_otp_api(request):
     return JsonResponse(payload)
 
 
+def _reset_channel_for_identifier(identifier):
+    """Determine which single OTP delivery channel to use for password reset."""
+    return "college_email" if "@" in (identifier or "") else "mobile"
+
+
 @never_cache
 @require_POST
 @rate_limit_api(
@@ -567,60 +572,69 @@ def send_otp_api(request):
     identity_fields=("identifier",),
 )
 def send_password_reset_otp_api(request):
-    """Send independent password-reset OTPs to a verified email and WhatsApp number."""
+    """Send a password-reset OTP strictly to the identifier channel entered (email OR mobile)."""
     try:
         data = _parse_json_or_post(request)
     except ValueError:
         return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
     identifier = (data.get("identifier") or "").strip()
+    channel = _reset_channel_for_identifier(identifier)
     user = _find_user_by_identifier(identifier)
-    if (
-        not user
-        or not user.is_active
-        or not user.email
-        or not user.phone
-        or not user.college_email_verified
-        or not user.mobile_verified
-    ):
+
+    eligible = bool(user and user.is_active)
+    if eligible and channel == "college_email":
+        eligible = bool(user.email and user.college_email_verified)
+    elif eligible:
+        eligible = bool(user.phone and user.mobile_verified)
+
+    if not eligible:
         return JsonResponse(
             {
                 "ok": True,
-                "message": "If an eligible account exists, password-reset codes will be sent.",
+                "channel": channel,
+                "message": "If an eligible account exists, a password-reset OTP will be sent.",
             }
         )
 
-    email_code = f"{secrets.randbelow(900000) + 100000}"
-    mobile_code = f"{secrets.randbelow(900000) + 100000}"
+    code = f"{secrets.randbelow(900000) + 100000}"
     expires_at = timezone.now() + timedelta(minutes=10)
+
+    if channel == "mobile":
+        mobile_otp = OTPVerification.objects.create(
+            channel="mobile",
+            purpose="password_reset",
+            target=user.phone,
+            code=make_password(code),
+            expires_at=expires_at,
+        )
+        wa_delivered, _, _ = send_whatsapp_otp(
+            user.phone, code, purpose="password_reset"
+        )
+        if not wa_delivered:
+            mobile_otp.delete()
+            return JsonResponse(
+                {"ok": False, "error": "Could not deliver the WhatsApp OTP. Please try again."},
+                status=503,
+            )
+        return JsonResponse(
+            {
+                "ok": True,
+                "channel": "mobile",
+                "message": "If an eligible account exists, a WhatsApp OTP will be sent.",
+            }
+        )
+
     email_otp = OTPVerification.objects.create(
         channel="college_email",
         purpose="password_reset",
         target=user.email.lower(),
-        code=make_password(email_code),
+        code=make_password(code),
         expires_at=expires_at,
     )
-    mobile_otp = OTPVerification.objects.create(
-        channel="mobile",
-        purpose="password_reset",
-        target=user.phone,
-        code=make_password(mobile_code),
-        expires_at=expires_at,
-    )
-
-    wa_delivered, _, _ = send_whatsapp_otp(
-        user.phone, mobile_code, purpose="password_reset"
-    )
-    if not wa_delivered:
-        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
-        return JsonResponse(
-            {"ok": False, "error": "Could not deliver the WhatsApp OTP. Please try again."},
-            status=503,
-        )
-
     try:
         sent, email_delivery = send_email(
             "RideSync password reset code",
-            f"Your RideSync password reset OTP is {email_code}. It expires in 10 minutes. "
+            f"Your RideSync password reset OTP is {code}. It expires in 10 minutes. "
             "Do not share this code with anyone.",
             user.email,
         )
@@ -629,22 +643,23 @@ def send_password_reset_otp_api(request):
         email_delivery = "unavailable"
 
     if not sent:
-        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
+        email_otp.delete()
         return JsonResponse(
             {"ok": False, "error": "Could not deliver the email OTP. Please try again."},
             status=503,
         )
 
-    message = "If an eligible account exists, password-reset codes will be sent."
+    message = "If an eligible account exists, an email OTP will be sent."
     if email_delivery == "console":
         message = (
-            "WhatsApp OTP sent. Email OTP is in the development server output; "
+            "Email OTP is in the development server output; "
             "configure SMTP to receive it in your inbox."
         )
 
     return JsonResponse(
         {
             "ok": True,
+            "channel": "college_email",
             "message": message,
         }
     )
@@ -658,26 +673,33 @@ def send_password_reset_otp_api(request):
     identity_fields=("identifier",),
 )
 def complete_password_reset_api(request):
-    """Change a student's password only after both latest reset OTPs are supplied."""
+    """Change a student's password after verifying only the active channel's reset OTP."""
     try:
         data = _parse_json_or_post(request)
     except ValueError:
         return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
     identifier = (data.get("identifier") or "").strip()
-    email_code = (data.get("email_code") or "").strip()
-    mobile_code = (data.get("mobile_code") or "").strip()
+    channel = _reset_channel_for_identifier(identifier)
+    submitted_code = (
+        (data.get("email_code") if channel == "college_email" else data.get("mobile_code"))
+        or data.get("code")
+        or ""
+    ).strip()
     password = data.get("password") or ""
     password_confirm = data.get("password_confirm") or ""
     user = _find_user_by_identifier(identifier)
 
-    if (
-        not user
-        or not user.is_active
-        or not user.college_email_verified
-        or not user.mobile_verified
-    ):
+    channel_verified = bool(
+        user
+        and user.is_active
+        and (
+            (channel == "college_email" and user.college_email_verified and user.email)
+            or (channel == "mobile" and user.mobile_verified and user.phone)
+        )
+    )
+    if not channel_verified:
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
-    if not re.fullmatch(r"[0-9]{6}", email_code) or not re.fullmatch(r"[0-9]{6}", mobile_code):
+    if not re.fullmatch(r"[0-9]{6}", submitted_code):
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
     if not password or password != password_confirm:
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
@@ -689,34 +711,23 @@ def complete_password_reset_api(request):
 
     with transaction.atomic():
         locked_user = StudentUser.objects.select_for_update().get(pk=user.pk)
-        email_otp = (
+        otp_filter = (
+            {"channel": "college_email", "purpose": "password_reset", "target__iexact": locked_user.email}
+            if channel == "college_email"
+            else {"channel": "mobile", "purpose": "password_reset", "target": locked_user.phone}
+        )
+        otp_record = (
             OTPVerification.objects.select_for_update()
-            .filter(
-                channel="college_email",
-                purpose="password_reset",
-                target__iexact=locked_user.email,
-            )
+            .filter(**otp_filter)
             .order_by("-created_at")
             .first()
         )
-        mobile_otp = (
-            OTPVerification.objects.select_for_update()
-            .filter(
-                channel="mobile",
-                purpose="password_reset",
-                target=locked_user.phone,
-            )
-            .order_by("-created_at")
-            .first()
-        )
-        if not email_otp or not mobile_otp:
+        if not otp_record:
             return JsonResponse(
-                {"ok": False, "error": "The reset codes are incorrect or expired. Request new codes."},
+                {"ok": False, "error": "The reset code is incorrect or expired. Request a new code."},
                 status=400,
             )
-        email_valid = _otp_code_matches_locked(email_otp, email_code)
-        mobile_valid = _otp_code_matches_locked(mobile_otp, mobile_code)
-        if not email_valid or not mobile_valid:
+        if not _otp_code_matches_locked(otp_record, submitted_code):
             return JsonResponse(
                 {"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR},
                 status=400,
@@ -724,8 +735,7 @@ def complete_password_reset_api(request):
 
         locked_user.set_password(password)
         locked_user.save(update_fields=["password"])
-        email_otp.delete()
-        mobile_otp.delete()
+        otp_record.delete()
 
     return JsonResponse({"ok": True, "message": "Password reset successfully. Sign in with your new password."})
 

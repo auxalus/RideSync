@@ -496,7 +496,7 @@
     <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
       <div>
         <h2 id="password-reset-title" class="font-headline text-headline-sm">Reset your password</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">We’ll send separate codes to your registered email and WhatsApp.</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Enter your registered email or mobile number. We’ll send an OTP only to that channel.</p>
       </div>
       <form method="dialog">
         <button type="submit" aria-label="Close password reset" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
@@ -509,27 +509,37 @@
       <div>
         <label for="password-reset-identifier" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Account email or mobile number</label>
         <div class="flex items-center gap-2">
-          <input id="password-reset-identifier" type="text" autocomplete="username" placeholder="Email or mobile number" class="min-w-0 flex-1 px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-          <button type="button" id="send-password-reset-otps" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">Send codes</button>
+          <input id="password-reset-identifier" type="text" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Email or mobile number" class="min-w-0 flex-1 px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <button type="button" id="send-password-reset-otps" class="px-3 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm shrink-0">Send OTP</button>
         </div>
       </div>
 
       <div id="password-reset-codes" hidden class="flex flex-col gap-3.5">
-        <div>
+        <div id="password-reset-email-wrap" hidden>
           <label for="password-reset-email-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Email OTP</label>
           <input id="password-reset-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit email code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
         </div>
-        <div>
+        <div id="password-reset-mobile-wrap" hidden>
           <label for="password-reset-mobile-code" class="block font-label text-label-sm text-light-on-surface-variant mb-1">WhatsApp OTP</label>
           <input id="password-reset-mobile-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" placeholder="6-digit WhatsApp code" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
         </div>
         <div>
           <label for="password-reset-new-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">New password</label>
-          <input id="password-reset-new-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a new password" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <div class="relative flex items-center">
+            <input id="password-reset-new-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create a new password" class="w-full px-3 py-2.5 pr-11 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+            <button type="button" id="toggle-reset-new-pw" aria-pressed="false" aria-label="Show new password" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
+              <span id="reset-new-pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
         </div>
         <div>
           <label for="password-reset-confirm-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Confirm new password</label>
-          <input id="password-reset-confirm-password" type="password" autocomplete="new-password" minlength="8" placeholder="Enter it again" class="w-full px-3 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+          <div class="relative flex items-center">
+            <input id="password-reset-confirm-password" type="password" autocomplete="new-password" minlength="8" placeholder="Enter it again" class="w-full px-3 py-2.5 pr-11 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+            <button type="button" id="toggle-reset-confirm-pw" aria-pressed="false" aria-label="Show confirm password" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
+              <span id="reset-confirm-pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
         </div>
         <button type="button" id="confirm-password-reset" class="w-full px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Reset password</button>
       </div>
@@ -790,39 +800,111 @@
         }
       });
 
-      pwBtn.addEventListener('click', () => {
-        const show = pwInput.type === 'password';
-        pwInput.type = show ? 'text' : 'password';
-        pwEye.textContent = show ? 'visibility_off' : 'visibility';
-        pwBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
-        pwBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-      });
+      let activeResetChannel = 'mobile';
+
+      function wirePasswordToggle(inputEl, toggleBtn, iconEl, showLabel, hideLabel) {
+        if (!inputEl || !toggleBtn || !iconEl) return;
+        const resetVisibility = () => {
+          inputEl.type = 'password';
+          iconEl.textContent = 'visibility';
+          toggleBtn.setAttribute('aria-pressed', 'false');
+          toggleBtn.setAttribute('aria-label', showLabel);
+        };
+        toggleBtn.addEventListener('click', () => {
+          const show = inputEl.type === 'password';
+          inputEl.type = show ? 'text' : 'password';
+          iconEl.textContent = show ? 'visibility_off' : 'visibility';
+          toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+          toggleBtn.setAttribute('aria-label', show ? hideLabel : showLabel);
+        });
+        return resetVisibility;
+      }
+
+      wirePasswordToggle(pwInput, pwBtn, pwEye, 'Show password', 'Hide password');
+      const resetNewPwVisibility = wirePasswordToggle(
+        document.getElementById('password-reset-new-password'),
+        document.getElementById('toggle-reset-new-pw'),
+        document.getElementById('reset-new-pw-eye'),
+        'Show new password',
+        'Hide new password'
+      );
+      const resetConfirmPwVisibility = wirePasswordToggle(
+        document.getElementById('password-reset-confirm-password'),
+        document.getElementById('toggle-reset-confirm-pw'),
+        document.getElementById('reset-confirm-pw-eye'),
+        'Show confirm password',
+        'Hide confirm password'
+      );
+
+      function syncResetChannelFields(channel) {
+        activeResetChannel = channel === 'college_email' ? 'college_email' : 'mobile';
+        const isEmail = activeResetChannel === 'college_email';
+        const emailWrap = document.getElementById('password-reset-email-wrap');
+        const mobileWrap = document.getElementById('password-reset-mobile-wrap');
+        const emailCodeEl = document.getElementById('password-reset-email-code');
+        const mobileCodeEl = document.getElementById('password-reset-mobile-code');
+
+        emailWrap.hidden = !isEmail;
+        mobileWrap.hidden = isEmail;
+        emailCodeEl.disabled = !isEmail;
+        mobileCodeEl.disabled = isEmail;
+        emailCodeEl.required = isEmail;
+        mobileCodeEl.required = !isEmail;
+        if (isEmail) {
+          mobileCodeEl.value = '';
+        } else {
+          emailCodeEl.value = '';
+        }
+      }
+
+      function clearResetDialogInputs() {
+        ['password-reset-email-code', 'password-reset-mobile-code',
+          'password-reset-new-password', 'password-reset-confirm-password'].forEach((id) => {
+          document.getElementById(id).value = '';
+        });
+        resetNewPwVisibility?.();
+        resetConfirmPwVisibility?.();
+        document.getElementById('password-reset-codes').hidden = true;
+      }
 
       forgotPwBtn.addEventListener('click', () => {
         passwordResetIdentifier.value = emailInput.value.trim();
-        document.getElementById('password-reset-email-code').value = '';
-        document.getElementById('password-reset-mobile-code').value = '';
-        document.getElementById('password-reset-new-password').value = '';
-        document.getElementById('password-reset-confirm-password').value = '';
+        clearResetDialogInputs();
         passwordResetStatus.hidden = true;
-        document.getElementById('password-reset-codes').hidden = true;
         passwordResetDialog.showModal();
         passwordResetIdentifier.focus();
       });
 
+      passwordResetIdentifier.addEventListener('input', () => {
+        document.getElementById('password-reset-codes').hidden = true;
+        passwordResetStatus.hidden = true;
+      });
+
       document.getElementById('send-password-reset-otps').addEventListener('click', async (event) => {
         const button = event.currentTarget;
+        const identifier = passwordResetIdentifier.value.trim();
+        if (!identifier) {
+          passwordResetStatus.textContent = 'Enter your registered email or mobile number first.';
+          passwordResetStatus.className = 'font-label text-label-sm text-light-error';
+          passwordResetStatus.hidden = false;
+          passwordResetIdentifier.focus();
+          return;
+        }
         const codesPanel = document.getElementById('password-reset-codes');
         button.disabled = true;
         try {
           const data = await postAuthApi('{% url "accounts:password_reset_send_otp" %}', {
-            identifier: passwordResetIdentifier.value.trim(),
+            identifier,
           });
-          document.getElementById('password-reset-email-code').value = '';
-          document.getElementById('password-reset-mobile-code').value = '';
-          document.getElementById('password-reset-new-password').value = '';
-          document.getElementById('password-reset-confirm-password').value = '';
+          clearResetDialogInputs();
+          const channel = data.channel || (identifier.includes('@') ? 'college_email' : 'mobile');
+          syncResetChannelFields(channel);
           codesPanel.hidden = false;
+          const focusEl = document.getElementById(
+            channel === 'college_email' ? 'password-reset-email-code' : 'password-reset-mobile-code'
+          );
+          if (channel === 'mobile') startSmsOtpListener(focusEl);
+          focusEl.focus();
           passwordResetStatus.textContent = data.message;
           passwordResetStatus.className = 'font-label text-label-sm text-light-on-surface-variant';
           passwordResetStatus.hidden = false;
@@ -842,8 +924,12 @@
         try {
           const data = await postAuthApi('{% url "accounts:password_reset_confirm" %}', {
             identifier,
-            email_code: document.getElementById('password-reset-email-code').value.trim(),
-            mobile_code: document.getElementById('password-reset-mobile-code').value.trim(),
+            email_code: activeResetChannel === 'college_email'
+              ? document.getElementById('password-reset-email-code').value.trim()
+              : '',
+            mobile_code: activeResetChannel === 'mobile'
+              ? document.getElementById('password-reset-mobile-code').value.trim()
+              : '',
             password: document.getElementById('password-reset-new-password').value,
             password_confirm: document.getElementById('password-reset-confirm-password').value,
           });
@@ -861,10 +947,9 @@
       });
 
       passwordResetDialog.addEventListener('close', () => {
-        ['password-reset-identifier', 'password-reset-email-code', 'password-reset-mobile-code',
-          'password-reset-new-password', 'password-reset-confirm-password'].forEach((id) => {
-          document.getElementById(id).value = '';
-        });
+        stopSmsOtpListener();
+        passwordResetIdentifier.value = '';
+        clearResetDialogInputs();
         passwordResetStatus.hidden = true;
       });
 

@@ -70,7 +70,68 @@ class PasswordResetTests(TestCase):
         )
 
     @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
-    def test_password_reset_requires_both_codes_and_updates_password(self, mock_send):
+    def test_phone_password_reset_uses_only_whatsapp_otp(self, mock_send):
+        send_response = self.client.post(
+            reverse("accounts:password_reset_send_otp"),
+            data=json.dumps({"identifier": "9845021890"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(send_response.status_code, 200)
+        body = send_response.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["channel"], "mobile")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(
+            OTPVerification.objects.filter(
+                channel="college_email", purpose="password_reset"
+            ).exists()
+        )
+        mobile_otp = OTPVerification.objects.get(
+            channel="mobile", target=self.user.phone, purpose="password_reset"
+        )
+        mobile_code = mock_send.call_args.args[1]
+        mock_send.assert_called_once_with(
+            self.user.phone, mobile_code, purpose="password_reset"
+        )
+
+        reset_url = reverse("accounts:password_reset_confirm")
+        rejected = self.client.post(
+            reset_url,
+            data=json.dumps(
+                {
+                    "identifier": "9845021890",
+                    "mobile_code": "000000" if mobile_code != "000000" else "000001",
+                    "password": "NewRiverstone!2032",
+                    "password_confirm": "NewRiverstone!2032",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("OriginalPassword!2026"))
+
+        reset = self.client.post(
+            reset_url,
+            data=json.dumps(
+                {
+                    "identifier": "9845021890",
+                    "mobile_code": mobile_code,
+                    "password": "NewRiverstone!2032",
+                    "password_confirm": "NewRiverstone!2032",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertTrue(reset.json()["ok"])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewRiverstone!2032"))
+        self.assertFalse(OTPVerification.objects.filter(pk=mobile_otp.pk).exists())
+
+    @patch("accounts.views.send_whatsapp_otp")
+    def test_email_password_reset_uses_only_email_otp(self, mock_whatsapp):
         send_response = self.client.post(
             reverse("accounts:password_reset_send_otp"),
             data=json.dumps({"identifier": self.user.email}),
@@ -78,46 +139,44 @@ class PasswordResetTests(TestCase):
         )
 
         self.assertEqual(send_response.status_code, 200)
-        self.assertTrue(send_response.json()["ok"])
+        body = send_response.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["channel"], "college_email")
+        mock_whatsapp.assert_not_called()
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
-
+        self.assertFalse(
+            OTPVerification.objects.filter(channel="mobile", purpose="password_reset").exists()
+        )
         email_otp = OTPVerification.objects.get(
-            channel="college_email", target=self.user.email
+            channel="college_email", target=self.user.email, purpose="password_reset"
         )
-        mobile_otp = OTPVerification.objects.get(
-            channel="mobile", target=self.user.phone
-        )
-        mobile_code = mock_send.call_args.args[1]
         email_code = re.search(r"\b[0-9]{6}\b", mail.outbox[0].body).group()
-        mock_send.assert_called_once_with(
-            self.user.phone, mobile_code, purpose="password_reset"
-        )
 
-        reset_url = reverse("accounts:password_reset_confirm")
-        payload = {
-            "identifier": self.user.email,
-            "email_code": email_code,
-            "mobile_code": "000000" if mobile_code != "000000" else "000001",
-            "password": "NewRiverstone!2032",
-            "password_confirm": "NewRiverstone!2032",
-        }
-        rejected = self.client.post(
-            reset_url, data=json.dumps(payload), content_type="application/json"
-        )
-        self.assertEqual(rejected.status_code, 400)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("OriginalPassword!2026"))
-
-        payload["mobile_code"] = mobile_code
         reset = self.client.post(
-            reset_url, data=json.dumps(payload), content_type="application/json"
+            reverse("accounts:password_reset_confirm"),
+            data=json.dumps(
+                {
+                    "identifier": self.user.email,
+                    "email_code": email_code,
+                    "password": "EmailResetPass!2033",
+                    "password_confirm": "EmailResetPass!2033",
+                }
+            ),
+            content_type="application/json",
         )
         self.assertEqual(reset.status_code, 200)
         self.assertTrue(reset.json()["ok"])
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("NewRiverstone!2032"))
-        self.assertFalse(OTPVerification.objects.filter(pk__in=[email_otp.pk, mobile_otp.pk]).exists())
+        self.assertTrue(self.user.check_password("EmailResetPass!2033"))
+        self.assertFalse(OTPVerification.objects.filter(pk=email_otp.pk).exists())
+
+    def test_password_reset_dialog_renders_channel_containers_and_eye_toggles(self):
+        page = self.client.get(reverse("accounts:login"))
+        self.assertContains(page, 'id="password-reset-email-wrap"')
+        self.assertContains(page, 'id="password-reset-mobile-wrap"')
+        self.assertContains(page, 'id="toggle-reset-new-pw"')
+        self.assertContains(page, 'id="toggle-reset-confirm-pw"')
 
     @patch(
         "accounts.views.send_whatsapp_otp",
@@ -126,7 +185,7 @@ class PasswordResetTests(TestCase):
     def test_password_reset_cleans_up_codes_when_whatsapp_delivery_fails(self, _mock_send):
         response = self.client.post(
             reverse("accounts:password_reset_send_otp"),
-            data=json.dumps({"identifier": self.user.email}),
+            data=json.dumps({"identifier": self.user.phone}),
             content_type="application/json",
         )
 
