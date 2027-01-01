@@ -375,6 +375,14 @@ def admin_rides_status_api(request):
         payload.append(
             {
                 "id": pool.id,
+                "origin": pool.origin,
+                "destination": pool.destination,
+                "corridor_via": pool.corridor_via,
+                "departure_display": timezone.localtime(pool.departure_time).strftime("%d %b, %I:%M %p").lstrip("0"),
+                "host_name": pool.host.display_name,
+                "host_email": pool.host.email,
+                "vehicle_model": pool.vehicle.make_model if pool.vehicle else "Two-Wheeler",
+                "vehicle_plate": pool.vehicle.plate_number if pool.vehicle else "MH-12",
                 "status": pool.status,
                 "status_display": pool.get_status_display(),
                 "available_seats": pool.available_seats,

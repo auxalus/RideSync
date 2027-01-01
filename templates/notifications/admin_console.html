@@ -353,7 +353,7 @@
         <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-light-outline-variant font-body text-body-md">
+    <tbody id="admin-rides-tbody" class="divide-y divide-light-outline-variant font-body text-body-md">
       {% for pool in rides_list %}
       <tr data-pool-row-id="{{ pool.id }}">
         <td class="px-5 py-3.5">
@@ -639,19 +639,25 @@
     });
 
     const rDlg = document.getElementById('admin-ride-dialog');
-    document.querySelectorAll('.open-ride-detail-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
-        document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
-        document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
-        document.getElementById('ar-dlg-bookings').textContent = btn.getAttribute('data-r-bookings');
-        rDlg.showModal();
-      });
+    const openRideDetail = (btn) => {
+      document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
+      document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
+      document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
+      document.getElementById('ar-dlg-bookings').textContent = btn.getAttribute('data-r-bookings');
+      rDlg.showModal();
+    };
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.open-ride-detail-btn');
+      if (btn) openRideDetail(btn);
     });
 
     {% if active_section == 'rides' %}
     const liveLabel = document.getElementById('admin-rides-live-label');
+    const ridesTbody = document.getElementById('admin-rides-tbody');
+    const rideStatusFilter = "{{ ride_status_filter }}";
     const ridesStatusUrl = "{% url 'notifications:admin_rides_status' %}";
+    const adminConsoleUrl = "{% url 'notifications:admin_console' %}";
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const statusClassFor = (st) => {
       if (st === 'active') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
       if (st === 'cancelled') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
@@ -683,6 +689,98 @@
         badge.hidden = true;
       }
     };
+    const buildRideRow = (ride) => {
+      const tr = document.createElement('tr');
+      tr.setAttribute('data-pool-row-id', String(ride.id));
+
+      const routeTd = document.createElement('td');
+      routeTd.className = 'px-5 py-3.5';
+      const routeP = document.createElement('p');
+      routeP.className = 'font-label text-label-md';
+      routeP.textContent = `${ride.origin} → ${ride.destination}`;
+      const viaP = document.createElement('p');
+      viaP.className = 'font-body text-body-sm text-light-on-surface-variant';
+      viaP.textContent = `Via ${ride.corridor_via} · ${ride.departure_display}`;
+      routeTd.append(routeP, viaP);
+
+      const hostTd = document.createElement('td');
+      hostTd.className = 'px-5 py-3.5';
+      const hostP = document.createElement('p');
+      hostP.textContent = ride.host_name;
+      const vehP = document.createElement('p');
+      vehP.className = 'font-body text-body-sm text-light-on-surface-variant';
+      vehP.textContent = `${ride.vehicle_model} (${ride.vehicle_plate})`;
+      hostTd.append(hostP, vehP);
+
+      const seatsTd = document.createElement('td');
+      seatsTd.setAttribute('data-pool-seats', '');
+      seatsTd.className = 'px-5 py-3.5 font-mono text-mono-md tabular-nums';
+      seatsTd.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
+
+      const statusTd = document.createElement('td');
+      statusTd.className = 'px-5 py-3.5';
+      const statusWrap = document.createElement('div');
+      statusWrap.className = 'flex flex-wrap items-center gap-1.5';
+      const statusPill = document.createElement('span');
+      statusPill.setAttribute('data-pool-status-pill', '');
+      statusPill.className = statusClassFor(ride.status);
+      statusPill.textContent = ride.status_display;
+      const bookingPill = document.createElement('span');
+      bookingPill.setAttribute('data-pool-booking-pill', '');
+      bookingPill.hidden = true;
+      updateBookingBadge(bookingPill, ride);
+      statusWrap.append(statusPill, bookingPill);
+      statusTd.appendChild(statusWrap);
+
+      const actionsTd = document.createElement('td');
+      actionsTd.className = 'px-5 py-3.5 text-right';
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'inline-flex items-center gap-1.5';
+      const detailBtn = document.createElement('button');
+      detailBtn.type = 'button';
+      detailBtn.className = 'open-ride-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm';
+      detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
+      detailBtn.setAttribute('data-r-host', `${ride.host_name} (${ride.host_email})`);
+      detailBtn.setAttribute('data-r-vehicle', `${ride.vehicle_model} · ${ride.vehicle_plate}`);
+      detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+      detailBtn.textContent = 'Details';
+      actionsWrap.appendChild(detailBtn);
+
+      if (ride.status !== 'cancelled') {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = adminConsoleUrl;
+        form.setAttribute('data-pool-actions-form', '');
+        form.className = 'inline-flex gap-1';
+        [['csrfmiddlewaretoken', csrfToken], ['action', 'manage_ride'], ['pool_id', String(ride.id)], ['section', 'rides']].forEach(([n, v]) => {
+          const inp = document.createElement('input');
+          inp.type = 'hidden';
+          inp.name = n;
+          inp.value = v;
+          form.appendChild(inp);
+        });
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'submit';
+        toggleBtn.name = 'decision';
+        toggleBtn.value = ride.status === 'active' ? 'paused' : 'active';
+        toggleBtn.className = ride.status === 'active'
+          ? 'px-2.5 py-1 rounded-md border border-light-outline-variant font-label text-label-sm'
+          : 'px-2.5 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm';
+        toggleBtn.textContent = ride.status === 'active' ? 'Pause' : 'Activate';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'submit';
+        cancelBtn.name = 'decision';
+        cancelBtn.value = 'cancelled';
+        cancelBtn.className = 'px-2.5 py-1 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm';
+        cancelBtn.textContent = 'Cancel';
+        form.append(toggleBtn, cancelBtn);
+        actionsWrap.appendChild(form);
+      }
+
+      actionsTd.appendChild(actionsWrap);
+      tr.append(routeTd, hostTd, seatsTd, statusTd, actionsTd);
+      return tr;
+    };
     const pollAdminRides = async () => {
       try {
         const res = await fetch(ridesStatusUrl, {
@@ -693,9 +791,21 @@
         if (!res.ok) return;
         const data = await res.json();
         if (!data.ok || !Array.isArray(data.rides)) return;
-        data.rides.forEach((ride) => {
-          const row = document.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
-          if (!row) return;
+        const emptyRow = ridesTbody?.querySelector('td[colspan="5"]')?.closest('tr');
+        data.rides.slice().reverse().forEach((ride) => {
+          const matchesFilter = rideStatusFilter === 'all' || ride.status === rideStatusFilter;
+          const row = ridesTbody?.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
+          if (!row) {
+            if (matchesFilter && ridesTbody) {
+              emptyRow?.remove();
+              ridesTbody.prepend(buildRideRow(ride));
+            }
+            return;
+          }
+          if (!matchesFilter) {
+            row.remove();
+            return;
+          }
           const seatsEl = row.querySelector('[data-pool-seats]');
           if (seatsEl) seatsEl.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
           const pillEl = row.querySelector('[data-pool-status-pill]');
@@ -705,7 +815,14 @@
           }
           updateBookingBadge(row.querySelector('[data-pool-booking-pill]'), ride);
           const detailBtn = row.querySelector('.open-ride-detail-btn');
-          if (detailBtn) detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+          if (detailBtn) {
+            detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
+            detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+          }
+          const routeP = row.querySelector('td:first-child p:first-child');
+          if (routeP) routeP.textContent = `${ride.origin} → ${ride.destination}`;
+          const viaP = row.querySelector('td:first-child p:last-child');
+          if (viaP) viaP.textContent = `Via ${ride.corridor_via} · ${ride.departure_display}`;
           if (ride.status === 'cancelled') {
             row.querySelector('[data-pool-actions-form]')?.remove();
           }
