@@ -1144,6 +1144,101 @@ function initRiderLocationModal() {
   let modalMapReady = false;
   let hostMarker = null;
   let riderMarker = null;
+  let travelRafId = null;
+  let lastTargetSample = null;
+  let estimatedSpeedMps = 5.5; // ~20 km/h typical Pune two-wheeler pace
+  const prefersReducedMotion =
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+  const stopTravelAnimation = () => {
+    if (travelRafId !== null) {
+      window.cancelAnimationFrame(travelRafId);
+      travelRafId = null;
+    }
+  };
+
+  const buildPolylineMetrics = (coords) => {
+    const cum = [0];
+    let total = 0;
+    for (let i = 1; i < coords.length; i += 1) {
+      total += haversineMeters(
+        coords[i - 1][1],
+        coords[i - 1][0],
+        coords[i][1],
+        coords[i][0],
+      );
+      cum.push(total);
+    }
+    return { coords, cum, total };
+  };
+
+  const samplePolylineAt = (metrics, distMeters) => {
+    const { coords, cum, total } = metrics;
+    if (!coords.length) return null;
+    if (distMeters <= 0 || total <= 0) return coords[0];
+    if (distMeters >= total) return coords[coords.length - 1];
+    for (let i = 1; i < cum.length; i += 1) {
+      if (cum[i] >= distMeters) {
+        const segLen = cum[i] - cum[i - 1];
+        const t = segLen > 0 ? (distMeters - cum[i - 1]) / segLen : 0;
+        const lng = coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t;
+        const lat = coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t;
+        return [lng, lat];
+      }
+    }
+    return coords[coords.length - 1];
+  };
+
+  const startRouteTravelAnimation = (
+    routeCoordsFromOtherToMe,
+    totalRouteMeters,
+    speedMps,
+    maxAdvanceMeters = 220,
+  ) => {
+    stopTravelAnimation();
+    if (!riderMarker || !routeCoordsFromOtherToMe?.length) return;
+    if (prefersReducedMotion || totalRouteMeters < 25) {
+      riderMarker.setLngLat(routeCoordsFromOtherToMe[0]);
+      return;
+    }
+    const metrics = buildPolylineMetrics(routeCoordsFromOtherToMe);
+    const clampedSpeed = Math.max(2.0, Math.min(12.0, speedMps || 5.5));
+    // Glide up to 92% of the remaining route (or maxAdvanceMeters) over the 25s interval
+    const capMeters = Math.min(metrics.total * 0.92, maxAdvanceMeters);
+    const startTime = window.performance.now();
+
+    const step = (now) => {
+      if (!dialog.open || !riderMarker) {
+        stopTravelAnimation();
+        return;
+      }
+      const elapsedSec = Math.max(0, (now - startTime) / 1000);
+      // Softly slow near the cap so marker eases gently instead of stopping abruptly
+      const rawDist = elapsedSec * clampedSpeed;
+      const easedDist =
+        capMeters > 0
+          ? capMeters * (1 - Math.exp(-rawDist / Math.max(capMeters, 1)))
+          : 0;
+      const pt = samplePolylineAt(metrics, Math.min(easedDist, capMeters));
+      if (pt) {
+        riderMarker.setLngLat(pt);
+        const remaining = Math.max(0, totalRouteMeters - easedDist);
+        if (distValEl && remaining >= 10) {
+          const estMins = Math.max(
+            1,
+            Math.round(remaining / Math.max(clampedSpeed, 3.0) / 60),
+          );
+          distValEl.textContent = `${formatDistanceAway(remaining)} · ~${estMins} min`;
+        }
+      }
+      if (elapsedSec < 28) {
+        travelRafId = window.requestAnimationFrame(step);
+      } else {
+        stopTravelAnimation();
+      }
+    };
+    travelRafId = window.requestAnimationFrame(step);
+  };
 
   async function ensureModalMap(centerCoords) {
     if (!accessToken || !mapEl) return null;
@@ -1185,17 +1280,22 @@ function initRiderLocationModal() {
     return modalMap;
   }
 
-  async function refreshModal({ fetchFreshHostGps = false } = {}) {
+  async function refreshModal({
+    fetchFreshHostGps = false,
+    background = false,
+  } = {}) {
     if (!activeRequest) return;
     const { url, riderName, pickupPoint, cancelUrl, cancelRoute } =
       activeRequest;
-    subtitleEl.textContent = `${riderName} · Pickup: ${pickupPoint}`;
-    distValEl.textContent = "Checking…";
-    distSubEl.textContent = "Fetching device GPS and rider location…";
-    addrValEl.textContent = pickupPoint || "Locating rider…";
-    srcSubEl.textContent = "Checking rider coordinates…";
-    statusEl.textContent = "";
-    refreshBtn.disabled = true;
+    if (!background) {
+      subtitleEl.textContent = `${riderName} · Pickup: ${pickupPoint}`;
+      distValEl.textContent = "Checking…";
+      distSubEl.textContent = "Fetching device GPS and rider location…";
+      addrValEl.textContent = pickupPoint || "Locating rider…";
+      srcSubEl.textContent = "Checking rider coordinates…";
+      statusEl.textContent = "";
+      refreshBtn.disabled = true;
+    }
 
     if (cancelBtn) {
       if (cancelUrl) {
@@ -1313,6 +1413,22 @@ function initRiderLocationModal() {
           try {
             const map = await ensureModalMap([rLng, rLat]);
             if (map && modalMapReady) {
+              const nowMs = Date.now();
+              if (lastTargetSample) {
+                const dtSec = (nowMs - lastTargetSample.t) / 1000;
+                const movedM = haversineMeters(
+                  lastTargetSample.lat,
+                  lastTargetSample.lng,
+                  rLat,
+                  rLng,
+                );
+                if (dtSec >= 3 && movedM >= 15) {
+                  const measured = movedM / dtSec;
+                  estimatedSpeedMps = Math.max(2.0, Math.min(12.0, measured));
+                }
+              }
+              lastTargetSample = { lat: rLat, lng: rLng, t: nowMs };
+
               if (!riderMarker) {
                 riderMarker = new window.mapboxgl.Marker({
                   element: createStandingUserMarkerElement(),
@@ -1322,6 +1438,8 @@ function initRiderLocationModal() {
               }
               riderMarker.setLngLat([rLng, rLat]).addTo(map);
 
+              let routeCoordsFromOther = null;
+              let routeDistanceMeters = straightMeters;
               map.getSource("ridesync-rider-route")?.setData(emptyRoute);
               if (hostPos) {
                 if (!hostMarker) {
@@ -1348,17 +1466,39 @@ function initRiderLocationModal() {
                       properties: {},
                       geometry: route.geometry,
                     });
+                    // Route runs host->other, so reverse to animate other->host smoothly
+                    routeCoordsFromOther = route.geometry.coordinates
+                      .slice()
+                      .reverse();
                     if (Number.isFinite(route.distance)) {
+                      routeDistanceMeters = route.distance;
+                      if (
+                        Number.isFinite(route.duration) &&
+                        route.duration > 10
+                      ) {
+                        const routeAvgSpeed = route.distance / route.duration;
+                        if (routeAvgSpeed >= 2.0 && routeAvgSpeed <= 13.0) {
+                          estimatedSpeedMps = routeAvgSpeed;
+                        }
+                      }
                       const mins = Number.isFinite(route.duration)
                         ? ` · ~${Math.max(1, Math.round(route.duration / 60))} min`
                         : "";
                       distValEl.textContent = `${formatDistanceAway(route.distance)}${mins}`;
                       distSubEl.textContent =
-                        "Driving distance from your device";
+                        "Driving distance · smooth live estimate";
                     }
                   }
                 } catch {
                   // Keep straight-line distance cleanly if route lookup fails
+                }
+
+                if (routeCoordsFromOther) {
+                  startRouteTravelAnimation(
+                    routeCoordsFromOther,
+                    routeDistanceMeters,
+                    estimatedSpeedMps,
+                  );
                 }
 
                 const bounds = new window.mapboxgl.LngLatBounds(
@@ -1405,6 +1545,7 @@ function initRiderLocationModal() {
 
   let livePollTimer = null;
   const stopLivePolling = () => {
+    stopTravelAnimation();
     if (livePollTimer !== null) {
       window.clearInterval(livePollTimer);
       livePollTimer = null;
@@ -1428,7 +1569,7 @@ function initRiderLocationModal() {
     // Automatically send & update live location every 25 seconds while modal is open
     livePollTimer = window.setInterval(() => {
       if (dialog.open && activeRequest) {
-        refreshModal({ fetchFreshHostGps: true });
+        refreshModal({ fetchFreshHostGps: true, background: true });
       } else {
         stopLivePolling();
       }
