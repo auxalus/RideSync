@@ -208,6 +208,15 @@ def _verify_otp_challenge(channel, target, submitted_code, purpose):
         return True
 
 
+def _post_login_destination(user, login_role=""):
+    """Route authenticated users by account role after unified sign-in."""
+    if user.is_staff:
+        return "notifications:admin_console"
+    if login_role == "owner" or (not login_role and user.preferred_role == "owner"):
+        return "/dashboard/?role=owner"
+    return "rides:dashboard"
+
+
 def login_register_view(request):
     """Unified Sign-In & OTP Student Registration view."""
     if request.user.is_authenticated:
@@ -232,7 +241,7 @@ def login_register_view(request):
             identifier = request.POST.get("identifier", "").strip()
             form_data = {"identifier": identifier}
             password = request.POST.get("password", "")
-            login_role = request.POST.get("login_role", "rider")
+            login_role = request.POST.get("login_role", "").strip()
             matched_user = _find_user_by_identifier(identifier)
             if matched_user and not matched_user.is_active:
                 error = "Invalid credentials or unavailable account."
@@ -244,12 +253,7 @@ def login_register_view(request):
                 )
                 if user is not None:
                     login(request, user)
-                    if user.is_staff:
-                        default_dest = "notifications:admin_console"
-                    elif login_role == "owner":
-                        default_dest = "/dashboard/?role=owner"
-                    else:
-                        default_dest = "rides:dashboard"
+                    default_dest = _post_login_destination(user, login_role)
                     next_url = safe_redirect_target(
                         request,
                         request.POST.get("next") or request.GET.get("next"),
@@ -363,7 +367,7 @@ def login_register_view(request):
         elif action == "otp_login":
             identifier = request.POST.get("identifier", "").strip()
             otp_code = request.POST.get("login_otp", "").strip()
-            login_role = request.POST.get("login_role", "rider")
+            login_role = request.POST.get("login_role", "").strip()
             initial_otp_login = True
             form_data = {"identifier": identifier}
             user = _find_user_by_identifier(identifier)
@@ -385,9 +389,13 @@ def login_register_view(request):
                         purpose="login",
                         is_verified=True,
                     ).delete()
-                    if user.is_staff:
-                        return redirect("notifications:admin_console")
-                    return redirect("/dashboard/?role=owner" if login_role == "owner" else "rides:dashboard")
+                    default_dest = _post_login_destination(user, login_role)
+                    next_url = safe_redirect_target(
+                        request,
+                        request.POST.get("next") or request.GET.get("next"),
+                        default_dest,
+                    )
+                    return redirect(next_url)
 
     return render(
         request,

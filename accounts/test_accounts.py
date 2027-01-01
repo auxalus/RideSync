@@ -427,6 +427,34 @@ class AccountsFlowTests(TestCase):
         )
         self.assertRedirects(res_otp_login, reverse("rides:dashboard"))
 
+    def test_unified_login_and_registration_screen(self):
+        login_page = self.client.get(reverse("accounts:login"))
+        self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, 'id="tab-signin"')
+        self.assertContains(login_page, 'id="tab-register"')
+        self.assertContains(login_page, 'id="method-tab-password"')
+        self.assertContains(login_page, 'id="method-tab-otp"')
+        self.assertNotContains(login_page, "Sign in as Passenger")
+        self.assertNotContains(login_page, "Sign in as Ride Host")
+        self.assertNotContains(login_page, "Sign in as Admin")
+
+        # Unified sign-in routes Ride Hosts to host mode automatically without role tabs
+        host_user = StudentUser.objects.create_user(
+            username="unified_host",
+            email="unified.host@imcc.edu.in",
+            password="HostPassword!2026",
+            preferred_role="owner",
+        )
+        res = self.client.post(
+            reverse("accounts:login"),
+            {
+                "action": "login",
+                "identifier": host_user.email,
+                "password": "HostPassword!2026",
+            },
+        )
+        self.assertRedirects(res, "/dashboard/?role=owner")
+
     def test_profile_update(self):
         user = StudentUser.objects.create_user(
             username="tester",
