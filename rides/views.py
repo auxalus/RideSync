@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from notifications.services import create_user_notification
+from notifications.services import create_user_notification, notify_staff_admins
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from ridesync_project.http_security import safe_redirect_target
 from .models import RideBooking, RideFeedback, RidePool, Vehicle
@@ -564,9 +564,15 @@ def host_route_view(request):
     create_user_notification(
         user=user,
         category="booking",
-        title="Host ride published" if mode == "create" else "Host route updated",
+        title="Host ride published" if not pool_existed else "Host route updated",
         message=f"{origin} → {destination} via {corridor_via} ({'Paused' if seats == 0 else f'{seats} seat(s) open'})",
         link_url="/dashboard/?role=owner",
+    )
+    notify_staff_admins(
+        category="booking",
+        title="Ride pool updated" if pool_existed else "New ride hosted",
+        message=f"{user.display_name}: {origin} → {destination} (₹{fare}/seat).",
+        link_url="/admin-panel/?section=rides",
     )
 
     if _wants_json(request):
@@ -598,12 +604,24 @@ def manage_host_pool_view(request, pool_id):
         if action == "pause":
             pool.status = "paused"
             pool.save(update_fields=["status"])
+            notify_staff_admins(
+                category="alert",
+                title="Host paused ride",
+                message=f"{request.user.display_name} paused {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.info(request, f"Paused pool {pool.origin} → {pool.destination}.")
         elif action == "resume":
             if pool.available_seats == 0:
                 pool.available_seats = 1
             pool.status = "active"
             pool.save(update_fields=["status", "available_seats"])
+            notify_staff_admins(
+                category="booking",
+                title="Host resumed ride",
+                message=f"{request.user.display_name} resumed {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.success(request, f"Resumed pool {pool.origin} → {pool.destination}.")
         elif action == "cancel":
             pool.status = "cancelled"
@@ -624,6 +642,12 @@ def manage_host_pool_view(request, pool_id):
                     message=f"{request.user.display_name} cancelled {pool.origin} → {pool.destination}. Any fare paid has been refunded.",
                     link_url="/commutes/",
                 )
+            notify_staff_admins(
+                category="alert",
+                title="Host cancelled ride",
+                message=f"{request.user.display_name} cancelled {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.info(request, f"Cancelled pool {pool.origin} → {pool.destination}.")
     return redirect("/dashboard/?role=owner")
 
@@ -794,6 +818,12 @@ def join_pool_view(request, pool_id):
             title="New pillion joined",
             message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{pool.fare_per_seat}. Ask the rider for their 4-digit boarding PIN at pickup.",
             link_url="/dashboard/?role=owner",
+        )
+        notify_staff_admins(
+            category="booking",
+            title="New ride booking",
+            message=f"{user.display_name} joined {pool.host.display_name}: {pickup} → {drop}.",
+            link_url="/admin-panel/?section=rides",
         )
 
     if _wants_json(request):
@@ -1117,19 +1147,16 @@ def cancel_booking_view(request, booking_id):
                 message=f"{request.user.display_name} cancelled boarding PIN {booking.boarding_pin}. Seat reopened.",
                 link_url="/dashboard/?role=owner",
             )
-            for admin_user in pool.host.__class__.objects.filter(is_staff=True, is_active=True):
-                if admin_user.id == pool.host_id:
-                    continue
-                create_user_notification(
-                    user=admin_user,
-                    category="alert",
-                    title="Rider cancelled booking",
-                    message=(
-                        f"{request.user.display_name} cancelled on "
-                        f"{pool.origin} → {pool.destination}. Seat reopened."
-                    ),
-                    link_url="/admin-panel/?section=rides",
-                )
+            notify_staff_admins(
+                category="alert",
+                title="Rider cancelled booking",
+                message=(
+                    f"{request.user.display_name} cancelled on "
+                    f"{pool.origin} → {pool.destination}. Seat reopened."
+                ),
+                link_url="/admin-panel/?section=rides",
+                exclude_user_id=pool.host_id,
+            )
     messages.info(request, "Ride cancelled. Any paid fare has been returned.")
     return redirect("rides:commutes")
 

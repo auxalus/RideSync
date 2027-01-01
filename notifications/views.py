@@ -36,7 +36,7 @@ from .email_delivery import (
 from rides.models import RideBooking, RidePool, Vehicle
 from rides.services import refund_confirmed_booking
 from wallet.models import WalletTransaction
-from .services import create_user_notification
+from .services import create_user_notification, notify_staff_admins
 from .models import (
     ComplaintReport,
     GmailSMTPConfiguration,
@@ -112,16 +112,13 @@ def submit_report_view(request):
         message="Your report has been queued for RideSync Campus Admin review.",
         link_url="/commutes/",
     )
-    for admin_user in StudentUser.objects.filter(is_staff=True, is_active=True):
-        if admin_user.id == request.user.id:
-            continue
-        Notification.objects.create(
-            user=admin_user,
-            category="alert",
-            title=f"New {category.replace('_', ' ')} report",
-            message=f"{request.user.display_name} submitted a report for review.",
-            link_url="/admin-panel/?section=complaints",
-        )
+    notify_staff_admins(
+        category="alert",
+        title=f"New {category.replace('_', ' ')} report",
+        message=f"{request.user.display_name} submitted a report for review.",
+        link_url="/admin-panel/?section=complaints",
+        exclude_user_id=request.user.id,
+    )
     messages.success(request, "Report submitted. RideSync Campus Admin will review it shortly.")
     return _redirect_to_referer(request, "rides:commutes")
 

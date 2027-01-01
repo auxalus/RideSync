@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -9,6 +10,22 @@ from .models import Notification, WhatsAppDelivery
 
 MAX_WHATSAPP_ATTEMPTS = 5
 STALE_DELIVERY_AFTER = timedelta(minutes=5)
+
+
+def notify_staff_admins(*, category, title, message, link_url="/admin-panel/", exclude_user_id=None):
+    """Create in-app Admin Console pop-up notifications for all active staff admins."""
+    User = get_user_model()
+    qs = User.objects.filter(is_staff=True, is_active=True)
+    if exclude_user_id is not None:
+        qs = qs.exclude(id=exclude_user_id)
+    for admin_user in qs:
+        Notification.objects.create(
+            user=admin_user,
+            category=category,
+            title=title,
+            message=message,
+            link_url=link_url,
+        )
 
 
 def create_user_notification(*, user, category, title, message, link_url):
