@@ -330,8 +330,8 @@ function getCurrentBrowserPosition(manual) {
   geolocationRequestPromise = new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, {
       enableHighAccuracy: true,
-      timeout: 10000,
-      maximumAge: manual ? 15000 : 60000,
+      timeout: 12000,
+      maximumAge: manual ? 0 : 10000,
     });
   }).finally(() => {
     geolocationRequestPromise = null;
@@ -1019,6 +1019,51 @@ function initRiderLocationSharing() {
   if (!shareBtn) return;
 
   const shareUrl = shareBtn.dataset.shareLocationUrl;
+  let lastSentAt = 0;
+  let lastSentCoords = null;
+  let watchId = null;
+
+  const sendRiderCoords = async (pos, manual) => {
+    const lat = Number(pos.coords.latitude.toFixed(6));
+    const lng = Number(pos.coords.longitude.toFixed(6));
+    const now = Date.now();
+    if (!manual && lastSentCoords) {
+      const movedM = haversineMeters(
+        lastSentCoords.lat,
+        lastSentCoords.lng,
+        lat,
+        lng,
+      );
+      if (now - lastSentAt < 4000 && movedM < 10) return;
+    }
+    lastDevicePosition = {
+      lat,
+      lng,
+      accuracy: pos.coords.accuracy,
+    };
+    try {
+      const result = await window.RideSync.postJson(shareUrl, {
+        rider_lat: String(lat),
+        rider_lng: String(lng),
+      });
+      lastSentAt = Date.now();
+      lastSentCoords = { lat, lng };
+      if (statusEl) {
+        const acc = Number.isFinite(pos.coords.accuracy)
+          ? ` · ±${Math.round(pos.coords.accuracy)} m`
+          : "";
+        statusEl.textContent = `${result.message || "Live GPS broadcasting."} (${lat.toFixed(4)}, ${lng.toFixed(4)}${acc})`;
+      }
+      if (manual) {
+        window.RideSync?.showToast?.("Live device location shared with host.");
+      }
+    } catch (error) {
+      if (manual && statusEl) {
+        statusEl.textContent = error.message || "Could not share location.";
+      }
+    }
+  };
+
   const pushLocation = async (manual) => {
     if (!("geolocation" in navigator)) {
       if (manual && statusEl) {
@@ -1029,27 +1074,12 @@ function initRiderLocationSharing() {
     }
     if (manual) {
       shareBtn.disabled = true;
-      if (statusEl) statusEl.textContent = "Fetching device GPS location…";
+      if (statusEl) statusEl.textContent = "Fetching fresh device GPS…";
     }
     try {
-      const pos = await getCurrentBrowserPosition(manual);
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
-      lastDevicePosition = {
-        lat,
-        lng,
-        accuracy: pos.coords.accuracy,
-      };
-      const result = await window.RideSync.postJson(shareUrl, {
-        rider_lat: String(lat),
-        rider_lng: String(lng),
-      });
-      if (statusEl) {
-        statusEl.textContent = `${result.message || "Live location shared."} (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
-      }
-      if (manual) {
-        window.RideSync?.showToast?.("Live device location shared with host.");
-      }
+      const pos = await getCurrentBrowserPosition(true);
+      await sendRiderCoords(pos, manual);
+      startWatching();
     } catch (error) {
       if (manual && statusEl) {
         statusEl.textContent = formatGeolocationError(error);
@@ -1059,7 +1089,33 @@ function initRiderLocationSharing() {
     }
   };
 
+  const startWatching = () => {
+    if (watchId !== null || !("geolocation" in navigator)) return;
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          sendRiderCoords(pos, false);
+        },
+        () => {
+          // Keep current state quietly on transient GPS errors
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        },
+      );
+    } catch {
+      watchId = null;
+    }
+  };
+
   shareBtn.addEventListener("click", () => pushLocation(true));
+  if ("geolocation" in navigator) {
+    // Automatically broadcast real-time GPS while active ride is open
+    pushLocation(false);
+    startWatching();
+  }
 }
 
 function initRiderLocationModal() {
@@ -1320,7 +1376,16 @@ function initRiderLocationModal() {
     }
   }
 
-  const openForButton = (btn, { fetchFreshHostGps = false } = {}) => {
+  let livePollTimer = null;
+  const stopLivePolling = () => {
+    if (livePollTimer !== null) {
+      window.clearInterval(livePollTimer);
+      livePollTimer = null;
+    }
+  };
+  dialog.addEventListener("close", stopLivePolling);
+
+  const openForButton = (btn, { fetchFreshHostGps = true } = {}) => {
     activeRequest = {
       url: btn.dataset.checkRiderUrl,
       riderName: btn.dataset.riderName || "Rider",
@@ -1331,12 +1396,23 @@ function initRiderLocationModal() {
     if (!dialog.open) {
       dialog.showModal();
     }
+    stopLivePolling();
     refreshModal({ fetchFreshHostGps });
+    // Auto-refresh live for host checking rider location (keep passenger started-ride map manual-reload)
+    if (!activeRequest.cancelUrl) {
+      livePollTimer = window.setInterval(() => {
+        if (dialog.open && activeRequest) {
+          refreshModal({ fetchFreshHostGps: true });
+        } else {
+          stopLivePolling();
+        }
+      }, 5000);
+    }
   };
 
   document.querySelectorAll(".open-rider-location-btn").forEach((btn) => {
     btn.addEventListener("click", () =>
-      openForButton(btn, { fetchFreshHostGps: false }),
+      openForButton(btn, { fetchFreshHostGps: true }),
     );
   });
 
