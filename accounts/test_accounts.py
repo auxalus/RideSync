@@ -946,3 +946,105 @@ class LogoutSessionHardeningTests(TestCase):
         sa_after = self.client.get(reverse("notifications:superadmin"))
         self.assertRedirects(sa_after, reverse("notifications:superadmin_login"))
 
+    def test_student_verification_front_and_back_id_upload_and_admin_review(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        student = StudentUser.objects.create_user(
+            username="idstudent",
+            email="idstudent@imcc.edu.in",
+            password="pass12345",
+            first_name="Neha",
+            last_name="Joshi",
+            verification_status="pending",
+        )
+        self.client.force_login(student)
+
+        # Profile renders the verification form with front & back inputs
+        prof_get = self.client.get(reverse("accounts:profile"))
+        self.assertEqual(prof_get.status_code, 200)
+        self.assertContains(prof_get, 'id="student-verification-form"')
+        self.assertContains(prof_get, 'name="student_id_front"')
+        self.assertContains(prof_get, 'name="student_id_back"')
+
+        # Missing back photo is rejected
+        front_only = SimpleUploadedFile("front.png", b"\x89PNG\r\n\x1a\nfront", content_type="image/png")
+        res_missing = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front_only,
+            },
+            follow=True,
+        )
+        self.assertContains(res_missing, "back of your college ID")
+
+        # Disallowed file extension is rejected
+        bad_file = SimpleUploadedFile("bad.exe", b"nope", content_type="application/octet-stream")
+        front_ok = SimpleUploadedFile("front.png", b"\x89PNG\r\n\x1a\nfront", content_type="image/png")
+        res_bad = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front_ok,
+                "student_id_back": bad_file,
+            },
+            follow=True,
+        )
+        self.assertContains(res_bad, "JPG, PNG, WEBP, or PDF")
+
+        # Valid front + back upload succeeds and queues for Admin review
+        front = SimpleUploadedFile("id_front.png", b"\x89PNG\r\n\x1a\nfrontdata", content_type="image/png")
+        back = SimpleUploadedFile("id_back.png", b"\x89PNG\r\n\x1a\nbackdata", content_type="image/png")
+        res_ok = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front,
+                "student_id_back": back,
+            },
+            follow=True,
+        )
+        self.assertContains(res_ok, "College ID front &amp; back submitted for verification")
+        student.refresh_from_db()
+        self.assertTrue(bool(student.student_id_front))
+        self.assertTrue(bool(student.student_id_back))
+        self.assertEqual(student.student_id_number, "IMCC-2026-0999")
+        self.assertEqual(student.verification_status, "pending")
+        self.assertIsNotNone(student.verification_submitted_at)
+
+        # Admin sees Review ID button and can reject with a reason displayed on profile
+        self.client.force_login(self.admin_user)
+        admin_page = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "students", "tab": "pending"},
+        )
+        self.assertContains(admin_page, 'id="admin-student-id-dialog"')
+        self.assertContains(admin_page, "Review ID")
+        self.assertContains(admin_page, student.student_id_front.url)
+        self.assertContains(admin_page, student.student_id_back.url)
+
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "pending",
+                "decision": "rejected",
+                "rejection_reason": "Back photo is blurry.",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "rejected")
+        self.assertEqual(student.verification_rejection_reason, "Back photo is blurry.")
+
+        self.client.force_login(student)
+        prof_after_reject = self.client.get(reverse("accounts:profile"))
+        self.assertContains(prof_after_reject, "Back photo is blurry.")
+

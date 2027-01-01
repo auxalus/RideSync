@@ -319,15 +319,34 @@
             <span class="px-2.5 py-1 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary">{{ s.get_verification_status_display }}</span>
           </td>
           <td class="px-5 py-3.5 text-right">
-            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="verify_student">
-              <input type="hidden" name="student_id" value="{{ s.id }}">
-              <input type="hidden" name="section" value="students">
-              <input type="hidden" name="tab" value="pending">
-              <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
-              <button type="submit" name="decision" value="rejected" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
-            </form>
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button"
+                data-sid-name="{{ s.display_name }}"
+                data-sid-email="{{ s.email }}"
+                data-sid-campus="{{ s.campus }}"
+                data-sid-number="{{ s.student_id_number|default:'Not provided' }}"
+                data-sid-submitted="{{ s.verification_submitted_at|date:'d M Y, g:i A'|default:'Not submitted yet' }}"
+                data-sid-front="{% if s.student_id_front %}{{ s.student_id_front.url }}{% endif %}"
+                data-sid-back="{% if s.student_id_back %}{{ s.student_id_back.url }}{% endif %}"
+                data-sid-reason="{{ s.verification_rejection_reason }}"
+                class="open-student-id-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                Review ID
+              </button>
+              <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify_student">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="pending">
+                <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
+              </form>
+              <button type="button"
+                data-rs-id="{{ s.id }}"
+                data-rs-name="{{ s.display_name }}"
+                class="open-reject-student-btn px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">
+                Reject
+              </button>
+            </div>
           </td>
         </tr>
         {% empty %}
@@ -758,6 +777,50 @@
 {% endblock %}
 
 {% block extra_modals %}
+<!-- Modal: Student College ID Front & Back Review -->
+<dialog id="admin-student-id-dialog" closedby="any" aria-labelledby="asid-dlg-title" class="w-full max-w-xl rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="asid-dlg-title" class="font-headline text-headline-sm text-light-on-surface">College ID Review</h1>
+  <div class="flex flex-col gap-2 pt-2 text-body-sm">
+    <p><strong>Student:</strong> <span id="asid-dlg-name"></span> (<span id="asid-dlg-email"></span>)</p>
+    <p><strong>Campus:</strong> <span id="asid-dlg-campus"></span> · <strong>ID Number:</strong> <span id="asid-dlg-number" class="font-mono"></span></p>
+    <p class="text-light-on-surface-variant"><strong>Submitted:</strong> <span id="asid-dlg-submitted"></span></p>
+    <p id="asid-dlg-reason-wrap" hidden class="p-2.5 rounded-lg bg-light-error-container/60 text-light-on-error-container"><strong>Rejection reason:</strong> <span id="asid-dlg-reason"></span></p>
+  </div>
+  <div id="asid-dlg-docs" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4"></div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+
+<!-- Modal: Reject Student ID with Comment -->
+<dialog id="reject-student-dialog" closedby="any" aria-labelledby="rs-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="rs-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Reject Student Verification</h1>
+  <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+    Add a reason for <strong id="rs-dlg-student" class="text-light-on-surface"></strong> so they know what to re-upload in My Profile.
+  </p>
+  <form method="POST" action="{% url 'notifications:admin_console' %}" aria-labelledby="rs-dlg-title" class="flex flex-col gap-3 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="verify_student">
+    <input type="hidden" name="student_id" id="rs-student-id" value="">
+    <input type="hidden" name="section" value="students">
+    <input type="hidden" name="tab" value="pending">
+    <input type="hidden" name="decision" value="rejected">
+    <div>
+      <label for="rs-comment" class="block font-label text-label-sm text-light-on-surface mb-1">Rejection comment (shown to student)</label>
+      <textarea id="rs-comment" name="rejection_reason" rows="3" required maxlength="500" placeholder="e.g., Front/back photo of college ID is blurry or expired." class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></textarea>
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" data-rs-preset="Front photo of your college ID is blurry or unreadable. Please re-upload a clear photo." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Blurry front</button>
+      <button type="button" data-rs-preset="Back photo of your college ID is missing or unreadable. Please re-upload both sides." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Missing/blurry back</button>
+      <button type="button" data-rs-preset="Student ID number does not match the uploaded college ID card." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">ID mismatch</button>
+    </div>
+    <div class="pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface">Cancel</button>
+      <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Confirm Rejection</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Modal: Reject Vehicle with Comment -->
 <dialog id="reject-vehicle-dialog" closedby="any" aria-labelledby="rv-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="rv-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Reject Vehicle Verification</h1>
@@ -874,6 +937,81 @@
 {% block extra_scripts %}
 <script>
   (() => {
+    const asidDlg = document.getElementById('admin-student-id-dialog');
+    const buildIdCardSlot = (label, url) => {
+      const box = document.createElement('div');
+      box.className = 'p-3 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2';
+      const title = document.createElement('p');
+      title.className = 'font-label text-label-sm text-light-on-surface';
+      title.textContent = label;
+      box.appendChild(title);
+      if (!url) {
+        const empty = document.createElement('p');
+        empty.className = 'font-body text-body-sm text-light-on-surface-variant py-6 text-center';
+        empty.textContent = 'No photo uploaded yet';
+        box.appendChild(empty);
+        return box;
+      }
+      if (/\.pdf(\?|$)/i.test(url)) {
+        const note = document.createElement('p');
+        note.className = 'font-body text-body-sm text-light-on-surface-variant py-3 text-center';
+        note.textContent = 'PDF document uploaded';
+        box.appendChild(note);
+      } else {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = label;
+        img.className = 'max-h-48 w-full object-contain rounded-lg border border-light-outline-variant bg-light-surface-container-lowest';
+        box.appendChild(img);
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'text-light-primary underline font-label text-label-sm text-center';
+      link.textContent = 'Open full ' + label.toLowerCase();
+      box.appendChild(link);
+      return box;
+    };
+    document.querySelectorAll('.open-student-id-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('asid-dlg-name').textContent = btn.getAttribute('data-sid-name');
+        document.getElementById('asid-dlg-email').textContent = btn.getAttribute('data-sid-email');
+        document.getElementById('asid-dlg-campus').textContent = btn.getAttribute('data-sid-campus');
+        document.getElementById('asid-dlg-number').textContent = btn.getAttribute('data-sid-number');
+        document.getElementById('asid-dlg-submitted').textContent = btn.getAttribute('data-sid-submitted');
+        const reason = btn.getAttribute('data-sid-reason') || '';
+        const reasonWrap = document.getElementById('asid-dlg-reason-wrap');
+        document.getElementById('asid-dlg-reason').textContent = reason;
+        reasonWrap.hidden = !reason;
+        const docs = document.getElementById('asid-dlg-docs');
+        docs.textContent = '';
+        docs.append(
+          buildIdCardSlot('Front of College ID', btn.getAttribute('data-sid-front')),
+          buildIdCardSlot('Back of College ID', btn.getAttribute('data-sid-back')),
+        );
+        asidDlg.showModal();
+      });
+    });
+
+    const rsDlg = document.getElementById('reject-student-dialog');
+    const rsComment = document.getElementById('rs-comment');
+    document.querySelectorAll('.open-reject-student-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('rs-student-id').value = btn.getAttribute('data-rs-id');
+        document.getElementById('rs-dlg-student').textContent = btn.getAttribute('data-rs-name');
+        rsComment.value = '';
+        rsDlg.showModal();
+        rsComment.focus();
+      });
+    });
+    document.querySelectorAll('.rs-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rsComment.value = btn.getAttribute('data-rs-preset');
+        rsComment.focus();
+      });
+    });
+
     const rvDlg = document.getElementById('reject-vehicle-dialog');
     const rvComment = document.getElementById('rv-comment');
     document.querySelectorAll('.open-reject-vehicle-btn').forEach((btn) => {

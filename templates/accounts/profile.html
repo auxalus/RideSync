@@ -125,6 +125,75 @@
     </form>
   </section>
 
+  <!-- College ID Verification Form (Front & Back Photos) -->
+  <section id="student-verification-section" class="lg:col-span-12 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-light-outline-variant">
+      <div>
+        <h2 class="font-title text-title-lg text-light-on-surface">College ID Verification</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Upload clear photos of both the front and back of your college ID card for Campus Admin review.</p>
+      </div>
+      <span class="px-3 py-1 rounded-full font-label text-label-sm {% if user.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif user.verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-amber/25 text-light-tertiary{% endif %}">
+        {{ user.get_verification_status_display }}
+      </span>
+    </div>
+
+    {% if user.verification_status == 'rejected' and user.verification_rejection_reason %}
+    <div class="p-3.5 rounded-lg bg-light-error-container/70 border border-light-error/30 text-light-on-error-container font-body text-body-sm">
+      <strong>Verification rejected:</strong> {{ user.verification_rejection_reason }}
+    </div>
+    {% endif %}
+
+    <form id="student-verification-form" method="POST" action="{% url 'accounts:profile' %}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="submit_verification">
+      <div>
+        <label for="ver-campus" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Campus / College</label>
+        <input id="ver-campus" name="campus" type="text" required maxlength="120" value="{{ user.campus }}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      </div>
+      <div>
+        <label for="ver-id-number" class="block font-label text-label-sm text-light-on-surface-variant mb-1">College Student ID Number</label>
+        <input id="ver-id-number" name="student_id_number" type="text" required maxlength="40" value="{{ user.student_id_number }}" placeholder="e.g., IMCC-2026-0421" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md">
+      </div>
+
+      <div class="p-4 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <label for="ver-id-front" class="font-label text-label-md text-light-on-surface">Front of College ID</label>
+          {% if user.student_id_front %}
+          <a href="{{ user.student_id_front.url }}" target="_blank" rel="noopener noreferrer" class="font-label text-label-sm text-light-primary underline">View uploaded</a>
+          {% endif %}
+        </div>
+        <input id="ver-id-front" name="student_id_front" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" {% if not user.student_id_front %}required{% endif %} class="block w-full text-body-sm text-light-on-surface-variant file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border-0 file:bg-navy-road file:text-light-on-primary file:font-label file:text-label-sm hover:file:opacity-90">
+        <p id="ver-id-front-name" class="font-body text-body-sm text-light-on-surface-variant">JPG, PNG, WEBP, or PDF · max 5 MB</p>
+        <img id="ver-id-front-preview" alt="Preview of front of college ID" class="hidden max-h-40 w-full object-contain rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+      </div>
+
+      <div class="p-4 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <label for="ver-id-back" class="font-label text-label-md text-light-on-surface">Back of College ID</label>
+          {% if user.student_id_back %}
+          <a href="{{ user.student_id_back.url }}" target="_blank" rel="noopener noreferrer" class="font-label text-label-sm text-light-primary underline">View uploaded</a>
+          {% endif %}
+        </div>
+        <input id="ver-id-back" name="student_id_back" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" {% if not user.student_id_back %}required{% endif %} class="block w-full text-body-sm text-light-on-surface-variant file:mr-3 file:py-2 file:px-3.5 file:rounded-md file:border-0 file:bg-navy-road file:text-light-on-primary file:font-label file:text-label-sm hover:file:opacity-90">
+        <p id="ver-id-back-name" class="font-body text-body-sm text-light-on-surface-variant">JPG, PNG, WEBP, or PDF · max 5 MB</p>
+        <img id="ver-id-back-preview" alt="Preview of back of college ID" class="hidden max-h-40 w-full object-contain rounded-lg border border-light-outline-variant bg-light-surface-container-lowest">
+      </div>
+
+      <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+        <span class="font-body text-body-sm text-light-on-surface-variant">
+          {% if user.verification_submitted_at %}
+            Last submitted: {{ user.verification_submitted_at|date:"d M Y, g:i A" }}
+          {% else %}
+            Not submitted yet
+          {% endif %}
+        </span>
+        <button type="submit" class="px-5 py-2.5 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+          {% if user.student_id_front and user.student_id_back %}Resubmit Verification Docs{% else %}Submit for Verification{% endif %}
+        </button>
+      </div>
+    </form>
+  </section>
+
   <!-- Received Ratings & Reviews -->
   <section class="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-6 flex flex-col gap-4">
     <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
@@ -147,4 +216,40 @@
     </ul>
   </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (() => {
+    const wirePreview = (inputId, nameId, imgId) => {
+      const input = document.getElementById(inputId);
+      const nameEl = document.getElementById(nameId);
+      const imgEl = document.getElementById(imgId);
+      if (!input) return;
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) {
+          if (imgEl) {
+            imgEl.classList.add('hidden');
+            imgEl.removeAttribute('src');
+          }
+          if (nameEl) nameEl.textContent = 'JPG, PNG, WEBP, or PDF · max 5 MB';
+          return;
+        }
+        if (nameEl) nameEl.textContent = file.name;
+        if (imgEl && file.type && file.type.startsWith('image/')) {
+          const url = URL.createObjectURL(file);
+          imgEl.src = url;
+          imgEl.classList.remove('hidden');
+          imgEl.onload = () => URL.revokeObjectURL(url);
+        } else if (imgEl) {
+          imgEl.classList.add('hidden');
+          imgEl.removeAttribute('src');
+        }
+      });
+    };
+    wirePreview('ver-id-front', 'ver-id-front-name', 'ver-id-front-preview');
+    wirePreview('ver-id-back', 'ver-id-back-name', 'ver-id-back-preview');
+  })();
+</script>
 {% endblock %}

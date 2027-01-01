@@ -238,17 +238,36 @@ def admin_console_view(request):
         if action == "verify_student":
             student = get_object_or_404(StudentUser, id=request.POST.get("student_id"))
             decision = request.POST.get("decision", "verified")
+            comment = (
+                request.POST.get("rejection_reason") or request.POST.get("comment") or ""
+            ).strip()[:500]
             if decision in ("verified", "rejected", "pending"):
                 student.verification_status = decision
-                student.save(update_fields=["verification_status"])
+                if decision == "rejected":
+                    student.verification_rejection_reason = comment or (
+                        "College ID front/back photos could not be verified. "
+                        "Please upload clearer photos in My Profile."
+                    )
+                    notif_message = f"Rejected: {student.verification_rejection_reason}"
+                    toast_msg = f"{student.display_name} marked as rejected."
+                else:
+                    student.verification_rejection_reason = ""
+                    notif_message = (
+                        f"Your campus verification status is now: {student.get_verification_status_display()}."
+                    )
+                    toast_msg = f"{student.display_name} marked as {decision}."
+                student.save(update_fields=["verification_status", "verification_rejection_reason"])
                 create_user_notification(
                     user=student,
                     category="verification",
                     title=f"Student ID {decision}",
-                    message=f"Your campus verification status is now: {student.get_verification_status_display()}.",
+                    message=notif_message,
                     link_url="/profile/",
                 )
-                messages.success(request, f"{student.display_name} marked as {decision}.")
+                if decision == "rejected":
+                    messages.warning(request, toast_msg)
+                else:
+                    messages.success(request, toast_msg)
 
         elif action == "toggle_suspend":
             student = get_object_or_404(StudentUser, id=request.POST.get("student_id"))

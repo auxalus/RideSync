@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import secrets
 import smtplib
@@ -22,7 +23,7 @@ from django.views.decorators.cache import never_cache
 
 from ridesync_project.http_security import safe_redirect_target
 from notifications.email_delivery import EmailCredentialError, send_email
-from notifications.services import create_user_notification
+from notifications.services import create_user_notification, notify_staff_admins
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .rate_limits import login_rate_limited, rate_limit_api
@@ -797,12 +798,93 @@ def session_status_api(request):
     return JsonResponse({"authenticated": bool(request.user.is_authenticated)})
 
 
+ALLOWED_ID_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+MAX_ID_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def _validate_id_upload(uploaded_file, label):
+    """Validate uploaded College ID photo/scan type and size."""
+    if not uploaded_file:
+        return None
+    ext = os.path.splitext(uploaded_file.name or "")[1].lower()
+    if ext not in ALLOWED_ID_EXTENSIONS:
+        return f"{label} must be a JPG, PNG, WEBP, or PDF file."
+    if uploaded_file.size > MAX_ID_UPLOAD_BYTES:
+        return f"{label} must be 5 MB or smaller."
+    return None
+
+
 @login_required
 @never_cache
 def profile_view(request):
     """Student profile, campus verification status, and SOS emergency settings."""
     user = request.user
     if request.method == "POST":
+        action = request.POST.get("action", "update_profile")
+        if action == "submit_verification":
+            student_id_number = request.POST.get(
+                "student_id_number", user.student_id_number
+            ).strip()
+            campus = request.POST.get("campus", user.campus).strip()
+            front_file = request.FILES.get("student_id_front")
+            back_file = request.FILES.get("student_id_back")
+
+            if not student_id_number or len(student_id_number) > 40:
+                messages.error(request, "Enter a valid Student ID number (up to 40 characters).")
+                return redirect("accounts:profile")
+            if len(campus) > 120:
+                messages.error(request, "Campus name must be 120 characters or fewer.")
+                return redirect("accounts:profile")
+            if not front_file and not user.student_id_front:
+                messages.error(request, "Please upload a photo of the front of your college ID.")
+                return redirect("accounts:profile")
+            if not back_file and not user.student_id_back:
+                messages.error(request, "Please upload a photo of the back of your college ID.")
+                return redirect("accounts:profile")
+
+            for file_obj, label in (
+                (front_file, "College ID front"),
+                (back_file, "College ID back"),
+            ):
+                err = _validate_id_upload(file_obj, label)
+                if err:
+                    messages.error(request, err)
+                    return redirect("accounts:profile")
+
+            user.student_id_number = student_id_number
+            if campus:
+                user.campus = campus
+            if front_file:
+                user.student_id_front = front_file
+            if back_file:
+                user.student_id_back = back_file
+            user.verification_status = "pending"
+            user.verification_rejection_reason = ""
+            user.verification_submitted_at = timezone.now()
+            user.save(
+                update_fields=[
+                    "student_id_number",
+                    "campus",
+                    "student_id_front",
+                    "student_id_back",
+                    "verification_status",
+                    "verification_rejection_reason",
+                    "verification_submitted_at",
+                ]
+            )
+            notify_staff_admins(
+                category="verification",
+                title="Student ID submitted for review",
+                message=f"{user.display_name} ({student_id_number}) uploaded front & back college ID photos.",
+                link_url="/admin-panel/?section=students&tab=pending",
+                exclude_user_id=user.id,
+            )
+            messages.success(
+                request,
+                "College ID front & back submitted for verification. Campus Admin will review shortly.",
+            )
+            return redirect("accounts:profile")
+
         gender = request.POST.get("gender", user.gender)
         preferred_role = request.POST.get("preferred_role", user.preferred_role)
         first_name = request.POST.get("first_name", user.first_name).strip()
