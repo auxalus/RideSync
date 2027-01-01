@@ -103,6 +103,20 @@ dialog::backdrop {
   }
 }
 
+/* Admin Console pop-up notifications appear in the upper-right */
+#ridesync-toast.admin-toast-top[popover] {
+  position: fixed;
+  inset: 4.75rem 1.25rem auto auto;
+  z-index: 60;
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  #ridesync-toast.admin-toast-top[popover] {
+    inset: 4.75rem 1.5rem auto auto;
+  }
+}
+
 /* Corridor & Login animations */
 @keyframes bikePulse {
   0%, 100% { transform: scale(1); opacity: 0.9; }
