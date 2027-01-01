@@ -1,4 +1,5 @@
 import json
+import math
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -11,7 +12,8 @@ from django.db.models import Avg, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
 from notifications.services import create_user_notification
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
@@ -79,6 +81,46 @@ def _render_map_page(request, template_name, context):
     return response
 
 
+def _parse_optional_coordinate(raw_lat, raw_lng):
+    lat_str = (raw_lat or "").strip()
+    lng_str = (raw_lng or "").strip()
+    if not lat_str and not lng_str:
+        return None, None
+    if not lat_str or not lng_str:
+        raise ValueError("Both latitude and longitude are required.")
+    try:
+        lat = float(lat_str)
+        lng = float(lng_str)
+    except ValueError:
+        raise ValueError("Coordinates must be numeric.") from None
+    if not (math.isfinite(lat) and math.isfinite(lng)):
+        raise ValueError("Coordinates must be finite.")
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        raise ValueError("Coordinates out of range.")
+    return round(lat, 6), round(lng, 6)
+
+
+def _haversine_meters(lat1, lng1, lat2, lng2):
+    earth_radius_m = 6371000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lng2 - lng1)
+    a = (
+        math.sin(d_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
+    )
+    return round(earth_radius_m * 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a)))
+
+
+def _format_distance_away(meters):
+    if meters is None:
+        return None
+    if meters < 1000:
+        return f"{int(meters)} m away"
+    return f"{meters / 1000:.1f} km away"
+
+
 @login_required
 def dashboard_view(request):
     """Home Student Dashboard with Passenger Mode and Host Mode."""
@@ -127,6 +169,11 @@ def dashboard_view(request):
         RideBooking.objects.select_related("rider", "pool")
         .filter(pool__host=user, status="requested")
         .order_by("-booked_at")
+    )
+    hosted_confirmed = list(
+        RideBooking.objects.select_related("rider", "pool")
+        .filter(pool__host=user, status="confirmed")
+        .order_by("pool__departure_time")
     )
 
     wallet = _ensure_wallet(user)
@@ -235,6 +282,7 @@ def dashboard_view(request):
             "matched_pools": matched_pools,
             "published_pools": published_pools,
             "incoming_requests": incoming_requests,
+            "hosted_confirmed": hosted_confirmed,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
             "has_verified_vehicle": has_verified_vehicle,
@@ -630,6 +678,15 @@ def join_pool_view(request, pool_id):
             or payment_choice not in ("auto", "wallet")
         ):
             return _invalid_payload_response(request)
+        try:
+            pickup_lat, pickup_lng = _parse_optional_coordinate(
+                data.get("pickup_lat"), data.get("pickup_lng")
+            )
+            rider_lat, rider_lng = _parse_optional_coordinate(
+                data.get("rider_lat"), data.get("rider_lng")
+            )
+        except ValueError:
+            return _invalid_payload_response(request)
         pin = f"{secrets.randbelow(9000) + 1000}"
 
         wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=user)
@@ -687,6 +744,11 @@ def join_pool_view(request, pool_id):
             rider=user,
             pickup_point=pickup,
             drop_point=drop,
+            pickup_lat=pickup_lat,
+            pickup_lng=pickup_lng,
+            rider_lat=rider_lat,
+            rider_lng=rider_lng,
+            rider_location_updated_at=timezone.now() if rider_lat is not None else None,
             boarding_pin=pin,
             carries_own_helmet=carries_own_helmet,
             status="confirmed",
@@ -895,7 +957,7 @@ def commutes_view(request):
         b.user_has_reviewed = b.id in reviewed_booking_ids
         b.is_host_view = b.pool.host_id == user.id
 
-    return render(
+    return _render_map_page(
         request,
         "rides/commutes.html",
         {
@@ -904,7 +966,98 @@ def commutes_view(request):
             "scheduled_bookings": scheduled_bookings,
             "hosted_upcoming": hosted_upcoming,
             "history_bookings": history_bookings,
+            "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
         },
+    )
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def booking_rider_location_view(request, booking_id):
+    """Fetch rider location/distance for host or let rider push live device GPS."""
+    booking = get_object_or_404(
+        RideBooking.objects.select_related("pool", "pool__host", "rider"),
+        Q(pool__host=request.user) | Q(rider=request.user),
+        id=booking_id,
+    )
+
+    if request.method == "POST":
+        if booking.rider_id != request.user.id:
+            message = "Only the booking rider can update their live location."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=403)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        if booking.status not in ("requested", "confirmed"):
+            message = "Live location can only be updated for an active or pending booking."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        try:
+            data = _parse_payload(request)
+            lat, lng = _parse_optional_coordinate(
+                data.get("rider_lat") or data.get("lat"),
+                data.get("rider_lng") or data.get("lng"),
+            )
+        except ValueError:
+            return _invalid_payload_response(request)
+        if lat is None or lng is None:
+            return _invalid_payload_response(request)
+
+        booking.rider_lat = lat
+        booking.rider_lng = lng
+        booking.rider_location_updated_at = timezone.now()
+        booking.save(update_fields=["rider_lat", "rider_lng", "rider_location_updated_at"])
+        message = "Live location shared with your ride host."
+        if _wants_json(request):
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "booking_id": booking.id,
+                    "rider_lat": lat,
+                    "rider_lng": lng,
+                    "updated_at": booking.rider_location_updated_at.isoformat(),
+                    "message": message,
+                }
+            )
+        messages.success(request, message)
+        return redirect("rides:commutes")
+
+    try:
+        host_lat, host_lng = _parse_optional_coordinate(
+            request.GET.get("host_lat"), request.GET.get("host_lng")
+        )
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid host coordinates."}, status=400)
+
+    rider_lat, rider_lng, source = booking.best_rider_coordinates()
+    distance_meters = (
+        _haversine_meters(host_lat, host_lng, rider_lat, rider_lng)
+        if host_lat is not None and host_lng is not None and rider_lat is not None
+        else None
+    )
+    return JsonResponse(
+        {
+            "ok": True,
+            "booking_id": booking.id,
+            "rider_name": booking.rider.display_name,
+            "pickup_point": booking.pickup_point,
+            "drop_point": booking.drop_point,
+            "status": booking.status,
+            "started": bool(booking.started_at),
+            "rider_lat": rider_lat,
+            "rider_lng": rider_lng,
+            "location_source": source,
+            "updated_at": (
+                booking.rider_location_updated_at.isoformat()
+                if booking.rider_location_updated_at
+                else None
+            ),
+            "distance_meters": distance_meters,
+            "distance_label": _format_distance_away(distance_meters),
+        }
     )
 
 

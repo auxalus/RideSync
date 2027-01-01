@@ -392,27 +392,38 @@
 
       {% for req in incoming_requests %}
       <article class="pillion-request-card bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm">
-        <header class="flex items-start justify-between">
+        <header class="flex items-start justify-between gap-2">
           <div>
             <h3 class="font-title text-title-lg text-light-on-surface">{{ req.rider.display_name }} · {{ req.rider.rating_avg }} ★</h3>
             <p class="font-body text-body-sm text-light-on-surface-variant">Pickup at {{ req.pickup_point }} (+{{ req.detour_meters }}m detour)</p>
           </div>
-          <span class="font-mono text-mono-md text-park-green tabular-nums">+₹{{ req.fare_amount }}</span>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="font-mono text-mono-md text-park-green tabular-nums">+₹{{ req.fare_amount }}</span>
+            <span data-rider-distance-pill data-rider-lat="{{ req.rider_lat|default_if_none:'' }}" data-rider-lng="{{ req.rider_lng|default_if_none:'' }}" data-pickup-lat="{{ req.pickup_lat|default_if_none:'' }}" data-pickup-lng="{{ req.pickup_lng|default_if_none:'' }}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">
+              {% if req.rider_lat != None %}Live GPS shared{% elif req.pickup_lat != None %}Pickup pinned{% else %}Pickup location{% endif %}
+            </span>
+          </div>
         </header>
         <p class="font-body text-body-md text-light-on-surface-variant">
           {% if req.carries_own_helmet %}Carries own helmet{% else %}Needs spare helmet{% endif %} · Drop at {{ req.drop_point }}
         </p>
-        <footer class="flex items-center justify-end gap-gutter-sm pt-2 border-t border-light-outline-variant">
-          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
-            {% csrf_token %}
-            <input type="hidden" name="decision" value="decline">
-            <button type="submit" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low">Reject</button>
-          </form>
-          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
-            {% csrf_token %}
-            <input type="hidden" name="decision" value="accept">
-            <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Accept booking</button>
-          </form>
+        <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-2 border-t border-light-outline-variant">
+          <button type="button" data-check-rider-url="{% url 'rides:rider_location' req.id %}" data-rider-name="{{ req.rider.display_name }}" data-rider-pickup="{{ req.pickup_point }}" class="open-rider-location-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_pin_circle</span>
+            <span>Check rider location</span>
+          </button>
+          <div class="flex items-center gap-gutter-sm">
+            <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+              {% csrf_token %}
+              <input type="hidden" name="decision" value="decline">
+              <button type="submit" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low">Reject</button>
+            </form>
+            <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+              {% csrf_token %}
+              <input type="hidden" name="decision" value="accept">
+              <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Accept booking</button>
+            </form>
+          </div>
         </footer>
       </article>
       {% empty %}
@@ -421,6 +432,35 @@
         <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Keep your published ride active to receive student requests along your corridor.</p>
       </article>
       {% endfor %}
+
+      {% if hosted_confirmed %}
+      <div class="flex items-center justify-between pt-2">
+        <h2 class="font-title text-title-lg text-light-on-primary">Confirmed Riders</h2>
+        <span class="px-3 py-1 rounded-full font-label text-label-sm bg-amber text-light-tertiary tabular-nums">
+          {{ hosted_confirmed|length }} active
+        </span>
+      </div>
+      {% for b in hosted_confirmed %}
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm">
+        <header class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="font-title text-title-md text-light-on-surface">{{ b.rider.display_name }} · {{ b.pickup_point }} → {{ b.drop_point }}</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ b.pool.departure_time|date:"D · g:i A" }} · ₹{{ b.fare_amount }}</p>
+          </div>
+          <span data-rider-distance-pill data-rider-lat="{{ b.rider_lat|default_if_none:'' }}" data-rider-lng="{{ b.rider_lng|default_if_none:'' }}" data-pickup-lat="{{ b.pickup_lat|default_if_none:'' }}" data-pickup-lng="{{ b.pickup_lng|default_if_none:'' }}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums shrink-0">
+            {% if b.rider_lat != None %}Live GPS shared{% elif b.pickup_lat != None %}Pickup pinned{% else %}Pickup set{% endif %}
+          </span>
+        </header>
+        <footer class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+          <button type="button" data-check-rider-url="{% url 'rides:rider_location' b.id %}" data-rider-name="{{ b.rider.display_name }}" data-rider-pickup="{{ b.pickup_point }}" class="open-rider-location-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_pin_circle</span>
+            <span>Check rider location</span>
+          </button>
+          <a href="{% url 'rides:commutes' %}" class="px-3 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-navy-road">Verify PIN in Commutes</a>
+        </footer>
+      </article>
+      {% endfor %}
+      {% endif %}
     </div>
 
   </section>
@@ -539,6 +579,10 @@
 
   <form id="booking-confirm-form" method="POST" action="" class="flex flex-col gap-3.5 pt-4">
     {% csrf_token %}
+    <input type="hidden" id="bk-pickup-lat" name="pickup_lat" value="">
+    <input type="hidden" id="bk-pickup-lng" name="pickup_lng" value="">
+    <input type="hidden" id="bk-rider-lat" name="rider_lat" value="">
+    <input type="hidden" id="bk-rider-lng" name="rider_lng" value="">
     <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm flex flex-col gap-1">
       <p class="font-label text-label-md text-light-on-surface" id="bk-route-lbl"></p>
       <p class="text-light-on-surface-variant" id="bk-vehicle-lbl"></p>
@@ -589,6 +633,8 @@
     <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Cancel ride</button>
   </form>
 </dialog>
+
+{% include "rides/_rider_location_dialog.html" %}
 {% endblock %}
 
 {% block extra_scripts %}
@@ -696,6 +742,13 @@
         document.getElementById('bk-helmet-lbl').textContent = btn.getAttribute('data-helmet');
         document.getElementById('bk-pickup').value = document.getElementById('ride-pickup-input')?.value.trim() || btn.getAttribute('data-pickup');
         document.getElementById('bk-drop').value = btn.getAttribute('data-drop');
+        window.RideSyncMaps?.fillBookingCoordinateInputs(
+          document.getElementById('ride-pickup-input'),
+          document.getElementById('bk-pickup-lat'),
+          document.getElementById('bk-pickup-lng'),
+          document.getElementById('bk-rider-lat'),
+          document.getElementById('bk-rider-lng')
+        );
         document.getElementById('bk-submit-btn').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
         bookingDialog.showModal();
       });

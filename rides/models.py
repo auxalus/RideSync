@@ -176,6 +176,11 @@ class RideBooking(models.Model):
     )
     pickup_point = models.CharField(max_length=160)
     drop_point = models.CharField(max_length=160)
+    pickup_lat = models.FloatField(null=True, blank=True)
+    pickup_lng = models.FloatField(null=True, blank=True)
+    rider_lat = models.FloatField(null=True, blank=True)
+    rider_lng = models.FloatField(null=True, blank=True)
+    rider_location_updated_at = models.DateTimeField(null=True, blank=True)
     detour_meters = models.PositiveIntegerField(default=150)
     boarding_pin = models.CharField(max_length=4)
     carries_own_helmet = models.BooleanField(default=False)
@@ -204,6 +209,14 @@ class RideBooking(models.Model):
     @property
     def savings_vs_cab(self):
         return max(self.pool.solo_cab_fare - self.fare_amount, 0)
+
+    def best_rider_coordinates(self):
+        """Return (lat, lng, source) preferring live rider GPS over pickup coordinates."""
+        if self.rider_lat is not None and self.rider_lng is not None:
+            return self.rider_lat, self.rider_lng, "live_gps"
+        if self.pickup_lat is not None and self.pickup_lng is not None:
+            return self.pickup_lat, self.pickup_lng, "pickup_point"
+        return None, None, "unavailable"
 
     def __str__(self):
         return f"PIN {self.boarding_pin} · {self.rider.short_name} ({self.status})"

@@ -11,6 +11,9 @@ const geolocateButtons = Array.from(
 const mapElements = Array.from(
   document.querySelectorAll("#ride-map, #explore-map"),
 );
+const hostDistancePills = Array.from(
+  document.querySelectorAll("[data-rider-distance-pill]"),
+);
 const mapStates = new Map();
 const selectedCoordinates = new WeakMap();
 const userEditedInputs = new WeakSet();
@@ -27,6 +30,46 @@ function setMapStatus(message) {
     .forEach((element) => {
       element.textContent = message;
     });
+}
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const earthRadiusM = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const phi1 = toRad(lat1);
+  const phi2 = toRad(lat2);
+  const dPhi = toRad(lat2 - lat1);
+  const dLambda = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dPhi / 2) ** 2 +
+    Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+  return Math.round(
+    earthRadiusM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)),
+  );
+}
+
+function formatDistanceAway(meters) {
+  if (!Number.isFinite(meters)) return "Distance unavailable";
+  if (meters < 1000) return `${Math.round(meters)} m away`;
+  return `${(meters / 1000).toFixed(1)} km away`;
+}
+
+function updateHostDistancePills() {
+  if (!lastDevicePosition || !hostDistancePills.length) return;
+  hostDistancePills.forEach((pill) => {
+    const rawLat = pill.dataset.riderLat || pill.dataset.pickupLat;
+    const rawLng = pill.dataset.riderLng || pill.dataset.pickupLng;
+    const lat = Number.parseFloat(rawLat);
+    const lng = Number.parseFloat(rawLng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const meters = haversineMeters(
+        lastDevicePosition.lat,
+        lastDevicePosition.lng,
+        lat,
+        lng,
+      );
+      pill.textContent = formatDistanceAway(meters);
+    }
+  });
 }
 
 function formatCoordinateBadge(lat, lng) {
@@ -315,6 +358,7 @@ async function applyResolvedDevicePosition(
   const position = { lng, lat, accuracy };
   lastDevicePosition = position;
   showLocationAcrossMaps(position, { mapId, centerMap: true });
+  updateHostDistancePills();
 
   const label = await reverseGeocodeCoordinates(lng, lat);
   const coords = [lng, lat];
@@ -386,7 +430,9 @@ async function runAutoGeolocation() {
   const shouldAutoLocate = locationInputs.some(
     (input) => input.dataset.autoGeolocate === "true",
   );
-  if (!shouldAutoLocate && !mapElements.length) return;
+  if (!shouldAutoLocate && !mapElements.length && !hostDistancePills.length) {
+    return;
+  }
 
   if (navigator.permissions?.query) {
     try {
@@ -921,10 +967,406 @@ function initializeGeolocationControls() {
   });
 }
 
-if (locationInputs.length || geolocateButtons.length || mapElements.length) {
+async function forwardGeocodeQuery(query) {
+  if (!accessToken || !query) return null;
+  try {
+    const url = new URL("https://api.mapbox.com/search/searchbox/v1/forward");
+    url.searchParams.set("q", query.slice(0, 200));
+    url.searchParams.set("language", "en");
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("country", "IN");
+    url.searchParams.set("proximity", "73.8567,18.5204");
+    url.searchParams.set("access_token", accessToken);
+    const payload = await fetchJson(url);
+    const coords = payload.features?.[0]?.geometry?.coordinates;
+    if (
+      Array.isArray(coords) &&
+      coords.length >= 2 &&
+      coords.slice(0, 2).every(Number.isFinite)
+    ) {
+      return coords.slice(0, 2);
+    }
+  } catch (error) {
+    console.warn("Forward geocoding failed.", error);
+  }
+  return null;
+}
+
+function createHostMarkerElement() {
+  const hostDot = document.createElement("div");
+  hostDot.className = "ridesync-host-marker";
+  hostDot.setAttribute("role", "img");
+  hostDot.setAttribute("aria-label", "Your current host location");
+  hostDot.title = "You (Host)";
+  hostDot.textContent = "You";
+  return hostDot;
+}
+
+function initRiderLocationSharing() {
+  const shareBtn = document.getElementById("share-rider-location-btn");
+  const statusEl = document.getElementById("rider-share-status");
+  if (!shareBtn) return;
+
+  const shareUrl = shareBtn.dataset.shareLocationUrl;
+  const pushLocation = async (manual) => {
+    if (!("geolocation" in navigator)) {
+      if (manual && statusEl) {
+        statusEl.textContent =
+          "Device location is not supported in this browser.";
+      }
+      return;
+    }
+    if (manual) {
+      shareBtn.disabled = true;
+      if (statusEl) statusEl.textContent = "Fetching device GPS location…";
+    }
+    try {
+      const pos = await getCurrentBrowserPosition(manual);
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      lastDevicePosition = {
+        lat,
+        lng,
+        accuracy: pos.coords.accuracy,
+      };
+      const result = await window.RideSync.postJson(shareUrl, {
+        rider_lat: String(lat),
+        rider_lng: String(lng),
+      });
+      if (statusEl) {
+        statusEl.textContent = `${result.message || "Live location shared."} (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+      }
+      if (manual) {
+        window.RideSync?.showToast?.("Live device location shared with host.");
+      }
+    } catch (error) {
+      if (manual && statusEl) {
+        statusEl.textContent = formatGeolocationError(error);
+      }
+    } finally {
+      if (manual) shareBtn.disabled = false;
+    }
+  };
+
+  shareBtn.addEventListener("click", () => pushLocation(true));
+
+  if (navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then((perm) => {
+        if (perm.state === "granted") {
+          pushLocation(false);
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+function initRiderLocationModal() {
+  const dialog = document.getElementById("rider-location-dialog");
+  if (!dialog) return;
+
+  const subtitleEl = document.getElementById("rl-rider-subtitle");
+  const distValEl = document.getElementById("rl-distance-val");
+  const distSubEl = document.getElementById("rl-distance-sub");
+  const addrValEl = document.getElementById("rl-address-val");
+  const srcSubEl = document.getElementById("rl-source-sub");
+  const statusEl = document.getElementById("rl-status-line");
+  const fallbackCoordsEl = document.getElementById("rl-fallback-coords");
+  const mapEl = document.getElementById("rider-check-map");
+  const fallbackEl = document.getElementById("rider-check-fallback");
+  const refreshBtn = document.getElementById("rl-refresh-btn");
+
+  let activeRequest = null;
+  let modalMap = null;
+  let modalMapReady = false;
+  let hostMarker = null;
+  let riderMarker = null;
+
+  async function ensureModalMap(centerCoords) {
+    if (!accessToken || !mapEl) return null;
+    await initializeMapboxScript();
+    window.mapboxgl.accessToken = accessToken;
+
+    if (!modalMap) {
+      mapEl.classList.remove("hidden");
+      fallbackEl?.classList.add("hidden");
+      modalMap = new window.mapboxgl.Map({
+        container: mapEl,
+        style: "mapbox://styles/mapbox/streets-v12",
+        center: centerCoords || [73.8567, 18.5204],
+        zoom: 13,
+      });
+      modalMap.addControl(
+        new window.mapboxgl.NavigationControl({ showCompass: false }),
+        "bottom-right",
+      );
+      await new Promise((resolve) => {
+        modalMap.once("load", () => {
+          modalMap.addSource("ridesync-rider-route", {
+            type: "geojson",
+            data: emptyRoute,
+          });
+          modalMap.addLayer({
+            id: "ridesync-rider-route-line",
+            type: "line",
+            source: "ridesync-rider-route",
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#1A73E8", "line-width": 4.5 },
+          });
+          modalMapReady = true;
+          resolve();
+        });
+      });
+    }
+    window.requestAnimationFrame(() => modalMap.resize());
+    return modalMap;
+  }
+
+  async function refreshModal() {
+    if (!activeRequest) return;
+    const { url, riderName, pickupPoint } = activeRequest;
+    subtitleEl.textContent = `${riderName} · Pickup: ${pickupPoint}`;
+    distValEl.textContent = "Checking…";
+    distSubEl.textContent = "Fetching device GPS and rider location…";
+    addrValEl.textContent = pickupPoint || "Locating rider…";
+    srcSubEl.textContent = "Checking rider coordinates…";
+    statusEl.textContent = "";
+    refreshBtn.disabled = true;
+
+    let hostPos = lastDevicePosition;
+    if ("geolocation" in navigator) {
+      try {
+        const pos = await getCurrentBrowserPosition(false);
+        hostPos = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: pos.coords.accuracy,
+        };
+        lastDevicePosition = hostPos;
+        updateHostDistancePills();
+      } catch {
+        // Keep lastDevicePosition if available, otherwise proceed without host GPS
+      }
+    }
+
+    const fetchUrl = new URL(url, window.location.origin);
+    if (hostPos) {
+      fetchUrl.searchParams.set("host_lat", String(hostPos.lat));
+      fetchUrl.searchParams.set("host_lng", String(hostPos.lng));
+    }
+
+    try {
+      const response = await fetch(fetchUrl, {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Unable to fetch rider location.");
+      }
+
+      let rLat = data.rider_lat;
+      let rLng = data.rider_lng;
+      let sourceText =
+        data.location_source === "live_gps"
+          ? "Live rider device GPS"
+          : data.location_source === "pickup_point"
+            ? "Selected pickup location"
+            : "Lookup from pickup address";
+
+      if (
+        (!Number.isFinite(rLat) || !Number.isFinite(rLng)) &&
+        data.pickup_point
+      ) {
+        const geocoded = await forwardGeocodeQuery(data.pickup_point);
+        if (geocoded) {
+          rLng = geocoded[0];
+          rLat = geocoded[1];
+          sourceText = `Matched from pickup "${data.pickup_point}"`;
+        }
+      }
+
+      if (Number.isFinite(rLat) && Number.isFinite(rLng)) {
+        const reverseLabel = await reverseGeocodeCoordinates(rLng, rLat);
+        addrValEl.textContent =
+          reverseLabel ||
+          data.pickup_point ||
+          `${rLat.toFixed(4)}, ${rLng.toFixed(4)}`;
+        const timeText = data.updated_at
+          ? ` · updated ${new Date(data.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          : "";
+        srcSubEl.textContent = `${sourceText}${timeText}`;
+        if (fallbackCoordsEl) {
+          fallbackCoordsEl.textContent = `Rider: ${rLat.toFixed(4)}° N, ${rLng.toFixed(4)}° E`;
+        }
+
+        let straightMeters = data.distance_meters;
+        if (hostPos && !Number.isFinite(straightMeters)) {
+          straightMeters = haversineMeters(
+            hostPos.lat,
+            hostPos.lng,
+            rLat,
+            rLng,
+          );
+        }
+
+        if (hostPos && Number.isFinite(straightMeters)) {
+          distValEl.textContent = formatDistanceAway(straightMeters);
+          distSubEl.textContent = "Straight-line distance from your device";
+        } else {
+          distValEl.textContent = "Host GPS needed";
+          distSubEl.textContent =
+            "Allow browser location access to measure distance from you.";
+        }
+
+        if (accessToken && mapEl) {
+          try {
+            const map = await ensureModalMap([rLng, rLat]);
+            if (map && modalMapReady) {
+              if (!riderMarker) {
+                riderMarker = new window.mapboxgl.Marker({
+                  element: createStandingUserMarkerElement(),
+                  anchor: "bottom",
+                  offset: [0, 5],
+                });
+              }
+              riderMarker.setLngLat([rLng, rLat]).addTo(map);
+
+              map.getSource("ridesync-rider-route")?.setData(emptyRoute);
+              if (hostPos) {
+                if (!hostMarker) {
+                  hostMarker = new window.mapboxgl.Marker({
+                    element: createHostMarkerElement(),
+                    anchor: "center",
+                  });
+                }
+                hostMarker.setLngLat([hostPos.lng, hostPos.lat]).addTo(map);
+
+                const routeUrl = new URL(
+                  `https://api.mapbox.com/directions/v5/mapbox/driving/${hostPos.lng},${hostPos.lat};${rLng},${rLat}`,
+                );
+                routeUrl.searchParams.set("alternatives", "false");
+                routeUrl.searchParams.set("geometries", "geojson");
+                routeUrl.searchParams.set("overview", "full");
+                routeUrl.searchParams.set("access_token", accessToken);
+                try {
+                  const dirPayload = await fetchJson(routeUrl);
+                  const route = dirPayload.routes?.[0];
+                  if (route?.geometry?.coordinates?.length) {
+                    map.getSource("ridesync-rider-route")?.setData({
+                      type: "Feature",
+                      properties: {},
+                      geometry: route.geometry,
+                    });
+                    if (Number.isFinite(route.distance)) {
+                      const mins = Number.isFinite(route.duration)
+                        ? ` · ~${Math.max(1, Math.round(route.duration / 60))} min`
+                        : "";
+                      distValEl.textContent = `${formatDistanceAway(route.distance)}${mins}`;
+                      distSubEl.textContent =
+                        "Driving distance from your device";
+                    }
+                  }
+                } catch {
+                  // Keep straight-line distance cleanly if route lookup fails
+                }
+
+                const bounds = new window.mapboxgl.LngLatBounds(
+                  [hostPos.lng, hostPos.lat],
+                  [hostPos.lng, hostPos.lat],
+                ).extend([rLng, rLat]);
+                map.fitBounds(bounds, { padding: 56, maxZoom: 15 });
+              } else {
+                hostMarker?.remove();
+                map.easeTo({ center: [rLng, rLat], zoom: 14 });
+              }
+            }
+          } catch (mapErr) {
+            console.warn("Rider check map unavailable.", mapErr);
+          }
+        }
+        statusEl.textContent = hostPos
+          ? `Rider ${data.rider_name} is ${distValEl.textContent} (${sourceText}).`
+          : `Showing ${data.rider_name} at ${addrValEl.textContent}. Allow location access to measure distance.`;
+      } else {
+        addrValEl.textContent = data.pickup_point || "Unavailable";
+        srcSubEl.textContent = "Rider has not shared GPS coordinates yet";
+        distValEl.textContent = "Waiting for GPS";
+        distSubEl.textContent =
+          "Ask the rider to tap Share live location in My Commutes.";
+        statusEl.textContent =
+          "Coordinates not yet shared. Pickup point: " +
+          (data.pickup_point || "Unknown");
+      }
+    } catch (error) {
+      distValEl.textContent = "Unavailable";
+      statusEl.textContent = error.message || "Could not load rider location.";
+    } finally {
+      refreshBtn.disabled = false;
+    }
+  }
+
+  document.querySelectorAll(".open-rider-location-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeRequest = {
+        url: btn.dataset.checkRiderUrl,
+        riderName: btn.dataset.riderName || "Rider",
+        pickupPoint: btn.dataset.riderPickup || "",
+      };
+      dialog.showModal();
+      refreshModal();
+    });
+  });
+
+  refreshBtn?.addEventListener("click", () => refreshModal());
+}
+
+window.RideSyncMaps = {
+  fillBookingCoordinateInputs(
+    pickupInput,
+    pickupLatEl,
+    pickupLngEl,
+    riderLatEl,
+    riderLngEl,
+  ) {
+    const inputCoords = pickupInput
+      ? selectedCoordinates.get(pickupInput)
+      : null;
+    if (pickupLatEl && pickupLngEl) {
+      if (inputCoords) {
+        pickupLngEl.value = String(inputCoords[0]);
+        pickupLatEl.value = String(inputCoords[1]);
+      } else {
+        pickupLatEl.value = "";
+        pickupLngEl.value = "";
+      }
+    }
+    if (riderLatEl && riderLngEl) {
+      if (lastDevicePosition) {
+        riderLatEl.value = String(lastDevicePosition.lat);
+        riderLngEl.value = String(lastDevicePosition.lng);
+      } else {
+        riderLatEl.value = "";
+        riderLngEl.value = "";
+      }
+    }
+  },
+};
+
+if (
+  locationInputs.length ||
+  geolocateButtons.length ||
+  mapElements.length ||
+  hostDistancePills.length
+) {
   initializeGeolocationControls();
   runAutoGeolocation();
 }
+
+initRiderLocationSharing();
+initRiderLocationModal();
 
 if (accessToken && (mapElements.length || locationInputs.length)) {
   initializeMapboxScript()

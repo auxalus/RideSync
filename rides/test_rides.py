@@ -621,3 +621,94 @@ class RidesWorkflowTests(TestCase):
             res = self.client.get(reverse("notifications:admin_console"), {"section": section})
             self.assertEqual(res.status_code, 200, f"Failed admin section {section}")
             self.assertContains(res, "Admin Console")
+
+    def test_host_can_check_rider_location_and_distance(self):
+        bystander = StudentUser.objects.create_user(
+            username="bystander",
+            email="bystander@imcc.edu.in",
+            password="pass12345",
+        )
+        self.client.force_login(self.rider)
+        join_res = self.client.post(
+            reverse("rides:join_pool", args=[self.pool.id]),
+            data=json.dumps(
+                {
+                    "pickup_point": "Kothrud Depot",
+                    "drop_point": "Hinjawadi Phase 1",
+                    "pickup_lat": "18.5044",
+                    "pickup_lng": "73.8178",
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(join_res.status_code, 200)
+        booking_id = join_res.json()["booking_id"]
+
+        # Rider sees Share live location button on /commutes/ and updates GPS
+        rider_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertContains(rider_commutes, 'id="share-rider-location-btn"')
+        share_res = self.client.post(
+            reverse("rides:rider_location", args=[booking_id]),
+            data=json.dumps({"rider_lat": "18.5089", "rider_lng": "73.8257"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(share_res.status_code, 200)
+        self.assertTrue(share_res.json()["ok"])
+
+        # Host sees Check rider location controls and distance modal on Host Dashboard & Commutes
+        self.client.force_login(self.host)
+        host_dash = self.client.get(reverse("rides:dashboard"), {"role": "owner"})
+        self.assertContains(host_dash, "Check rider location")
+        self.assertContains(host_dash, 'id="rider-location-dialog"')
+        host_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertContains(host_commutes, "Check rider location")
+        self.assertContains(host_commutes, "data-rider-distance-pill")
+
+        # Host fetches rider location & distance from host device location
+        loc_res = self.client.get(
+            reverse("rides:rider_location", args=[booking_id]),
+            {"host_lat": "18.5204", "host_lng": "73.8567"},
+        )
+        self.assertEqual(loc_res.status_code, 200)
+        payload = loc_res.json()
+        self.assertEqual(payload["location_source"], "live_gps")
+        self.assertAlmostEqual(payload["rider_lat"], 18.5089, places=4)
+        self.assertAlmostEqual(payload["rider_lng"], 73.8257, places=4)
+        self.assertGreater(payload["distance_meters"], 2500)
+        self.assertIn("km away", payload["distance_label"])
+
+        # Host cannot spoof rider GPS via POST and invalid coords fail cleanly
+        self.assertEqual(
+            self.client.post(
+                reverse("rides:rider_location", args=[booking_id]),
+                data=json.dumps({"rider_lat": "18.52", "rider_lng": "73.85"}),
+                content_type="application/json",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("rides:rider_location", args=[booking_id]),
+                {"host_lat": "999", "host_lng": "73.85"},
+            ).status_code,
+            400,
+        )
+
+        # Unrelated student cannot inspect or modify booking location
+        self.client.force_login(bystander)
+        self.assertEqual(
+            self.client.get(reverse("rides:rider_location", args=[booking_id])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("rides:rider_location", args=[booking_id]),
+                data=json.dumps({"rider_lat": "18.5", "rider_lng": "73.8"}),
+                content_type="application/json",
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            ).status_code,
+            404,
+        )

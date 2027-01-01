@@ -233,6 +233,22 @@ dialog::backdrop {
   cursor: pointer;
 }
 
+.ridesync-host-marker {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #FFFFFF;
+  border-radius: 9999px;
+  background: #F9BB65;
+  color: #1D2948;
+  font-weight: 800;
+  font-size: 11px;
+  box-shadow: 0 3px 8px rgb(7 20 50 / 0.35);
+}
+
 .ridesync-user-marker-inner {
   position: relative;
   display: flex;

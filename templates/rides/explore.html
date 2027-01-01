@@ -197,6 +197,10 @@
   </div>
   <form id="ex-booking-form" method="POST" action="" class="flex flex-col gap-3.5 pt-4">
     {% csrf_token %}
+    <input type="hidden" id="ex-bk-pickup-lat" name="pickup_lat" value="">
+    <input type="hidden" id="ex-bk-pickup-lng" name="pickup_lng" value="">
+    <input type="hidden" id="ex-bk-rider-lat" name="rider_lat" value="">
+    <input type="hidden" id="ex-bk-rider-lng" name="rider_lng" value="">
     <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm">
       <p class="font-label text-label-md text-light-on-surface" id="ex-bk-route"></p>
       <p class="text-light-on-surface-variant" id="ex-bk-vehicle"></p>
@@ -306,6 +310,13 @@
         document.getElementById('ex-bk-vehicle').textContent = btn.getAttribute('data-vehicle-name');
         document.getElementById('ex-bk-pickup').value = document.getElementById('ex-pickup')?.value.trim() || btn.getAttribute('data-pickup');
         document.getElementById('ex-bk-drop').value = btn.getAttribute('data-drop');
+        window.RideSyncMaps?.fillBookingCoordinateInputs(
+          document.getElementById('ex-pickup'),
+          document.getElementById('ex-bk-pickup-lat'),
+          document.getElementById('ex-bk-pickup-lng'),
+          document.getElementById('ex-bk-rider-lat'),
+          document.getElementById('ex-bk-rider-lng')
+        );
         document.getElementById('ex-bk-submit').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
         dlg.showModal();
       });
