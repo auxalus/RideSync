@@ -406,6 +406,7 @@
         <td class="px-5 py-3.5 text-right">
           <div class="inline-flex items-center gap-1.5">
             <button type="button"
+              data-r-id="#{{ pool.id }}"
               data-r-route="{{ pool.origin }} → {{ pool.destination }}"
               data-r-host="{{ pool.host.display_name }} ({{ pool.host.email }})"
               data-r-vehicle="{{ pool.vehicle.make_model|default:'Bike' }} · {{ pool.vehicle.plate_number|default:'MH-12' }}"
@@ -587,6 +588,7 @@
 <dialog id="admin-ride-dialog" closedby="any" aria-labelledby="ar-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="ar-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Ride Pool Details</h1>
   <div class="flex flex-col gap-2.5 pt-3 text-body-sm">
+    <p><strong>Ride ID:</strong> <span id="ar-dlg-id" class="font-mono"></span></p>
     <p><strong>Route:</strong> <span id="ar-dlg-route"></span></p>
     <p><strong>Host:</strong> <span id="ar-dlg-host"></span></p>
     <p><strong>Vehicle:</strong> <span id="ar-dlg-vehicle"></span></p>
@@ -658,6 +660,7 @@
 
     const rDlg = document.getElementById('admin-ride-dialog');
     const openRideDetail = (btn) => {
+      document.getElementById('ar-dlg-id').textContent = btn.getAttribute('data-r-id') || '—';
       document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
       document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
       document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
@@ -781,6 +784,7 @@
       const detailBtn = document.createElement('button');
       detailBtn.type = 'button';
       detailBtn.className = 'open-ride-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm';
+      detailBtn.setAttribute('data-r-id', `#${ride.id}`);
       detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
       detailBtn.setAttribute('data-r-host', `${ride.host_name} (${ride.host_email})`);
       detailBtn.setAttribute('data-r-vehicle', `${ride.vehicle_model} · ${ride.vehicle_plate}`);
@@ -861,6 +865,7 @@
           updateBookingBadge(row.querySelector('[data-pool-booking-pill]'), ride);
           const detailBtn = row.querySelector('.open-ride-detail-btn');
           if (detailBtn) {
+            detailBtn.setAttribute('data-r-id', `#${ride.id}`);
             detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
             detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
           }

@@ -885,6 +885,8 @@ class RidesWorkflowTests(TestCase):
 
         res_all = self.client.get(reverse("notifications:admin_console"), {"section": "rides"})
         self.assertContains(res_all, 'id="admin-ride-host-search"')
+        self.assertContains(res_all, 'id="ar-dlg-id"')
+        self.assertContains(res_all, f'data-r-id="#{self.pool.id}"')
         self.assertContains(res_all, self.host.display_name)
         self.assertContains(res_all, "Priya Kulkarni")
 
