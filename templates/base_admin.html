@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="ridesync-auth" content="authenticated" data-login-url="{% url 'accounts:login' %}" data-session-url="{% url 'accounts:session_status' %}">
   <title>{% block title %}RideSync Admin — Campus Moderation Dashboard{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="{% static 'js/tailwind-config.js' %}"></script>
@@ -40,6 +41,15 @@
              class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'overview' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
             <span>Overview</span>
+          </a>
+          <a href="{% url 'notifications:admin_console' %}?section=users"
+             {% if active_section == 'users' %}aria-current="page"{% endif %}
+             class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'users' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
+            <span class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+              <span>Current Users</span>
+            </span>
+            <span class="px-2 py-0.5 rounded-full bg-light-on-primary/15 text-light-on-primary font-mono text-label-sm tabular-nums">{{ stats.total_students }}</span>
           </a>
           <a href="{% url 'notifications:admin_console' %}?section=students"
              {% if active_section == 'students' %}aria-current="page"{% endif %}
@@ -80,18 +90,6 @@
             <span class="px-2 py-0.5 rounded-full bg-light-error text-light-on-error font-mono text-label-sm tabular-nums">{{ stats.open_reports }}</span>
             {% endif %}
           </a>
-          <a href="{% url 'notifications:admin_console' %}?section=email"
-             {% if active_section == 'email' %}aria-current="page"{% endif %}
-             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'email' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mail</span>
-            <span>Email OTP (SMTP)</span>
-          </a>
-          <a href="{% url 'accounts:whatsapp_gateway' %}"
-             {% if active_section == 'whatsapp' %}aria-current="page"{% endif %}
-             class="flex items-center gap-3 px-3.5 py-2.5 rounded-md font-label text-label-lg transition-colors {% if active_section == 'whatsapp' %}bg-amber text-light-tertiary font-bold{% else %}text-light-on-primary/80 hover:bg-light-on-primary/10 hover:text-light-on-primary{% endif %}">
-            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>
-            <span>WhatsApp OTP (QR)</span>
-          </a>
         </nav>
       </div>
 
@@ -128,12 +126,46 @@
 
         <div class="flex items-center gap-2.5">
           {% block header_actions %}{% endblock %}
+          <!-- Admin Notification Bell with Popover Panel -->
+          <button id="notif-bell-btn" type="button" popovertarget="notifications-popover" aria-label="Admin notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-on-primary/10 text-light-on-primary border border-light-on-primary/15 hover:bg-light-on-primary/15 transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <span id="notif-unread-badge" {% if unread_notifications_count == 0 %}hidden{% endif %} class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber text-light-tertiary font-label text-label-sm flex items-center justify-center tabular-nums">{{ unread_notifications_count }}</span>
+          </button>
           <form method="POST" action="{% url 'accounts:logout' %}" class="lg:hidden">
             {% csrf_token %}
             <button type="submit" class="px-3 py-1.5 rounded-md border border-light-on-primary/20 text-light-on-primary font-label text-label-sm">Sign out</button>
           </form>
         </div>
       </header>
+
+      <!-- Pop-up Notifications Panel (Native Popover) -->
+      <div id="notifications-popover" popover="auto" class="w-80 sm:w-96 rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl text-light-on-surface p-0 overflow-hidden">
+        <div class="px-4 py-3 border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low">
+          <span class="font-title text-title-md">Admin Notifications</span>
+          <form id="mark-read-form" method="POST" action="{% url 'notifications:mark_read' %}">
+            {% csrf_token %}
+            <button type="submit" class="font-label text-label-sm text-light-primary hover:underline">Mark all read</button>
+          </form>
+        </div>
+        <ul id="admin-notif-list" class="divide-y divide-light-outline-variant max-h-80 overflow-y-auto">
+          {% for n in shell_notifications %}
+          <li class="px-4 py-3 hover:bg-light-surface-container-low transition-colors">
+            <a href="{{ n.link_url|default:'/admin-panel/' }}" class="flex items-start gap-2.5">
+              {% if not n.is_read %}
+              <span class="notif-unread-dot w-2 h-2 rounded-full bg-amber mt-1.5 shrink-0"></span>
+              {% endif %}
+              <div class="min-w-0 flex-1">
+                <p class="font-label text-label-md text-light-on-surface">{{ n.title }}</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">{{ n.message }}</p>
+                <p class="font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums">{{ n.created_at|date:"d M, g:i A" }}</p>
+              </div>
+            </a>
+          </li>
+          {% empty %}
+          <li class="px-4 py-6 text-center font-body text-body-sm text-light-on-surface-variant">You're all caught up!</li>
+          {% endfor %}
+        </ul>
+      </div>
 
       <main id="admin-main" tabindex="-1" class="p-4 lg:p-6 flex flex-col gap-gutter-lg focus:outline-none">
         {% if messages %}
@@ -152,10 +184,14 @@
   </div>
 
   <!-- Mobile Admin Bottom Nav -->
-  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-7 gap-1">
+  <nav aria-label="Mobile admin navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0F172A]/95 backdrop-blur border-t border-light-on-primary/15 px-1.5 py-2 grid grid-cols-6 gap-1">
     <a href="{% url 'notifications:admin_console' %}?section=overview" class="flex flex-col items-center py-1 {% if active_section == 'overview' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
       <span class="font-label text-[10px]">Overview</span>
+    </a>
+    <a href="{% url 'notifications:admin_console' %}?section=users" class="flex flex-col items-center py-1 {% if active_section == 'users' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+      <span class="font-label text-[10px]">Users</span>
     </a>
     <a href="{% url 'notifications:admin_console' %}?section=students" class="flex flex-col items-center py-1 {% if active_section == 'students' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">how_to_reg</span>
@@ -173,17 +209,116 @@
       <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
       <span class="font-label text-[10px]">Reports</span>
     </a>
-    <a href="{% url 'notifications:admin_console' %}?section=email" class="flex flex-col items-center py-1 {% if active_section == 'email' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mail</span>
-      <span class="font-label text-[10px]">Email OTP</span>
-    </a>
-    <a href="{% url 'accounts:whatsapp_gateway' %}" class="flex flex-col items-center py-1 {% if active_section == 'whatsapp' %}text-amber{% else %}text-light-on-primary/70{% endif %}">
-      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">qr_code_scanner</span>
-      <span class="font-label text-[10px]">OTP QR</span>
-    </a>
   </nav>
 
+  <!-- Pop-up Toast Status Region -->
+  <div role="region" aria-label="Admin status updates">
+    <p class="visually-hidden">Screen reader status updates</p>
+    <div id="ridesync-live-announcer" aria-live="polite" class="visually-hidden"></div>
+    <div id="ridesync-toast" popover="manual" style="position: fixed; inset: 4.5rem 1.5rem auto auto; z-index: 60; margin: 0;" class="admin-toast-top rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl px-4 py-3 text-light-on-surface max-w-sm">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="material-symbols-outlined text-[20px] text-amber-deep shrink-0" aria-hidden="true">notifications_active</span>
+          <span id="ridesync-toast-text" class="font-label text-label-md"></span>
+        </div>
+        <button type="button" popovertarget="ridesync-toast" popovertargetaction="hide" aria-label="Close notification" class="w-7 h-7 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   {% block extra_modals %}{% endblock %}
+  <script>
+    (() => {
+      const feedUrl = "{% url 'notifications:admin_notifications' %}";
+      const badge = document.getElementById('notif-unread-badge');
+      const list = document.getElementById('admin-notif-list');
+      const seenIds = new Set();
+      let initialized = false;
+
+      const renderNotifications = (items) => {
+        if (!list) return;
+        list.textContent = '';
+        if (!items.length) {
+          const empty = document.createElement('li');
+          empty.className = 'px-4 py-6 text-center font-body text-body-sm text-light-on-surface-variant';
+          empty.textContent = "You're all caught up!";
+          list.appendChild(empty);
+          return;
+        }
+        items.forEach((n) => {
+          const li = document.createElement('li');
+          li.className = 'px-4 py-3 hover:bg-light-surface-container-low transition-colors';
+          const a = document.createElement('a');
+          a.href = n.link_url || '/admin-panel/';
+          a.className = 'flex items-start gap-2.5';
+          if (!n.is_read) {
+            const dot = document.createElement('span');
+            dot.className = 'notif-unread-dot w-2 h-2 rounded-full bg-amber mt-1.5 shrink-0';
+            a.appendChild(dot);
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'min-w-0 flex-1';
+          const title = document.createElement('p');
+          title.className = 'font-label text-label-md text-light-on-surface';
+          title.textContent = n.title;
+          const msg = document.createElement('p');
+          msg.className = 'font-body text-body-sm text-light-on-surface-variant mt-0.5';
+          msg.textContent = n.message;
+          wrap.append(title, msg);
+          if (n.created_at) {
+            const time = document.createElement('p');
+            time.className = 'font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums';
+            time.textContent = n.created_at;
+            wrap.appendChild(time);
+          }
+          a.appendChild(wrap);
+          li.appendChild(a);
+          list.appendChild(li);
+        });
+      };
+
+      const pollNotifications = async () => {
+        try {
+          const res = await fetch(feedUrl, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data.ok || !Array.isArray(data.notifications)) return;
+
+          if (badge) {
+            badge.textContent = String(data.unread_count || 0);
+            badge.hidden = !data.unread_count;
+          }
+          renderNotifications(data.notifications);
+
+          const fresh = [];
+          data.notifications.forEach((n) => {
+            if (!seenIds.has(n.id)) {
+              seenIds.add(n.id);
+              if (initialized && !n.is_read) {
+                fresh.push(n);
+              }
+            }
+          });
+          initialized = true;
+          if (fresh.length) {
+            const latest = fresh[0];
+            window.RideSync?.showToast?.(`${latest.title}: ${latest.message}`, latest.category === 'alert' ? 'error' : 'success');
+          }
+        } catch {
+          // Keep current panel state if network hiccups
+        }
+      };
+
+      pollNotifications();
+      setInterval(pollNotifications, 4000);
+    })();
+  </script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

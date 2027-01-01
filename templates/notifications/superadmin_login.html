@@ -1,0 +1,106 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Superadmin Sign In | RideSync</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="{% static 'js/tailwind-config.js' %}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased flex items-center justify-center p-4">
+  <a href="#superadmin-login-main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-amber focus:text-light-tertiary focus:font-label focus:text-label-md">
+    Skip to sign-in form
+  </a>
+
+  <main id="superadmin-login-main" tabindex="-1" class="w-full max-w-md focus:outline-none">
+    <section class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 sm:p-8 shadow-2xl flex flex-col gap-5">
+      <div class="flex items-center justify-between gap-3 pb-4 border-b border-light-outline-variant">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-full bg-navy-road text-amber inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">shield_person</span>
+          </span>
+          <div>
+            <h1 id="superadmin-signin-heading" class="font-headline text-headline-sm text-light-on-surface leading-tight">Superadmin Sign In</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant">WhatsApp &amp; SMTP Infrastructure Console</p>
+          </div>
+        </div>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-navy-road text-amber font-label text-label-sm">
+          Restricted
+        </span>
+      </div>
+
+      {% if error %}
+      <div role="alert" class="px-3.5 py-2.5 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">error</span>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="POST" action="{% url 'notifications:superadmin_login' %}" aria-labelledby="superadmin-signin-heading" class="flex flex-col gap-4">
+        {% csrf_token %}
+
+        <div class="flex flex-col gap-1">
+          <label for="superadmin-identifier" class="font-label text-label-md text-light-on-surface">Username or email</label>
+          <input
+            id="superadmin-identifier"
+            name="identifier"
+            type="text"
+            required
+            value="{{ identifier|default:'' }}"
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            placeholder="superadmin@ridesync.edu.in"
+            class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+          >
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="superadmin-password" class="font-label text-label-md text-light-on-surface">Password</label>
+          <div class="relative flex items-center">
+            <input
+              id="superadmin-password"
+              name="password"
+              type="password"
+              required
+              autocomplete="current-password"
+              enterkeyhint="done"
+              placeholder="Enter superadmin password"
+              class="w-full px-3.5 py-2.5 pr-11 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+            >
+            <button type="button" id="toggle-sa-pw" aria-pressed="false" aria-label="Show password" class="absolute right-3 text-light-on-surface-variant hover:text-light-on-surface">
+              <span id="sa-pw-eye" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-navy-road transition-colors">
+          <span>Sign in to Superadmin</span>
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const pwInput = document.getElementById('superadmin-password');
+      const toggleBtn = document.getElementById('toggle-sa-pw');
+      const eyeIcon = document.getElementById('sa-pw-eye');
+      toggleBtn.addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        eyeIcon.textContent = show ? 'visibility_off' : 'visibility';
+        toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      });
+    })();
+  </script>
+</body>
+</html>

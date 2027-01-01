@@ -1,0 +1,471 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="ridesync-auth" content="authenticated" data-login-url="{% url 'notifications:superadmin_login' %}" data-session-url="{% url 'accounts:session_status' %}">
+  <title>Superadmin Console — WhatsApp &amp; SMTP Config | RideSync</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="{% static 'js/tailwind-config.js' %}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sofia+Sans+Semi+Condensed:wght@700;800&family=Spline+Sans+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
+  <script type="module" src="{% static 'js/ridesync.js' %}"></script>
+</head>
+<body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased">
+  <a href="#superadmin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-amber focus:text-light-tertiary focus:font-label focus:text-label-md">
+    Skip to superadmin console
+  </a>
+
+  <div class="min-h-screen flex flex-col">
+    <header class="bg-[#0F172A] border-b border-light-on-primary/15 px-4 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4 text-light-on-primary sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <span class="w-10 h-10 rounded-full bg-amber text-light-tertiary inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">shield_person</span>
+        </span>
+        <div>
+          <h1 id="superadmin-page-heading" class="font-headline text-headline-sm lg:text-headline-md text-light-on-primary leading-tight">
+            RideSync Superadmin Console
+          </h1>
+          <p class="font-body text-body-sm text-light-on-primary/75">
+            Restricted Infrastructure Controls · Signed in as {{ user.display_name }} ({{ user.email }})
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <a href="{% url 'notifications:admin_console' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-light-on-primary/20 text-light-on-primary hover:border-amber hover:text-amber font-label text-label-md transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span>
+          <span>Campus Admin</span>
+        </a>
+        <a href="/admin/" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-light-on-primary/20 text-light-on-primary hover:border-amber hover:text-amber font-label text-label-md transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
+          <span>Django DB</span>
+        </a>
+        <form method="POST" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md font-bold hover:opacity-95 transition-opacity">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+            <span>Sign out</span>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <main id="superadmin-main" tabindex="-1" class="flex-1 w-full max-w-7xl mx-auto px-4 lg:px-8 py-6 flex flex-col gap-6 focus:outline-none">
+      {% if messages %}
+      <div class="flex flex-col gap-2" role="status" aria-live="polite">
+        {% for message in messages %}
+        <div class="px-4 py-3 rounded-lg border flex items-center justify-between gap-3 {% if message.tags == 'error' %}bg-light-error-container text-light-on-error-container border-light-error/30{% else %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% endif %}">
+          <span class="font-label text-label-md">{{ message }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- Screen View Selector (All / Baileys QR Screen / SMTP Screen) -->
+      <div role="tablist" aria-label="Superadmin setup screens" class="inline-flex flex-wrap p-1 rounded-lg bg-[#0F172A] border border-light-on-primary/15 gap-1 self-start">
+        <button role="tab" type="button" data-screen-tab="all" aria-selected="true" class="sa-screen-tab px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md font-bold transition-colors">
+          All Setup Screens
+        </button>
+        <button role="tab" type="button" data-screen-tab="whatsapp" aria-selected="false" class="sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors">
+          Baileys QR Setup &amp; Test
+        </button>
+        <button role="tab" type="button" data-screen-tab="smtp" aria-selected="false" class="sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors">
+          SMTP Email Setup &amp; Test
+        </button>
+      </div>
+
+      <div id="superadmin-screens-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <!-- WINDOW 1: WHATSAPP CONFIG (BAILEYS QR) -->
+        <section id="whatsapp-setup-screen" aria-labelledby="whatsapp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-light-outline-variant">
+            <div class="flex items-start gap-3">
+              <span class="w-10 h-10 rounded-full bg-light-secondary-container text-park-green inline-flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">qr_code_scanner</span>
+              </span>
+              <div>
+                <h2 id="whatsapp-window-heading" class="font-title text-title-lg text-light-on-surface">WhatsApp Config (Baileys QR)</h2>
+                <p class="font-mono text-body-sm text-light-on-surface-variant mt-0.5">{{ gateway_url }}</p>
+              </div>
+            </div>
+            <span id="gw-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm {% if gateway.status == 'connected' %}bg-light-secondary-container text-light-on-secondary-container{% elif gateway.status == 'qr_ready' %}bg-amber text-light-tertiary font-bold{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+              <span id="gw-status-dot" class="w-2 h-2 rounded-full {% if gateway.status == 'connected' %}bg-park-green{% elif gateway.status == 'qr_ready' %}bg-light-tertiary{% else %}bg-light-error{% endif %}"></span>
+              <span id="gw-status-text">{{ gateway.status|upper }}</span>
+            </span>
+          </div>
+
+          <div class="rounded-lg border border-light-outline-variant bg-light-surface-container-low p-5 flex flex-col items-center justify-center text-center min-h-[250px]">
+            <div id="gw-connected-box" {% if gateway.status != 'connected' %}hidden{% endif %} class="flex flex-col items-center gap-3">
+              <div class="w-14 h-14 rounded-full bg-light-secondary-container text-park-green flex items-center justify-center">
+                <span class="material-symbols-outlined text-[32px]" aria-hidden="true">verified_user</span>
+              </div>
+              <div>
+                <p class="font-headline text-title-lg text-light-on-surface">WhatsApp Linked &amp; Ready</p>
+                <p id="gw-connected-meta" class="font-body text-body-md text-light-on-surface-variant mt-1">
+                  {{ gateway.connected_name|default:"RideSync WhatsApp" }}{% if gateway.connected_phone %} · +{{ gateway.connected_phone }}{% endif %}
+                </p>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant max-w-sm">
+                Mobile OTPs for registration, sign-in, and password reset are dispatched from this linked WhatsApp device.
+              </p>
+            </div>
+
+            <div id="gw-qr-box" {% if gateway.status != 'qr_ready' or not gateway.qr_data_url %}hidden{% endif %} class="flex flex-col items-center gap-3">
+              <img id="gw-qr-img" src="{{ gateway.qr_data_url|default:'' }}" alt="Baileys WhatsApp pairing QR code" class="w-52 h-52 rounded-lg border border-light-outline-variant bg-white p-2 shadow-sm">
+              <p class="font-body text-body-sm text-light-on-surface-variant max-w-xs">
+                Open <strong>WhatsApp</strong> → <strong>Linked Devices</strong> → <strong>Link a Device</strong> and scan this QR code.
+              </p>
+            </div>
+
+            <div id="gw-waiting-box" {% if gateway.status == 'connected' or gateway.status == 'qr_ready' and gateway.qr_data_url %}hidden{% endif %} class="flex flex-col items-center gap-3">
+              <span class="material-symbols-outlined text-[36px] text-light-on-surface-variant" aria-hidden="true">sync_problem</span>
+              <p id="gw-waiting-title" class="font-headline text-title-md text-light-on-surface">
+                {% if gateway.status == 'offline' or gateway.status == 'disabled' %}Baileys Gateway Unavailable{% else %}Waiting for QR Code...{% endif %}
+              </p>
+              <p id="gw-error-text" class="font-body text-body-sm text-light-on-surface-variant max-w-sm">
+                {{ gateway.last_error|default:"Start the Baileys Node server on port 3100 to display the live WhatsApp QR code." }}
+              </p>
+              <code class="px-3 py-1.5 rounded bg-navy-road text-amber font-mono text-body-sm">npm --prefix whatsapp_gateway start</code>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" id="gw-reconnect-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+              <span>Refresh QR</span>
+            </button>
+            <button type="button" id="gw-logout-btn" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md hover:opacity-90 transition-opacity">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link_off</span>
+              <span>Unlink Device</span>
+            </button>
+          </div>
+          <p id="gw-action-status" hidden role="status" aria-live="polite" class="font-label text-label-sm text-light-primary"></p>
+
+          <!-- Add / Save WhatsApp Settings Form -->
+          <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="wa-config-form-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3.5">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_whatsapp_config">
+            <h3 id="wa-config-form-heading" class="font-title text-title-md text-light-on-surface">Add / Configure WhatsApp Gateway</h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="wa-display-name" class="font-label text-label-sm text-light-on-surface">Account label</label>
+                <input id="wa-display-name" name="display_name" type="text" maxlength="120" value="{{ wa_config.display_name|default:'RideSync WhatsApp' }}" placeholder="RideSync Campus Desk" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="wa-sender-phone" class="font-label text-label-sm text-light-on-surface">WhatsApp phone (reference)</label>
+                <input id="wa-sender-phone" name="sender_phone" type="tel" maxlength="25" inputmode="tel" autocomplete="tel" value="{{ wa_config.sender_phone|default:gateway.connected_phone|default:'' }}" placeholder="+91 98450 21890" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="wa-gateway-url" class="font-label text-label-sm text-light-on-surface">Baileys URL (loopback only)</label>
+                <input id="wa-gateway-url" name="gateway_url" type="url" required value="{{ gateway_url }}" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="http://127.0.0.1:3100" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="wa-gateway-token" class="font-label text-label-sm text-light-on-surface">Gateway bearer token</label>
+                <input id="wa-gateway-token" name="gateway_token" type="password" maxlength="512" autocomplete="new-password" placeholder="{% if wa_token_set %}Leave blank to keep saved / .env token{% else %}32+ char token matching gateway .env{% endif %}" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              </div>
+            </div>
+
+            <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+              <input type="checkbox" name="whatsapp_enabled" class="accent-light-primary" {% if wa_config is None or wa_config.is_enabled %}checked{% endif %}>
+              <span>Enable WhatsApp OTP delivery (Baileys QR)</span>
+            </label>
+
+            <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+              <span>Save WhatsApp Settings &amp; Load QR</span>
+            </button>
+          </form>
+
+          <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="wa-test-heading" class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="test_whatsapp_otp">
+            <h3 id="wa-test-heading" class="font-title text-title-md text-light-on-surface">Test WhatsApp OTP Message Check</h3>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <label for="test-phone-input" class="sr-only">Recipient WhatsApp Number</label>
+              <input id="test-phone-input" name="test_phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+91 98450 21890" class="flex-1 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+              <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-park-green text-white font-label text-label-md hover:opacity-95 transition-opacity shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+                <span>Send Test Message Check</span>
+              </button>
+            </div>
+            {% if wa_check %}
+            <div id="wa-check-result" role="status" aria-live="polite" class="p-3 rounded-md border text-body-sm {% if wa_check.ok %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% else %}bg-light-error-container text-light-on-error-container border-light-error/30{% endif %}">
+              <p class="font-label text-label-sm">
+                {% if wa_check.ok %}PASS{% else %}FAIL{% endif %} · {{ wa_check.checked_at }}
+              </p>
+              <p class="font-body text-body-sm mt-0.5">{{ wa_check.detail }}</p>
+            </div>
+            {% endif %}
+          </form>
+        </section>
+
+        <!-- WINDOW 2: SMTP CONFIG (GMAIL OR CUSTOM SMTP) -->
+        <section id="smtp-setup-screen" aria-labelledby="smtp-window-heading" class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-6 shadow-xl flex flex-col gap-5">
+          <div class="flex items-start justify-between gap-3 pb-4 border-b border-light-outline-variant">
+            <div class="flex items-start gap-3">
+              <span class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container inline-flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">mail</span>
+              </span>
+              <div>
+                <h2 id="smtp-window-heading" class="font-title text-title-lg text-light-on-surface">SMTP Config (Email OTP)</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">
+                  Configure Google Gmail SMTP or any custom SMTP server for OTP delivery.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="rounded-lg bg-light-surface-container-low p-3.5 border border-light-outline-variant/60">
+              <p class="font-label text-label-sm text-light-on-surface-variant">Delivery status</p>
+              <p class="font-title text-title-md mt-0.5 {% if smtp_config.is_enabled %}text-park-green{% else %}text-light-on-surface{% endif %}">
+                {% if smtp_config.is_enabled %}SMTP enabled{% else %}Not enabled{% endif %}
+              </p>
+            </div>
+            <div class="rounded-lg bg-light-surface-container-low p-3.5 border border-light-outline-variant/60">
+              <p class="font-label text-label-sm text-light-on-surface-variant">SMTP / App password</p>
+              <p class="font-title text-title-md text-light-on-surface mt-0.5">
+                {% if smtp_app_password_set %}Saved securely{% else %}Not configured{% endif %}
+              </p>
+            </div>
+          </div>
+
+          <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="smtp-window-heading" class="flex flex-col gap-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_email_smtp">
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2 flex flex-col gap-1">
+                <label for="smtp-host" class="font-label text-label-md text-light-on-surface">SMTP host</label>
+                <input
+                  id="smtp-host"
+                  name="smtp_host"
+                  type="text"
+                  required
+                  value="{{ smtp_config.smtp_host|default:'smtp.gmail.com' }}"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="smtp.gmail.com"
+                  class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                >
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="smtp-port" class="font-label text-label-md text-light-on-surface">Port</label>
+                <input
+                  id="smtp-port"
+                  name="smtp_port"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]{1,5}"
+                  required
+                  value="{{ smtp_config.smtp_port|default:'587' }}"
+                  placeholder="587"
+                  class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-body-sm focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                >
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="gmail-sender-email" class="font-label text-label-md text-light-on-surface">Sender email address</label>
+              <input
+                id="gmail-sender-email"
+                name="sender_email"
+                type="email"
+                required
+                value="{{ smtp_config.sender_email|default:'' }}"
+                autocomplete="username"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="you@gmail.com"
+                class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+              >
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="gmail-app-password" class="font-label text-label-md text-light-on-surface">Google App Password / SMTP password</label>
+              <input
+                id="gmail-app-password"
+                name="app_password"
+                type="password"
+                maxlength="256"
+                autocomplete="new-password"
+                aria-describedby="app-pw-hint"
+                placeholder="{% if smtp_app_password_set %}Leave blank to keep the saved password{% else %}Paste the 16-character app password{% endif %}"
+                class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+              >
+              <p id="app-pw-hint" class="font-body text-body-sm text-light-on-surface-variant">
+                For Gmail, enable 2-Step Verification and generate a 16-character App Password (encrypted via DJANGO_SECRET_KEY).
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-5">
+              <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+                <input type="checkbox" name="use_tls" class="accent-light-primary" {% if smtp_config is None or smtp_config.use_tls %}checked{% endif %}>
+                <span>Use STARTTLS (recommended for port 587)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
+                <input type="checkbox" name="smtp_enabled" class="accent-light-primary" {% if smtp_config.is_enabled %}checked{% endif %}>
+                <span>Enable SMTP for OTP emails</span>
+              </label>
+            </div>
+
+            <div class="pt-1">
+              <button type="submit" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                <span>Save SMTP settings</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-3">
+            <h3 id="smtp-test-heading" class="font-title text-title-md text-light-on-surface">Test SMTP Connection &amp; Email Check</h3>
+            <form method="POST" action="{% url 'notifications:superadmin' %}" aria-labelledby="smtp-test-heading" class="flex flex-col sm:flex-row gap-2.5">
+              {% csrf_token %}
+              <label for="test-email-recipient" class="sr-only">Test recipient email</label>
+              <input
+                id="test-email-recipient"
+                name="test_recipient"
+                type="email"
+                value="{{ smtp_config.sender_email|default:'' }}"
+                autocomplete="email"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="Recipient email (defaults to sender)"
+                class="flex-1 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+              >
+              <button type="submit" name="action" value="check_smtp_connection" {% if not smtp_config.is_enabled %}disabled{% endif %} class="px-3.5 py-2.5 rounded-md border border-light-outline-variant font-label text-label-md enabled:hover:bg-light-surface-container-low disabled:opacity-50 shrink-0">
+                Check Handshake
+              </button>
+              <button type="submit" name="action" value="test_email_smtp" {% if not smtp_config.is_enabled %}disabled{% endif %} class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-md bg-park-green text-white font-label text-label-md enabled:hover:opacity-95 disabled:opacity-50 shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mark_email_read</span>
+                <span>Send Test Email</span>
+              </button>
+            </form>
+            {% if smtp_check %}
+            <div id="smtp-check-result" role="status" aria-live="polite" class="p-3 rounded-md border text-body-sm {% if smtp_check.ok %}bg-light-secondary-container text-light-on-secondary-container border-park-green/30{% else %}bg-light-error-container text-light-on-error-container border-light-error/30{% endif %}">
+              <p class="font-label text-label-sm">
+                {% if smtp_check.ok %}PASS{% else %}FAIL{% endif %} ({{ smtp_check.mode|upper }}) · {{ smtp_check.checked_at }}
+              </p>
+              <p class="font-body text-body-sm mt-0.5">{{ smtp_check.detail }}</p>
+            </div>
+            {% endif %}
+          </div>
+
+          <aside class="rounded-lg bg-light-surface-container-low p-3.5 font-body text-body-sm text-light-on-surface-variant border border-light-outline-variant/60">
+            Active fallback backend: <span class="font-mono text-light-on-surface">{{ email_backend }}</span>
+            · Configured SMTP: <span class="font-mono text-light-on-surface">{{ smtp_config.smtp_host|default:"smtp.gmail.com" }}:{{ smtp_config.smtp_port|default:"587" }}</span>.
+          </aside>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+      const badge = document.getElementById('gw-status-badge');
+      const dot = document.getElementById('gw-status-dot');
+      const statusText = document.getElementById('gw-status-text');
+      const connectedBox = document.getElementById('gw-connected-box');
+      const connectedMeta = document.getElementById('gw-connected-meta');
+      const qrBox = document.getElementById('gw-qr-box');
+      const qrImg = document.getElementById('gw-qr-img');
+      const waitingBox = document.getElementById('gw-waiting-box');
+      const waitingTitle = document.getElementById('gw-waiting-title');
+      const errorText = document.getElementById('gw-error-text');
+      const actionStatus = document.getElementById('gw-action-status');
+
+      function applyState(data) {
+        const st = data.status || 'offline';
+        statusText.textContent = st.toUpperCase();
+        if (st === 'connected') {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
+          dot.className = 'w-2 h-2 rounded-full bg-park-green';
+          connectedBox.hidden = false;
+          qrBox.hidden = true;
+          waitingBox.hidden = true;
+          connectedMeta.textContent = `${data.connected_name || 'RideSync WhatsApp'}${data.connected_phone ? ' · +' + data.connected_phone : ''}`;
+        } else if (st === 'qr_ready' && data.qr_data_url) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-amber text-light-tertiary font-bold';
+          dot.className = 'w-2 h-2 rounded-full bg-light-tertiary';
+          connectedBox.hidden = true;
+          qrBox.hidden = false;
+          waitingBox.hidden = true;
+          if (qrImg.src !== data.qr_data_url) qrImg.src = data.qr_data_url;
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+          dot.className = 'w-2 h-2 rounded-full bg-light-error';
+          connectedBox.hidden = true;
+          qrBox.hidden = true;
+          waitingBox.hidden = false;
+          waitingTitle.textContent = st === 'offline' || st === 'disabled' ? 'Baileys Gateway Unavailable' : 'Generating Baileys QR...';
+          errorText.textContent = data.last_error || 'Waiting for Baileys gateway response...';
+        }
+      }
+
+      async function pollStatus() {
+        try {
+          const res = await fetch('{% url "accounts:whatsapp_status" %}', { headers: { 'Accept': 'application/json' } });
+          if (!res.ok) return;
+          const data = await res.json();
+          applyState(data);
+        } catch {
+          // Preserve current UI on transient network errors
+        }
+      }
+
+      async function triggerAction(url) {
+        actionStatus.hidden = false;
+        actionStatus.textContent = 'Updating Baileys WhatsApp session...';
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken },
+          });
+          const data = await res.json();
+          actionStatus.textContent = data.message || data.error || 'Updated.';
+          setTimeout(pollStatus, 700);
+        } catch (err) {
+          actionStatus.textContent = err.message || 'Gateway request failed.';
+        }
+      }
+
+      document.getElementById('gw-reconnect-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_reconnect" %}'));
+      document.getElementById('gw-logout-btn').addEventListener('click', () => triggerAction('{% url "accounts:whatsapp_logout" %}'));
+
+      const screensGrid = document.getElementById('superadmin-screens-grid');
+      const waScreen = document.getElementById('whatsapp-setup-screen');
+      const smtpScreen = document.getElementById('smtp-setup-screen');
+      document.querySelectorAll('.sa-screen-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const mode = tab.getAttribute('data-screen-tab');
+          document.querySelectorAll('.sa-screen-tab').forEach((t) => {
+            const active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.className = active
+              ? 'sa-screen-tab px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md font-bold transition-colors'
+              : 'sa-screen-tab px-3.5 py-2 rounded-md text-light-on-primary/80 hover:text-light-on-primary font-label text-label-md transition-colors';
+          });
+          waScreen.hidden = mode === 'smtp';
+          smtpScreen.hidden = mode === 'whatsapp';
+          screensGrid.className = mode === 'all'
+            ? 'grid grid-cols-1 xl:grid-cols-2 gap-6 items-start'
+            : 'grid grid-cols-1 max-w-3xl gap-6 items-start';
+        });
+      });
+
+      setInterval(pollStatus, 2500);
+    })();
+  </script>
+</body>
+</html>

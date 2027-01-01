@@ -4,6 +4,77 @@ if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
   import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js");
 }
 
+// Prevent viewing cached authenticated pages via browser back/forward or inactive tabs after logout
+function initAuthHistoryGuard() {
+  const authMeta = document.querySelector(
+    'meta[name="ridesync-auth"][content="authenticated"]',
+  );
+  if (!authMeta) return;
+
+  const loginUrl = authMeta.dataset.loginUrl || "/login/";
+  const sessionUrl = authMeta.dataset.sessionUrl || "/api/auth/session-status/";
+  let checking = false;
+  let lastCheckedAt = 0;
+
+  const verifySession = async (hideWhileChecking, force = false) => {
+    const now = Date.now();
+    if (checking || (!force && now - lastCheckedAt < 500)) return;
+    checking = true;
+    lastCheckedAt = now;
+
+    if (hideWhileChecking) {
+      document.documentElement.style.visibility = "hidden";
+    }
+
+    try {
+      const res = await fetch(sessionUrl, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!data || !data.authenticated) {
+        document.documentElement.style.visibility = "hidden";
+        window.location.replace(loginUrl);
+        return;
+      }
+      if (hideWhileChecking) {
+        window.location.reload();
+        return;
+      }
+      document.documentElement.style.visibility = "";
+    } catch {
+      if (hideWhileChecking) {
+        window.location.replace(loginUrl);
+      }
+    } finally {
+      checking = false;
+    }
+  };
+
+  window.addEventListener("pageshow", (event) => {
+    const navEntry = performance.getEntriesByType?.("navigation")?.[0];
+    if (event.persisted) {
+      verifySession(true, true);
+    } else if (navEntry?.type === "back_forward") {
+      verifySession(false, true);
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      verifySession(false);
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    verifySession(false);
+  });
+}
+
+initAuthHistoryGuard();
+
 // Fallback light-dismiss for dialog[closedby="any"] in browsers lacking closedBy
 if (!("closedBy" in HTMLDialogElement.prototype)) {
   const outside = (e, dialog) => {

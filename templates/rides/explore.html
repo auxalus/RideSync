@@ -6,10 +6,13 @@
 {% block page_subheading %}Search pickup &amp; destination, filter by date, time, gender, EV, and fare{% endblock %}
 
 {% block header_actions %}
-<button type="button" command="show-modal" commandfor="ex-host-ride-dialog" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+<button id="explore-host-ride-button" type="button" command="show-modal" commandfor="ex-host-ride-dialog" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md font-label text-label-md transition-colors {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">
   <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_road</span>
   <span>Host a Ride</span>
 </button>
+{% if not has_verified_vehicle %}
+<span role="status" class="font-body text-body-sm text-light-on-surface-variant">Verify a vehicle in My Garage before hosting a ride.</span>
+{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -23,7 +26,10 @@
           <label for="ex-pickup" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup location</label>
           <div class="relative flex items-center">
             <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
-            <input id="ex-pickup" name="pickup" type="text" value="{{ raw_pickup }}" placeholder="e.g. FC Road, Shivajinagar" data-mapbox-location-role="origin" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <input id="ex-pickup" name="pickup" type="text" value="{{ raw_pickup }}" placeholder="e.g. FC Road, Shivajinagar" data-mapbox-location-role="origin" data-auto-geolocate="{{ has_explicit_pickup|yesno:'false,true' }}" class="w-full pl-9 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface">
+            <button type="button" data-geolocate-target="ex-pickup" data-geolocate-map="explore-map" aria-label="Use current device location for pickup" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+            </button>
           </div>
         </div>
 
@@ -90,9 +96,18 @@
 
   {% if mapbox_public_token %}
   <section class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
-    <div class="px-5 py-3 border-b border-light-outline-variant">
-      <h2 class="font-title text-title-md text-light-on-surface">Route preview</h2>
-      <p id="explore-route-status" class="font-body text-body-sm text-light-on-surface-variant" aria-live="polite">Choose pickup and destination from the suggestions to preview a driving-profile route estimate.</p>
+    <div class="px-5 py-3 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="font-title text-title-md text-light-on-surface">Route preview</h2>
+        <p id="explore-route-status" class="font-body text-body-sm text-light-on-surface-variant" aria-live="polite">Choose pickup and destination from the suggestions to preview a driving-profile route estimate.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button type="button" id="explore-use-location-btn" data-geolocate-target="ex-pickup" data-geolocate-map="explore-map" class="geolocate-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">my_location</span>
+          <span>Use my location</span>
+        </button>
+        <span id="explore-map-coords" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+      </div>
     </div>
     <div id="explore-map" class="w-full h-72" aria-label="Mapbox route preview map"></div>
   </section>
@@ -182,6 +197,10 @@
   </div>
   <form id="ex-booking-form" method="POST" action="" class="flex flex-col gap-3.5 pt-4">
     {% csrf_token %}
+    <input type="hidden" id="ex-bk-pickup-lat" name="pickup_lat" value="">
+    <input type="hidden" id="ex-bk-pickup-lng" name="pickup_lng" value="">
+    <input type="hidden" id="ex-bk-rider-lat" name="rider_lat" value="">
+    <input type="hidden" id="ex-bk-rider-lng" name="rider_lng" value="">
     <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm">
       <p class="font-label text-label-md text-light-on-surface" id="ex-bk-route"></p>
       <p class="text-light-on-surface-variant" id="ex-bk-vehicle"></p>
@@ -195,6 +214,21 @@
         <label for="ex-bk-drop" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Drop point</label>
         <input id="ex-bk-drop" name="drop_point" type="text" required class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
       </div>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-label text-label-sm text-light-on-surface">Add a tip for your host</span>
+        <span class="font-body text-[11px] text-park-green">100% goes to host</span>
+      </div>
+      <input type="hidden" id="ex-bk-tip-amount" name="tip_amount" value="0">
+      <div role="group" aria-label="Optional host tip" class="flex flex-wrap gap-1.5">
+        <button type="button" data-tip="0" class="ex-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm">No tip</button>
+        <button type="button" data-tip="10" class="ex-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹10</button>
+        <button type="button" data-tip="20" class="ex-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹20</button>
+        <button type="button" data-tip="30" class="ex-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹30</button>
+        <button type="button" data-tip="50" class="ex-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹50</button>
+      </div>
+      <p id="ex-bk-total-summary" class="font-body text-body-sm text-light-on-surface-variant tabular-nums"></p>
     </div>
     <label class="inline-flex items-center gap-2 cursor-pointer text-body-sm">
       <input type="checkbox" name="carries_own_helmet" value="true" class="rounded text-navy-road">
@@ -222,10 +256,15 @@
   </div>
   <form method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="explore-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
     {% csrf_token %}
-    <input type="hidden" name="mode" value="create">
+    <input type="hidden" name="mode" value="update_latest">
     <div>
       <label for="ex-hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
-      <input id="ex-hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      <div class="relative flex items-center">
+        <input id="ex-hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" data-auto-geolocate="true" class="w-full pl-3 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <button type="button" data-geolocate-target="ex-hr-origin" data-geolocate-map="explore-map" aria-label="Use current device location for starting location" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+        </button>
+      </div>
     </div>
     <div>
       <label for="ex-hr-dest" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Destination</label>
@@ -250,11 +289,12 @@
       <label for="ex-hr-vehicle" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle</label>
       <select id="ex-hr-vehicle" name="vehicle_id" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
         {% for v in user_vehicles %}
-        <option value="{{ v.id }}">{{ v.make_model }} ({{ v.plate_number }})</option>
+        <option value="{{ v.id }}" {% if v.verification_status != 'verified' %}disabled{% endif %}>{{ v.make_model }} ({{ v.plate_number }}) — {{ v.get_verification_status_display }}</option>
         {% empty %}
         <option value="">Default Vehicle</option>
         {% endfor %}
       </select>
+      <p class="mt-1 font-body text-body-sm text-light-on-surface-variant">Only verified vehicles can publish rides. If yours is pending, please wait for Campus Admin approval.</p>
     </div>
     <div>
       <label for="ex-hr-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender preference</label>
@@ -266,7 +306,7 @@
     </div>
     <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
       <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
-      <button type="submit" class="px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Publish Ride</button>
+      <button type="submit" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="px-5 py-2 rounded-md font-label text-label-md {% if has_verified_vehicle %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">Publish Ride</button>
     </div>
   </form>
 </dialog>
@@ -277,15 +317,45 @@
   (() => {
     const dlg = document.getElementById('ex-booking-dialog');
     const form = document.getElementById('ex-booking-form');
+    const tipInput = document.getElementById('ex-bk-tip-amount');
+    const totalSummary = document.getElementById('ex-bk-total-summary');
+    const submitBtn = document.getElementById('ex-bk-submit');
+    let currentFare = 0;
+    const setExTip = (amount) => {
+      const tip = Math.max(0, parseInt(amount || '0', 10) || 0);
+      if (tipInput) tipInput.value = String(tip);
+      document.querySelectorAll('.ex-tip-chip').forEach((chip) => {
+        const active = chip.getAttribute('data-tip') === String(tip);
+        chip.className = active
+          ? 'ex-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm'
+          : 'ex-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm';
+      });
+      const total = currentFare + tip;
+      if (totalSummary) {
+        totalSummary.textContent = `Total payable: ₹${total} (Fare ₹${currentFare}${tip > 0 ? ' + Tip ₹' + tip : ''})`;
+      }
+      if (submitBtn) submitBtn.textContent = `Confirm & Get PIN · ₹${total}`;
+    };
+    document.querySelectorAll('.ex-tip-chip').forEach((chip) => {
+      chip.addEventListener('click', () => setExTip(chip.getAttribute('data-tip') || '0'));
+    });
     document.querySelectorAll('.open-ex-booking-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         form.action = btn.getAttribute('data-join-url');
         document.getElementById('ex-bk-host').textContent = 'Host: ' + btn.getAttribute('data-host-name');
         document.getElementById('ex-bk-route').textContent = btn.getAttribute('data-route');
         document.getElementById('ex-bk-vehicle').textContent = btn.getAttribute('data-vehicle-name');
-        document.getElementById('ex-bk-pickup').value = btn.getAttribute('data-pickup');
+        document.getElementById('ex-bk-pickup').value = document.getElementById('ex-pickup')?.value.trim() || btn.getAttribute('data-pickup');
         document.getElementById('ex-bk-drop').value = btn.getAttribute('data-drop');
-        document.getElementById('ex-bk-submit').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
+        window.RideSyncMaps?.fillBookingCoordinateInputs(
+          document.getElementById('ex-pickup'),
+          document.getElementById('ex-bk-pickup-lat'),
+          document.getElementById('ex-bk-pickup-lng'),
+          document.getElementById('ex-bk-rider-lat'),
+          document.getElementById('ex-bk-rider-lng')
+        );
+        currentFare = parseInt(btn.getAttribute('data-fare') || '0', 10) || 0;
+        setExTip(0);
         dlg.showModal();
       });
     });

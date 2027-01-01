@@ -57,6 +57,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "ridesync_project.middleware.NoCacheAuthMiddleware",
 ]
 
 SECURE_CONTENT_TYPE_NOSNIFF = True

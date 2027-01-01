@@ -1,3 +1,4 @@
+import os
 from datetime import date, timedelta
 from decimal import Decimal
 from django.core.management.base import BaseCommand
@@ -36,11 +37,37 @@ class Command(BaseCommand):
                 "mobile_verified": True,
                 "verification_status": "verified",
                 "is_staff": True,
-                "is_superuser": True,
+                "is_superuser": False,
             },
             password="admin2026",
         )
+        if admin_user.is_superuser:
+            admin_user.is_superuser = False
+            admin_user.save(update_fields=["is_superuser"])
         WalletAccount.objects.get_or_create(user=admin_user, defaults={"balance": 0})
+
+        superadmin_email = os.getenv("RIDESYNC_SUPERADMIN_EMAIL", "").strip().lower()
+        superadmin_password = os.getenv("RIDESYNC_SUPERADMIN_PASSWORD", "")
+        if superadmin_email and superadmin_password:
+            superadmin_username = os.getenv("RIDESYNC_SUPERADMIN_USERNAME", "superadmin").strip()
+            superadmin_user, sa_created = StudentUser.objects.get_or_create(
+                username=superadmin_username,
+                defaults={
+                    "email": superadmin_email,
+                    "first_name": "RideSync",
+                    "last_name": "Superadmin",
+                    "campus": "IMCC, Pune",
+                    "college_email_verified": True,
+                    "mobile_verified": True,
+                    "verification_status": "verified",
+                    "is_staff": True,
+                    "is_superuser": True,
+                },
+            )
+            if sa_created:
+                superadmin_user.set_password(superadmin_password)
+                superadmin_user.save()
+            WalletAccount.objects.get_or_create(user=superadmin_user, defaults={"balance": 0})
 
         aarav = ensure_user(
             "aarav",

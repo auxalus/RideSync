@@ -21,6 +21,23 @@
 {% endblock %}
 
 {% block content %}
+{% if started_active_booking %}
+<section id="started-ride-banner" role="status" class="rounded-xl bg-light-secondary-container border border-park-green/35 px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-light-on-secondary-container">
+  <div class="flex items-center gap-3 min-w-0">
+    <span class="w-10 h-10 rounded-full bg-park-green text-white flex items-center justify-center shrink-0">
+      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">map</span>
+    </span>
+    <div class="min-w-0">
+      <p class="font-title text-title-md">Ride in progress · {{ started_active_booking.pool.host.display_name }}</p>
+      <p class="font-body text-body-sm truncate">{{ started_active_booking.pickup_point }} → {{ started_active_booking.drop_point }}</p>
+    </div>
+  </div>
+  <a href="{% url 'rides:commutes' %}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md hover:bg-light-primary transition-colors shrink-0">
+    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">location_on</span>
+    <span>Open live ride map</span>
+  </a>
+</section>
+{% endif %}
 <!-- Welcome & Quick Actions Strip -->
 <section class="rounded-xl bg-light-on-primary/5 border border-light-on-primary/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-light-on-primary">
   <div class="flex items-center gap-3">
@@ -39,15 +56,18 @@
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
       <span>Join a Ride</span>
     </a>
-    <button type="button" command="show-modal" commandfor="host-ride-dialog" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+    <button id="host-ride-shortcut" type="button" command="show-modal" commandfor="host-ride-dialog" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md font-label text-label-md transition-colors {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">
       <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_road</span>
       <span>Host a Ride</span>
     </button>
+    {% if not has_verified_vehicle %}
+    <span role="status" class="font-body text-body-sm text-light-on-primary/75">Vehicle approval required to host</span>
+    {% endif %}
   </div>
 </section>
 
 <!-- KPI Metrics Row -->
-<section id="kpi-row" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+<section id="kpi-row" class="order-last lg:order-none grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
   {% for kpi in rider_kpis %}
   <article data-kpi-role="rider" {% if active_role != 'rider' %}hidden{% endif %} class="kpi-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-gutter-xs">
     <div class="flex items-center justify-between">
@@ -87,7 +107,10 @@
               <label for="ride-pickup-input" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Pickup location</label>
               <div class="relative flex items-center">
                 <span class="material-symbols-outlined text-[18px] text-park-green absolute left-3 pointer-events-none" aria-hidden="true">trip_origin</span>
-                <input id="ride-pickup-input" name="pickup" type="text" value="{{ pickup }}" placeholder="Enter pickup location" data-mapbox-location-role="origin" class="w-full pl-9 pr-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <input id="ride-pickup-input" name="pickup" type="text" value="{{ pickup }}" placeholder="Enter pickup location" data-mapbox-location-role="origin" data-auto-geolocate="{{ has_explicit_pickup|yesno:'false,true' }}" class="w-full pl-9 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <button type="button" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" aria-label="Use current device location for pickup" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+                </button>
               </div>
             </div>
 
@@ -124,12 +147,27 @@
 
     <!-- Host Mode: Quick Route Card + My Published Rides Management -->
     <section id="host-route-card" {% if active_role != 'owner' %}hidden{% endif %} aria-label="Host management" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-4">
+      {% if user_vehicle and user_vehicle.verification_status == 'rejected' %}
+      <div role="alert" class="p-3.5 rounded-lg bg-light-error-container border border-light-error/30 text-light-on-error-container flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="font-label text-label-md">Vehicle {{ user_vehicle.plate_number }} rejected by Campus Admin</p>
+          <p class="font-body text-body-sm">{{ user_vehicle.rejection_reason|default:"Update documents and resubmit for review." }}</p>
+        </div>
+        <a href="{% url 'rides:garage' %}" class="px-3 py-1.5 rounded-md bg-light-error text-light-on-error font-label text-label-sm shrink-0">Fix in My Garage</a>
+      </div>
+      {% endif %}
+      {% if not has_verified_vehicle %}
+      <div role="status" class="p-3.5 rounded-lg bg-light-surface-container border border-light-outline-variant text-light-on-surface-variant flex flex-wrap items-center justify-between gap-3">
+        <p class="font-body text-body-sm">Ride hosting unlocks after Campus Admin verifies at least one of your vehicles. If verification is pending, please wait for approval.</p>
+        <a href="{% url 'rides:garage' %}" class="px-3 py-1.5 rounded-md border border-light-outline-variant font-label text-label-sm shrink-0">Check My Garage</a>
+      </div>
+      {% endif %}
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
         <div>
           <h2 class="font-title text-title-lg text-light-on-surface">My Published Rides</h2>
           <p class="font-body text-body-sm text-light-on-surface-variant">Create, pause, or cancel your active campus commute pools</p>
         </div>
-        <button type="button" command="show-modal" commandfor="host-ride-dialog" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm hover:bg-amber-deep hover:text-light-on-primary transition-colors">
+        <button id="publish-new-ride-button" type="button" command="show-modal" commandfor="host-ride-dialog" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md font-label text-label-sm transition-colors {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">
           <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
           <span>Publish New Ride</span>
         </button>
@@ -151,6 +189,17 @@
             </p>
           </div>
           <div class="flex items-center gap-2">
+            <button type="button"
+              data-edit-pool-id="{{ hp.id }}"
+              data-edit-origin="{{ hp.origin }}"
+              data-edit-dest="{{ hp.destination }}"
+              data-edit-via="{{ hp.corridor_via }}"
+              data-edit-fare="{{ hp.fare_per_seat }}"
+              data-edit-seats="{{ hp.available_seats }}"
+              data-edit-gender="{{ hp.gender_preference }}"
+              class="open-edit-pool-btn px-3 py-1.5 rounded-md border border-light-outline-variant text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+              Edit route
+            </button>
             <form method="POST" action="{% url 'rides:manage_pool' hp.id %}">
               {% csrf_token %}
               {% if hp.status == 'active' %}
@@ -174,13 +223,19 @@
 
     <!-- Live Corridor Map -->
     <section class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden flex flex-col">
-      <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+      <div class="px-5 py-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex items-center gap-2.5">
           <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot"></span>
           <h2 class="font-title text-title-lg text-light-on-surface">Nearby Pune Corridor Map</h2>
           <span class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
         </div>
-        <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="ride-use-location-btn" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" class="geolocate-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">my_location</span>
+            <span>Use my location</span>
+          </button>
+          <span id="ride-map-coords" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">18.5204° N · 73.8567° E</span>
+        </div>
       </div>
 
       <div class="relative w-full h-80 bg-light-surface-container overflow-hidden">
@@ -243,6 +298,15 @@
           </g>
           {% endfor %}
 
+          <g id="svg-user-location-pin" hidden>
+            <ellipse cx="525" cy="242" rx="14" ry="5" fill="#1A73E8" opacity="0.28"></ellipse>
+            <circle cx="525" cy="212" r="4.5" fill="#1D2948" stroke="#FFFFFF" stroke-width="2"></circle>
+            <path d="M518.5 227 V220.5 C518.5 218.2 520.6 216.8 525 216.8 C529.4 216.8 531.5 218.2 531.5 220.5 V227 C531.5 228 529.6 228 529.6 227 V221.5 H528.8 V229 H521.2 V221.5 H520.4 V227 C520.4 228 518.5 228 518.5 227 Z" fill="#1A73E8" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round" style="paint-order: stroke;"></path>
+            <path d="M521.4 229 H524.5 V240.5 C524.5 241.5 523.8 242 523 242 C522.1 242 521.4 241.5 521.4 240.5 Z M525.5 229 H528.6 V240.5 C528.6 241.5 527.9 242 527 242 C526.2 242 525.5 241.5 525.5 240.5 Z" fill="#1D2948" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round" style="paint-order: stroke;"></path>
+            <rect x="478" y="186" width="94" height="18" rx="4" fill="#1D2948"></rect>
+            <text x="525" y="199" text-anchor="middle" fill="#FFFFFF" font-size="10" font-family="Manrope" font-weight="700">Your location</text>
+          </g>
+
           <g>
             <animateMotion dur="11s" repeatCount="indefinite" rotate="auto" path="M 550 248 L 550 220 L 420 165 L 260 110 L 110 60 L 88 68"></animateMotion>
             <polygon points="10,0 32,-12 32,12" fill="#F9BB65" opacity="0.38"></polygon>
@@ -260,7 +324,7 @@
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
             </button>
           </div>
-          <button type="button" id="map-reset-btn" aria-label="Recenter map on Pune" class="w-8 h-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low shadow-sm">
+          <button type="button" id="map-reset-btn" data-geolocate-target="ride-pickup-input" data-geolocate-map="ride-map" aria-label="Center map on your device location" class="geolocate-btn w-8 h-8 rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:bg-light-surface-container-low shadow-sm">
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
           </button>
         </div>
@@ -356,27 +420,38 @@
 
       {% for req in incoming_requests %}
       <article class="pillion-request-card bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm">
-        <header class="flex items-start justify-between">
+        <header class="flex items-start justify-between gap-2">
           <div>
             <h3 class="font-title text-title-lg text-light-on-surface">{{ req.rider.display_name }} · {{ req.rider.rating_avg }} ★</h3>
             <p class="font-body text-body-sm text-light-on-surface-variant">Pickup at {{ req.pickup_point }} (+{{ req.detour_meters }}m detour)</p>
           </div>
-          <span class="font-mono text-mono-md text-park-green tabular-nums">+₹{{ req.fare_amount }}</span>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="font-mono text-mono-md text-park-green tabular-nums">+₹{{ req.fare_amount }}</span>
+            <span data-rider-distance-pill data-rider-lat="{{ req.rider_lat|default_if_none:'' }}" data-rider-lng="{{ req.rider_lng|default_if_none:'' }}" data-pickup-lat="{{ req.pickup_lat|default_if_none:'' }}" data-pickup-lng="{{ req.pickup_lng|default_if_none:'' }}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums">
+              {% if req.rider_lat != None %}Live GPS shared{% elif req.pickup_lat != None %}Pickup pinned{% else %}Pickup location{% endif %}
+            </span>
+          </div>
         </header>
         <p class="font-body text-body-md text-light-on-surface-variant">
           {% if req.carries_own_helmet %}Carries own helmet{% else %}Needs spare helmet{% endif %} · Drop at {{ req.drop_point }}
         </p>
-        <footer class="flex items-center justify-end gap-gutter-sm pt-2 border-t border-light-outline-variant">
-          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
-            {% csrf_token %}
-            <input type="hidden" name="decision" value="decline">
-            <button type="submit" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low">Reject</button>
-          </form>
-          <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
-            {% csrf_token %}
-            <input type="hidden" name="decision" value="accept">
-            <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Accept booking</button>
-          </form>
+        <footer class="flex flex-wrap items-center justify-between gap-gutter-sm pt-2 border-t border-light-outline-variant">
+          <button type="button" data-check-rider-url="{% url 'rides:rider_location' req.id %}" data-rider-name="{{ req.rider.display_name }}" data-rider-pickup="{{ req.pickup_point }}" class="open-rider-location-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_pin_circle</span>
+            <span>Check rider location</span>
+          </button>
+          <div class="flex items-center gap-gutter-sm">
+            <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+              {% csrf_token %}
+              <input type="hidden" name="decision" value="decline">
+              <button type="submit" class="px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low">Reject</button>
+            </form>
+            <form method="POST" action="{% url 'rides:respond_pillion' req.id %}" class="respond-pillion-form">
+              {% csrf_token %}
+              <input type="hidden" name="decision" value="accept">
+              <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Accept booking</button>
+            </form>
+          </div>
         </footer>
       </article>
       {% empty %}
@@ -385,6 +460,35 @@
         <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Keep your published ride active to receive student requests along your corridor.</p>
       </article>
       {% endfor %}
+
+      {% if hosted_confirmed %}
+      <div class="flex items-center justify-between pt-2">
+        <h2 class="font-title text-title-lg text-light-on-primary">Confirmed Riders</h2>
+        <span class="px-3 py-1 rounded-full font-label text-label-sm bg-amber text-light-tertiary tabular-nums">
+          {{ hosted_confirmed|length }} active
+        </span>
+      </div>
+      {% for b in hosted_confirmed %}
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-gutter-sm">
+        <header class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="font-title text-title-md text-light-on-surface">{{ b.rider.display_name }} · {{ b.pickup_point }} → {{ b.drop_point }}</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant">{{ b.pool.departure_time|date:"D · g:i A" }} · ₹{{ b.fare_amount }}</p>
+          </div>
+          <span data-rider-distance-pill data-rider-lat="{{ b.rider_lat|default_if_none:'' }}" data-rider-lng="{{ b.rider_lng|default_if_none:'' }}" data-pickup-lat="{{ b.pickup_lat|default_if_none:'' }}" data-pickup-lng="{{ b.pickup_lng|default_if_none:'' }}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm tabular-nums shrink-0">
+            {% if b.rider_lat != None %}Live GPS shared{% elif b.pickup_lat != None %}Pickup pinned{% else %}Pickup set{% endif %}
+          </span>
+        </header>
+        <footer class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+          <button type="button" data-check-rider-url="{% url 'rides:rider_location' b.id %}" data-rider-name="{{ b.rider.display_name }}" data-rider-pickup="{{ b.pickup_point }}" class="open-rider-location-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_pin_circle</span>
+            <span>Check rider location</span>
+          </button>
+          <a href="{% url 'rides:commutes' %}" class="px-3 py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-navy-road">Verify PIN in Commutes</a>
+        </footer>
+      </article>
+      {% endfor %}
+      {% endif %}
     </div>
 
   </section>
@@ -406,12 +510,18 @@
     </form>
   </div>
 
-  <form method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="ride-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
+  <form id="host-ride-form" method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="ride-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
     {% csrf_token %}
-    <input type="hidden" name="mode" value="create">
+    <input type="hidden" id="hr-mode-input" name="mode" value="update_latest">
+    <input type="hidden" id="hr-pool-id-input" name="pool_id" value="">
     <div>
       <label for="hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
-      <input id="hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+      <div class="relative flex items-center">
+        <input id="hr-origin" name="origin" type="text" required value="FC Road, Shivajinagar" data-mapbox-location-role="origin" data-auto-geolocate="true" class="w-full pl-3 pr-10 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
+        <button type="button" data-geolocate-target="hr-origin" data-geolocate-map="ride-map" aria-label="Use current device location for starting location" title="Use current device location" class="geolocate-btn absolute right-1.5 w-8 h-8 rounded-md inline-flex items-center justify-center text-light-primary hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary disabled:opacity-50 transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+        </button>
+      </div>
     </div>
     <div>
       <label for="hr-dest" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Destination</label>
@@ -445,11 +555,12 @@
       <label for="hr-vehicle" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Vehicle selection</label>
       <select id="hr-vehicle" name="vehicle_id" class="w-full px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
         {% for v in user_vehicles %}
-        <option value="{{ v.id }}">{{ v.make_model }} ({{ v.plate_number }})</option>
+        <option value="{{ v.id }}" {% if v.verification_status != 'verified' %}disabled{% endif %}>{{ v.make_model }} ({{ v.plate_number }}) — {{ v.get_verification_status_display }}</option>
         {% empty %}
         <option value="">Default Vehicle (Register in Garage)</option>
         {% endfor %}
       </select>
+      <p class="mt-1 font-body text-body-sm text-light-on-surface-variant">Only verified vehicles can publish rides. If yours is pending, please wait for Campus Admin approval.</p>
     </div>
     <div>
       <label for="hr-gender" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Gender preference</label>
@@ -476,7 +587,7 @@
 
     <div class="sm:col-span-2 flex items-center justify-end gap-2 pt-3 border-t border-light-outline-variant">
       <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md">Cancel</button>
-      <button type="submit" class="px-5 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md hover:bg-amber-deep hover:text-light-on-primary">Publish Ride</button>
+      <button type="submit" {% if not has_verified_vehicle %}disabled aria-disabled="true" title="Hosting unlocks after Campus Admin verifies a vehicle."{% endif %} class="px-5 py-2 rounded-md font-label text-label-md {% if has_verified_vehicle %}bg-amber text-light-tertiary hover:bg-amber-deep hover:text-light-on-primary{% else %}bg-light-surface-container text-light-on-surface-variant cursor-not-allowed{% endif %}">Publish Ride</button>
     </div>
   </form>
 </dialog>
@@ -497,6 +608,10 @@
 
   <form id="booking-confirm-form" method="POST" action="" class="flex flex-col gap-3.5 pt-4">
     {% csrf_token %}
+    <input type="hidden" id="bk-pickup-lat" name="pickup_lat" value="">
+    <input type="hidden" id="bk-pickup-lng" name="pickup_lng" value="">
+    <input type="hidden" id="bk-rider-lat" name="rider_lat" value="">
+    <input type="hidden" id="bk-rider-lng" name="rider_lng" value="">
     <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant text-body-sm flex flex-col gap-1">
       <p class="font-label text-label-md text-light-on-surface" id="bk-route-lbl"></p>
       <p class="text-light-on-surface-variant" id="bk-vehicle-lbl"></p>
@@ -524,6 +639,22 @@
       </select>
     </div>
 
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-label text-label-sm text-light-on-surface">Add a tip for your host</span>
+        <span class="font-body text-[11px] text-park-green">100% goes to host</span>
+      </div>
+      <input type="hidden" id="bk-tip-amount" name="tip_amount" value="0">
+      <div role="group" aria-label="Optional host tip" class="flex flex-wrap gap-1.5">
+        <button type="button" data-tip="0" class="bk-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm">No tip</button>
+        <button type="button" data-tip="10" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹10</button>
+        <button type="button" data-tip="20" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹20</button>
+        <button type="button" data-tip="30" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹30</button>
+        <button type="button" data-tip="50" class="bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm">₹50</button>
+      </div>
+      <p id="bk-total-summary" class="font-body text-body-sm text-light-on-surface-variant tabular-nums"></p>
+    </div>
+
     <label class="inline-flex items-center gap-2 cursor-pointer text-body-sm">
       <input type="checkbox" name="carries_own_helmet" value="true" class="rounded text-navy-road">
       <span>I carry my own ISI-certified helmet</span>
@@ -547,6 +678,8 @@
     <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Cancel ride</button>
   </form>
 </dialog>
+
+{% include "rides/_rider_location_dialog.html" %}
 {% endblock %}
 
 {% block extra_scripts %}
@@ -645,6 +778,39 @@
     // Booking Confirmation Modal wiring
     const bookingDialog = document.getElementById('booking-dialog');
     const bookingForm = document.getElementById('booking-confirm-form');
+    const bkTipInput = document.getElementById('bk-tip-amount');
+    const bkPayment = document.getElementById('bk-payment');
+    const bkTotalSummary = document.getElementById('bk-total-summary');
+    const bkSubmitBtn = document.getElementById('bk-submit-btn');
+    let currentBkFare = 0;
+    const syncBkTotals = () => {
+      const tip = Math.max(0, parseInt(bkTipInput?.value || '0', 10) || 0);
+      const isPass = bkPayment?.value === 'pass';
+      const base = isPass ? 0 : currentBkFare;
+      const total = base + tip;
+      if (bkTotalSummary) {
+        bkTotalSummary.textContent = isPass
+          ? `Total payable: ₹${total} (Campus Pass${tip > 0 ? ' + ₹' + tip + ' tip' : ''})`
+          : `Total payable: ₹${total} (Fare ₹${currentBkFare}${tip > 0 ? ' + Tip ₹' + tip : ''})`;
+      }
+      if (bkSubmitBtn) {
+        bkSubmitBtn.textContent = `Confirm & Get PIN · ₹${total}`;
+      }
+    };
+    const setBkTip = (amount) => {
+      if (bkTipInput) bkTipInput.value = String(amount);
+      document.querySelectorAll('.bk-tip-chip').forEach((chip) => {
+        const active = chip.getAttribute('data-tip') === String(amount);
+        chip.className = active
+          ? 'bk-tip-chip px-3 py-1 rounded-full bg-amber text-light-tertiary font-label text-label-sm'
+          : 'bk-tip-chip px-3 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm';
+      });
+      syncBkTotals();
+    };
+    document.querySelectorAll('.bk-tip-chip').forEach((chip) => {
+      chip.addEventListener('click', () => setBkTip(chip.getAttribute('data-tip') || '0'));
+    });
+    bkPayment?.addEventListener('change', syncBkTotals);
     document.querySelectorAll('.open-booking-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         bookingForm.action = btn.getAttribute('data-join-url');
@@ -652,14 +818,51 @@
         document.getElementById('bk-route-lbl').textContent = btn.getAttribute('data-route');
         document.getElementById('bk-vehicle-lbl').textContent = btn.getAttribute('data-vehicle-name');
         document.getElementById('bk-helmet-lbl').textContent = btn.getAttribute('data-helmet');
-        document.getElementById('bk-pickup').value = btn.getAttribute('data-pickup');
+        document.getElementById('bk-pickup').value = document.getElementById('ride-pickup-input')?.value.trim() || btn.getAttribute('data-pickup');
         document.getElementById('bk-drop').value = btn.getAttribute('data-drop');
-        document.getElementById('bk-submit-btn').textContent = 'Confirm & Get PIN · ₹' + btn.getAttribute('data-fare');
+        window.RideSyncMaps?.fillBookingCoordinateInputs(
+          document.getElementById('ride-pickup-input'),
+          document.getElementById('bk-pickup-lat'),
+          document.getElementById('bk-pickup-lng'),
+          document.getElementById('bk-rider-lat'),
+          document.getElementById('bk-rider-lng')
+        );
+        currentBkFare = parseInt(btn.getAttribute('data-fare') || '0', 10) || 0;
+        setBkTip(0);
         bookingDialog.showModal();
       });
     });
 
     // Cancel Hosted Pool Modal wiring
+    const hostRideDialog = document.getElementById('host-ride-dialog');
+    const hostModeInput = document.getElementById('hr-mode-input');
+    const hostPoolIdInput = document.getElementById('hr-pool-id-input');
+    const hostTitle = document.getElementById('host-ride-dialog-title');
+    document.querySelectorAll('.open-edit-pool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (hostModeInput) hostModeInput.value = 'update_or_create';
+        if (hostPoolIdInput) hostPoolIdInput.value = btn.getAttribute('data-edit-pool-id') || '';
+        if (hostTitle) hostTitle.textContent = 'Edit Published Ride';
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val !== null) el.value = val;
+        };
+        setVal('hr-origin', btn.getAttribute('data-edit-origin'));
+        setVal('hr-dest', btn.getAttribute('data-edit-dest'));
+        setVal('hr-via', btn.getAttribute('data-edit-via'));
+        setVal('hr-fare', btn.getAttribute('data-edit-fare'));
+        setVal('hr-seats', btn.getAttribute('data-edit-seats'));
+        setVal('hr-gender', btn.getAttribute('data-edit-gender'));
+        hostRideDialog?.showModal();
+      });
+    });
+
+    document.getElementById('publish-new-ride-button')?.addEventListener('click', () => {
+      if (hostModeInput) hostModeInput.value = 'update_latest';
+      if (hostPoolIdInput) hostPoolIdInput.value = '';
+      if (hostTitle) hostTitle.textContent = 'Host a Campus Ride';
+    });
+
     const cancelPoolDlg = document.getElementById('cancel-pool-dialog');
     const cancelPoolForm = document.getElementById('cancel-pool-form');
     document.querySelectorAll('.open-cancel-pool-btn').forEach((btn) => {

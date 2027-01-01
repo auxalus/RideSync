@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import secrets
 import smtplib
@@ -16,15 +17,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
 from ridesync_project.http_security import safe_redirect_target
-from notifications.models import ComplaintReport, Notification
 from notifications.email_delivery import EmailCredentialError, send_email
-from rides.models import Vehicle
+from notifications.services import create_user_notification, notify_staff_admins
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from .models import OTPVerification, StudentUser
 from .rate_limits import login_rate_limited, rate_limit_api
@@ -36,8 +35,8 @@ GENERIC_PASSWORD_RESET_ERROR = "The reset request is invalid or expired."
 
 
 def _can_manage_whatsapp_gateway(request):
-    """Baileys QR pairing and session controls belong strictly to Admin (is_staff)."""
-    return bool(request.user.is_authenticated and request.user.is_staff)
+    """Baileys QR pairing and session controls belong strictly to Superadmin (is_superuser)."""
+    return bool(request.user.is_authenticated and request.user.is_superuser)
 
 
 def _parse_json_or_post(request):
@@ -82,7 +81,7 @@ def _ensure_student_wallet_and_welcome(user):
             rides_remaining=3,
             is_active=True,
         )
-        Notification.objects.create(
+        create_user_notification(
             user=user,
             category="verification",
             title="Student account verified",
@@ -210,6 +209,16 @@ def _verify_otp_challenge(channel, target, submitted_code, purpose):
         return True
 
 
+def _post_login_destination(user, login_role=""):
+    """Route authenticated users by account role after unified sign-in."""
+    if user.is_staff:
+        return "notifications:admin_console"
+    if login_role == "owner" or (not login_role and user.preferred_role == "owner"):
+        return "/dashboard/?role=owner"
+    return "rides:dashboard"
+
+
+@never_cache
 def login_register_view(request):
     """Unified Sign-In & OTP Student Registration view."""
     if request.user.is_authenticated:
@@ -234,7 +243,7 @@ def login_register_view(request):
             identifier = request.POST.get("identifier", "").strip()
             form_data = {"identifier": identifier}
             password = request.POST.get("password", "")
-            login_role = request.POST.get("login_role", "rider")
+            login_role = request.POST.get("login_role", "").strip()
             matched_user = _find_user_by_identifier(identifier)
             if matched_user and not matched_user.is_active:
                 error = "Invalid credentials or unavailable account."
@@ -246,12 +255,7 @@ def login_register_view(request):
                 )
                 if user is not None:
                     login(request, user)
-                    if user.is_staff:
-                        default_dest = "notifications:admin_console"
-                    elif login_role == "owner":
-                        default_dest = "/dashboard/?role=owner"
-                    else:
-                        default_dest = "rides:dashboard"
+                    default_dest = _post_login_destination(user, login_role)
                     next_url = safe_redirect_target(
                         request,
                         request.POST.get("next") or request.GET.get("next"),
@@ -365,7 +369,7 @@ def login_register_view(request):
         elif action == "otp_login":
             identifier = request.POST.get("identifier", "").strip()
             otp_code = request.POST.get("login_otp", "").strip()
-            login_role = request.POST.get("login_role", "rider")
+            login_role = request.POST.get("login_role", "").strip()
             initial_otp_login = True
             form_data = {"identifier": identifier}
             user = _find_user_by_identifier(identifier)
@@ -387,9 +391,13 @@ def login_register_view(request):
                         purpose="login",
                         is_verified=True,
                     ).delete()
-                    if user.is_staff:
-                        return redirect("notifications:admin_console")
-                    return redirect("/dashboard/?role=owner" if login_role == "owner" else "rides:dashboard")
+                    default_dest = _post_login_destination(user, login_role)
+                    next_url = safe_redirect_target(
+                        request,
+                        request.POST.get("next") or request.GET.get("next"),
+                        default_dest,
+                    )
+                    return redirect(next_url)
 
     return render(
         request,
@@ -553,6 +561,11 @@ def send_otp_api(request):
     return JsonResponse(payload)
 
 
+def _reset_channel_for_identifier(identifier):
+    """Determine which single OTP delivery channel to use for password reset."""
+    return "college_email" if "@" in (identifier or "") else "mobile"
+
+
 @never_cache
 @require_POST
 @rate_limit_api(
@@ -561,60 +574,69 @@ def send_otp_api(request):
     identity_fields=("identifier",),
 )
 def send_password_reset_otp_api(request):
-    """Send independent password-reset OTPs to a verified email and WhatsApp number."""
+    """Send a password-reset OTP strictly to the identifier channel entered (email OR mobile)."""
     try:
         data = _parse_json_or_post(request)
     except ValueError:
         return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
     identifier = (data.get("identifier") or "").strip()
+    channel = _reset_channel_for_identifier(identifier)
     user = _find_user_by_identifier(identifier)
-    if (
-        not user
-        or not user.is_active
-        or not user.email
-        or not user.phone
-        or not user.college_email_verified
-        or not user.mobile_verified
-    ):
+
+    eligible = bool(user and user.is_active)
+    if eligible and channel == "college_email":
+        eligible = bool(user.email and user.college_email_verified)
+    elif eligible:
+        eligible = bool(user.phone and user.mobile_verified)
+
+    if not eligible:
         return JsonResponse(
             {
                 "ok": True,
-                "message": "If an eligible account exists, password-reset codes will be sent.",
+                "channel": channel,
+                "message": "If an eligible account exists, a password-reset OTP will be sent.",
             }
         )
 
-    email_code = f"{secrets.randbelow(900000) + 100000}"
-    mobile_code = f"{secrets.randbelow(900000) + 100000}"
+    code = f"{secrets.randbelow(900000) + 100000}"
     expires_at = timezone.now() + timedelta(minutes=10)
+
+    if channel == "mobile":
+        mobile_otp = OTPVerification.objects.create(
+            channel="mobile",
+            purpose="password_reset",
+            target=user.phone,
+            code=make_password(code),
+            expires_at=expires_at,
+        )
+        wa_delivered, _, _ = send_whatsapp_otp(
+            user.phone, code, purpose="password_reset"
+        )
+        if not wa_delivered:
+            mobile_otp.delete()
+            return JsonResponse(
+                {"ok": False, "error": "Could not deliver the WhatsApp OTP. Please try again."},
+                status=503,
+            )
+        return JsonResponse(
+            {
+                "ok": True,
+                "channel": "mobile",
+                "message": "If an eligible account exists, a WhatsApp OTP will be sent.",
+            }
+        )
+
     email_otp = OTPVerification.objects.create(
         channel="college_email",
         purpose="password_reset",
         target=user.email.lower(),
-        code=make_password(email_code),
+        code=make_password(code),
         expires_at=expires_at,
     )
-    mobile_otp = OTPVerification.objects.create(
-        channel="mobile",
-        purpose="password_reset",
-        target=user.phone,
-        code=make_password(mobile_code),
-        expires_at=expires_at,
-    )
-
-    wa_delivered, _, _ = send_whatsapp_otp(
-        user.phone, mobile_code, purpose="password_reset"
-    )
-    if not wa_delivered:
-        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
-        return JsonResponse(
-            {"ok": False, "error": "Could not deliver the WhatsApp OTP. Please try again."},
-            status=503,
-        )
-
     try:
         sent, email_delivery = send_email(
             "RideSync password reset code",
-            f"Your RideSync password reset OTP is {email_code}. It expires in 10 minutes. "
+            f"Your RideSync password reset OTP is {code}. It expires in 10 minutes. "
             "Do not share this code with anyone.",
             user.email,
         )
@@ -623,22 +645,23 @@ def send_password_reset_otp_api(request):
         email_delivery = "unavailable"
 
     if not sent:
-        OTPVerification.objects.filter(pk__in=(email_otp.pk, mobile_otp.pk)).delete()
+        email_otp.delete()
         return JsonResponse(
             {"ok": False, "error": "Could not deliver the email OTP. Please try again."},
             status=503,
         )
 
-    message = "If an eligible account exists, password-reset codes will be sent."
+    message = "If an eligible account exists, an email OTP will be sent."
     if email_delivery == "console":
         message = (
-            "WhatsApp OTP sent. Email OTP is in the development server output; "
+            "Email OTP is in the development server output; "
             "configure SMTP to receive it in your inbox."
         )
 
     return JsonResponse(
         {
             "ok": True,
+            "channel": "college_email",
             "message": message,
         }
     )
@@ -652,26 +675,33 @@ def send_password_reset_otp_api(request):
     identity_fields=("identifier",),
 )
 def complete_password_reset_api(request):
-    """Change a student's password only after both latest reset OTPs are supplied."""
+    """Change a student's password after verifying only the active channel's reset OTP."""
     try:
         data = _parse_json_or_post(request)
     except ValueError:
         return JsonResponse({"ok": False, "error": "Invalid request payload."}, status=400)
     identifier = (data.get("identifier") or "").strip()
-    email_code = (data.get("email_code") or "").strip()
-    mobile_code = (data.get("mobile_code") or "").strip()
+    channel = _reset_channel_for_identifier(identifier)
+    submitted_code = (
+        (data.get("email_code") if channel == "college_email" else data.get("mobile_code"))
+        or data.get("code")
+        or ""
+    ).strip()
     password = data.get("password") or ""
     password_confirm = data.get("password_confirm") or ""
     user = _find_user_by_identifier(identifier)
 
-    if (
-        not user
-        or not user.is_active
-        or not user.college_email_verified
-        or not user.mobile_verified
-    ):
+    channel_verified = bool(
+        user
+        and user.is_active
+        and (
+            (channel == "college_email" and user.college_email_verified and user.email)
+            or (channel == "mobile" and user.mobile_verified and user.phone)
+        )
+    )
+    if not channel_verified:
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
-    if not re.fullmatch(r"[0-9]{6}", email_code) or not re.fullmatch(r"[0-9]{6}", mobile_code):
+    if not re.fullmatch(r"[0-9]{6}", submitted_code):
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
     if not password or password != password_confirm:
         return JsonResponse({"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR}, status=400)
@@ -683,34 +713,23 @@ def complete_password_reset_api(request):
 
     with transaction.atomic():
         locked_user = StudentUser.objects.select_for_update().get(pk=user.pk)
-        email_otp = (
+        otp_filter = (
+            {"channel": "college_email", "purpose": "password_reset", "target__iexact": locked_user.email}
+            if channel == "college_email"
+            else {"channel": "mobile", "purpose": "password_reset", "target": locked_user.phone}
+        )
+        otp_record = (
             OTPVerification.objects.select_for_update()
-            .filter(
-                channel="college_email",
-                purpose="password_reset",
-                target__iexact=locked_user.email,
-            )
+            .filter(**otp_filter)
             .order_by("-created_at")
             .first()
         )
-        mobile_otp = (
-            OTPVerification.objects.select_for_update()
-            .filter(
-                channel="mobile",
-                purpose="password_reset",
-                target=locked_user.phone,
-            )
-            .order_by("-created_at")
-            .first()
-        )
-        if not email_otp or not mobile_otp:
+        if not otp_record:
             return JsonResponse(
-                {"ok": False, "error": "The reset codes are incorrect or expired. Request new codes."},
+                {"ok": False, "error": "The reset code is incorrect or expired. Request a new code."},
                 status=400,
             )
-        email_valid = _otp_code_matches_locked(email_otp, email_code)
-        mobile_valid = _otp_code_matches_locked(mobile_otp, mobile_code)
-        if not email_valid or not mobile_valid:
+        if not _otp_code_matches_locked(otp_record, submitted_code):
             return JsonResponse(
                 {"ok": False, "error": GENERIC_PASSWORD_RESET_ERROR},
                 status=400,
@@ -718,8 +737,7 @@ def complete_password_reset_api(request):
 
         locked_user.set_password(password)
         locked_user.save(update_fields=["password"])
-        email_otp.delete()
-        mobile_otp.delete()
+        otp_record.delete()
 
     return JsonResponse({"ok": True, "message": "Password reset successfully. Sign in with your new password."})
 
@@ -759,17 +777,114 @@ def verify_otp_api(request):
     return JsonResponse({"ok": True, "message": "OTP verified successfully."})
 
 
+@never_cache
 @require_POST
 def logout_view(request):
     logout(request)
-    return redirect("accounts:login")
+    response = redirect("accounts:login")
+    response.delete_cookie(
+        settings.SESSION_COOKIE_NAME,
+        path=settings.SESSION_COOKIE_PATH,
+        domain=settings.SESSION_COOKIE_DOMAIN,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+    response["Clear-Site-Data"] = '"cookies", "storage", "cache"'
+    return response
+
+
+@never_cache
+def session_status_api(request):
+    """Return minimal uncached authentication status for history/bfcache guards."""
+    return JsonResponse({"authenticated": bool(request.user.is_authenticated)})
+
+
+ALLOWED_ID_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+MAX_ID_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+def _validate_id_upload(uploaded_file, label):
+    """Validate uploaded College ID photo/scan type and size."""
+    if not uploaded_file:
+        return None
+    ext = os.path.splitext(uploaded_file.name or "")[1].lower()
+    if ext not in ALLOWED_ID_EXTENSIONS:
+        return f"{label} must be a JPG, PNG, WEBP, or PDF file."
+    if uploaded_file.size > MAX_ID_UPLOAD_BYTES:
+        return f"{label} must be 5 MB or smaller."
+    return None
 
 
 @login_required
+@never_cache
 def profile_view(request):
     """Student profile, campus verification status, and SOS emergency settings."""
     user = request.user
     if request.method == "POST":
+        action = request.POST.get("action", "update_profile")
+        if action == "submit_verification":
+            student_id_number = request.POST.get(
+                "student_id_number", user.student_id_number
+            ).strip()
+            campus = request.POST.get("campus", user.campus).strip()
+            front_file = request.FILES.get("student_id_front")
+            back_file = request.FILES.get("student_id_back")
+
+            if not student_id_number or len(student_id_number) > 40:
+                messages.error(request, "Enter a valid Student ID number (up to 40 characters).")
+                return redirect("accounts:profile")
+            if len(campus) > 120:
+                messages.error(request, "Campus name must be 120 characters or fewer.")
+                return redirect("accounts:profile")
+            if not front_file and not user.student_id_front:
+                messages.error(request, "Please upload a photo of the front of your college ID.")
+                return redirect("accounts:profile")
+            if not back_file and not user.student_id_back:
+                messages.error(request, "Please upload a photo of the back of your college ID.")
+                return redirect("accounts:profile")
+
+            for file_obj, label in (
+                (front_file, "College ID front"),
+                (back_file, "College ID back"),
+            ):
+                err = _validate_id_upload(file_obj, label)
+                if err:
+                    messages.error(request, err)
+                    return redirect("accounts:profile")
+
+            user.student_id_number = student_id_number
+            if campus:
+                user.campus = campus
+            if front_file:
+                user.student_id_front = front_file
+            if back_file:
+                user.student_id_back = back_file
+            user.verification_status = "pending"
+            user.verification_rejection_reason = ""
+            user.verification_submitted_at = timezone.now()
+            user.save(
+                update_fields=[
+                    "student_id_number",
+                    "campus",
+                    "student_id_front",
+                    "student_id_back",
+                    "verification_status",
+                    "verification_rejection_reason",
+                    "verification_submitted_at",
+                ]
+            )
+            notify_staff_admins(
+                category="verification",
+                title="Student ID submitted for review",
+                message=f"{user.display_name} ({student_id_number}) uploaded front & back college ID photos.",
+                link_url="/admin-panel/?section=students&tab=pending",
+                exclude_user_id=user.id,
+            )
+            messages.success(
+                request,
+                "College ID front & back submitted for verification. Campus Admin will review shortly.",
+            )
+            return redirect("accounts:profile")
+
         gender = request.POST.get("gender", user.gender)
         preferred_role = request.POST.get("preferred_role", user.preferred_role)
         first_name = request.POST.get("first_name", user.first_name).strip()
@@ -804,77 +919,34 @@ def profile_view(request):
         return redirect("accounts:profile")
 
     feedbacks = user.received_feedbacks.select_related("reviewer", "booking__pool")[:6]
+    vehicle_statuses = set(user.vehicles.values_list("verification_status", flat=True))
+    if "verified" in vehicle_statuses:
+        vehicle_verification_status = "verified"
+    elif "pending" in vehicle_statuses:
+        vehicle_verification_status = "pending"
+    elif "rejected" in vehicle_statuses:
+        vehicle_verification_status = "rejected"
+    else:
+        vehicle_verification_status = "none"
     return render(
         request,
         "accounts/profile.html",
         {
             "active_nav": "profile",
             "feedbacks": feedbacks,
+            "vehicle_verification_status": vehicle_verification_status,
         },
     )
 
 
 def whatsapp_gateway_view(request):
-    """Admin-only Baileys QR setup & live WhatsApp OTP gateway section."""
+    """Superadmin-only Baileys QR setup route redirecting to /superadmin/."""
     if not request.user.is_authenticated:
-        return redirect(f"{reverse('accounts:login')}?next={request.path}")
-    if not request.user.is_staff:
-        messages.error(request, "Admin access is required to manage the WhatsApp OTP gateway.")
-        return redirect("rides:dashboard")
-
-    if request.method == "POST":
-        action = request.POST.get("action", "")
-        if action in ("reconnect", "logout"):
-            ok, msg = trigger_gateway_action(action)
-            if ok:
-                messages.success(request, msg)
-            else:
-                messages.error(request, msg)
-        elif action == "test_otp":
-            test_phone = (request.POST.get("test_phone") or "").strip()
-            if len(_normalize_digits(test_phone)) < 10:
-                messages.error(request, "Enter a valid 10-digit or +91 WhatsApp mobile number.")
-            else:
-                code = f"{secrets.randbelow(900000) + 100000}"
-                OTPVerification.objects.create(
-                    channel="mobile",
-                    purpose="gateway_test",
-                    target=test_phone,
-                    code=make_password(code),
-                    expires_at=timezone.now() + timedelta(minutes=10),
-                )
-                delivered, wa_code, wa_error = send_whatsapp_otp(
-                    test_phone, code, purpose="login"
-                )
-                if delivered:
-                    messages.success(
-                        request, f"Test WhatsApp OTP {code} sent to {test_phone} via Baileys!"
-                    )
-                else:
-                    messages.error(
-                        request,
-                        wa_error or f"Could not send WhatsApp OTP ({wa_code}). Scan QR first.",
-                    )
-        return redirect("accounts:whatsapp_gateway")
-
-    gateway = get_gateway_status()
-    stats = {
-        "pending_students": StudentUser.objects.filter(
-            is_staff=False, verification_status="pending"
-        ).count(),
-        "pending_vehicles": Vehicle.objects.filter(verification_status="pending").count(),
-        "open_reports": ComplaintReport.objects.filter(status__in=["open", "investigating"]).count(),
-    }
-    return render(
-        request,
-        "accounts/whatsapp_gateway.html",
-        {
-            "active_section": "whatsapp",
-            "stats": stats,
-            "gateway": gateway,
-            "gateway_url": getattr(settings, "BAILEYS_GATEWAY_URL", "http://127.0.0.1:3100"),
-        },
-    )
+        return redirect("notifications:superadmin_login")
+    if not request.user.is_superuser:
+        messages.error(request, "Superadmin access is required to manage the WhatsApp OTP gateway.")
+        return redirect("notifications:admin_console" if request.user.is_staff else "rides:dashboard")
+    return redirect("notifications:superadmin")
 
 
 @never_cache

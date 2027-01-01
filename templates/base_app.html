@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="ridesync-auth" content="authenticated" data-login-url="{% url 'accounts:login' %}" data-session-url="{% url 'accounts:session_status' %}">
   <meta name="mapbox-public-token" content="{{ mapbox_public_token|default:'' }}">
   <title>{% block title %}RideSync — Campus Ride-Sharing{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
@@ -16,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/ridesync.css' %}">
   <script type="module" src="{% static 'js/ridesync.js' %}"></script>
-  <script type="module" src="{% static 'js/mapbox-maps.js' %}"></script>
+  <script type="module" src="{% static 'js/mapbox-maps.js' %}?v=livegps4"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-navy-road text-light-on-surface font-body min-h-screen antialiased pb-20 lg:pb-0">
@@ -133,9 +134,7 @@
           <!-- Notification Bell with Viewport-Aware Popover -->
           <button id="notif-bell-btn" type="button" popovertarget="notifications-popover" aria-label="Notifications" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-on-primary/10 text-light-on-primary border border-light-on-primary/15 hover:bg-light-on-primary/15 transition-colors">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
-            {% if unread_notifications_count > 0 %}
-            <span id="notif-unread-badge" class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber text-light-tertiary font-label text-label-sm flex items-center justify-center tabular-nums">{{ unread_notifications_count }}</span>
-            {% endif %}
+            <span id="notif-unread-badge" {% if unread_notifications_count == 0 %}hidden{% endif %} class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber text-light-tertiary font-label text-label-sm flex items-center justify-center tabular-nums">{{ unread_notifications_count }}</span>
           </button>
 
         </div>
@@ -150,7 +149,7 @@
             <button type="submit" class="font-label text-label-sm text-light-primary hover:underline">Mark all read</button>
           </form>
         </div>
-        <ul class="divide-y divide-light-outline-variant max-h-80 overflow-y-auto">
+        <ul id="student-notif-list" class="divide-y divide-light-outline-variant max-h-80 overflow-y-auto">
           {% for n in shell_notifications %}
           <li class="px-4 py-3 hover:bg-light-surface-container-low transition-colors">
             <a href="{{ n.link_url|default:'/commutes/' }}" class="flex items-start gap-2.5">
@@ -160,6 +159,7 @@
               <div class="min-w-0 flex-1">
                 <p class="font-label text-label-md text-light-on-surface">{{ n.title }}</p>
                 <p class="font-body text-body-sm text-light-on-surface-variant mt-0.5">{{ n.message }}</p>
+                <p class="font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums">{{ n.created_at|date:"d M, g:i A" }}</p>
               </div>
             </a>
           </li>
@@ -253,10 +253,10 @@
   <div role="region" aria-label="Status updates">
     <p class="visually-hidden">Screen reader status updates</p>
     <div id="ridesync-live-announcer" aria-live="polite" class="visually-hidden"></div>
-    <div id="ridesync-toast" popover="manual" class="rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl px-4 py-3 text-light-on-surface max-w-sm">
+    <div id="ridesync-toast" popover="manual" style="position: fixed; inset: 4.5rem 1.5rem auto auto; z-index: 60; margin: 0;" class="admin-toast-top rounded-xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl px-4 py-3 text-light-on-surface max-w-sm">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="material-symbols-outlined text-[20px] text-park-green shrink-0" aria-hidden="true">check_circle</span>
+          <span class="material-symbols-outlined text-[20px] text-amber-deep shrink-0" aria-hidden="true">notifications_active</span>
           <span id="ridesync-toast-text" class="font-label text-label-md"></span>
         </div>
         <button type="button" popovertarget="ridesync-toast" popovertargetaction="hide" aria-label="Close notification" class="w-7 h-7 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center shrink-0">
@@ -267,6 +267,96 @@
   </div>
 
   {% block extra_modals %}{% endblock %}
+  <script>
+    (() => {
+      const feedUrl = "{% url 'notifications:notifications_feed' %}";
+      const badge = document.getElementById('notif-unread-badge');
+      const list = document.getElementById('student-notif-list');
+      const seenIds = new Set();
+      let initialized = false;
+
+      const renderNotifications = (items) => {
+        if (!list) return;
+        list.textContent = '';
+        if (!items.length) {
+          const empty = document.createElement('li');
+          empty.className = 'px-4 py-6 text-center font-body text-body-sm text-light-on-surface-variant';
+          empty.textContent = "You're all caught up!";
+          list.appendChild(empty);
+          return;
+        }
+        items.forEach((n) => {
+          const li = document.createElement('li');
+          li.className = 'px-4 py-3 hover:bg-light-surface-container-low transition-colors';
+          const a = document.createElement('a');
+          a.href = n.link_url || '/commutes/';
+          a.className = 'flex items-start gap-2.5';
+          if (!n.is_read) {
+            const dot = document.createElement('span');
+            dot.className = 'notif-unread-dot w-2 h-2 rounded-full bg-amber mt-1.5 shrink-0';
+            a.appendChild(dot);
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'min-w-0 flex-1';
+          const title = document.createElement('p');
+          title.className = 'font-label text-label-md text-light-on-surface';
+          title.textContent = n.title;
+          const msg = document.createElement('p');
+          msg.className = 'font-body text-body-sm text-light-on-surface-variant mt-0.5';
+          msg.textContent = n.message;
+          wrap.append(title, msg);
+          if (n.created_at) {
+            const time = document.createElement('p');
+            time.className = 'font-mono text-[11px] text-light-on-surface-variant/80 mt-1 tabular-nums';
+            time.textContent = n.created_at;
+            wrap.appendChild(time);
+          }
+          a.appendChild(wrap);
+          li.appendChild(a);
+          list.appendChild(li);
+        });
+      };
+
+      const pollNotifications = async () => {
+        try {
+          const res = await fetch(feedUrl, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (!data.ok || !Array.isArray(data.notifications)) return;
+
+          if (badge) {
+            badge.textContent = String(data.unread_count || 0);
+            badge.hidden = !data.unread_count;
+          }
+          renderNotifications(data.notifications);
+
+          const fresh = [];
+          data.notifications.forEach((n) => {
+            if (!seenIds.has(n.id)) {
+              seenIds.add(n.id);
+              if (initialized && !n.is_read) {
+                fresh.push(n);
+              }
+            }
+          });
+          initialized = true;
+          if (fresh.length) {
+            const latest = fresh[0];
+            window.RideSync?.showToast?.(`${latest.title}: ${latest.message}`, latest.category === 'alert' ? 'error' : 'success');
+          }
+        } catch {
+          // Keep current panel state if network hiccups
+        }
+      };
+
+      pollNotifications();
+      setInterval(pollNotifications, 4000);
+    })();
+  </script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>
