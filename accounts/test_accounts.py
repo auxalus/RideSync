@@ -1048,3 +1048,53 @@ class LogoutSessionHardeningTests(TestCase):
         prof_after_reject = self.client.get(reverse("accounts:profile"))
         self.assertContains(prof_after_reject, "Back photo is blurry.")
 
+        # Admin verifies, then sees Revoke + Request Resubmit + Review ID on Verified & Resolved tab
+        self.client.force_login(self.admin_user)
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "pending",
+                "decision": "verified",
+            },
+        )
+        verified_page = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "students", "tab": "verified"},
+        )
+        self.assertContains(verified_page, "Review ID")
+        self.assertContains(verified_page, "Revoke")
+        self.assertContains(verified_page, "Request Resubmit")
+
+        # Admin revokes student verification with a reason
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "verified",
+                "decision": "rejected",
+                "rejection_reason": "ID expired — please upload new card.",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "rejected")
+        self.assertEqual(student.verification_rejection_reason, "ID expired — please upload new card.")
+
+        # Admin requests resubmission -> sets status back to pending
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "verified",
+                "decision": "pending",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "pending")
+

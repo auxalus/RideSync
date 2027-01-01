@@ -248,10 +248,19 @@ def admin_console_view(request):
                         "College ID front/back photos could not be verified. "
                         "Please upload clearer photos in My Profile."
                     )
-                    notif_message = f"Rejected: {student.verification_rejection_reason}"
-                    toast_msg = f"{student.display_name} marked as rejected."
+                    notif_title = "Student verification revoked" if return_tab == "verified" else "Student ID rejected"
+                    notif_message = f"{notif_title}: {student.verification_rejection_reason}"
+                    toast_msg = f"{student.display_name} verification marked as rejected."
+                elif decision == "pending":
+                    student.verification_rejection_reason = comment
+                    notif_title = "Student ID resubmission requested"
+                    notif_message = (
+                        f"Please resubmit your college ID front & back in My Profile. {comment}".strip()
+                    )
+                    toast_msg = f"Resubmission requested from {student.display_name}."
                 else:
                     student.verification_rejection_reason = ""
+                    notif_title = f"Student ID {decision}"
                     notif_message = (
                         f"Your campus verification status is now: {student.get_verification_status_display()}."
                     )
@@ -260,7 +269,7 @@ def admin_console_view(request):
                 create_user_notification(
                     user=student,
                     category="verification",
-                    title=f"Student ID {decision}",
+                    title=notif_title,
                     message=notif_message,
                     link_url="/profile/",
                 )

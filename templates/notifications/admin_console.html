@@ -343,6 +343,8 @@
               <button type="button"
                 data-rs-id="{{ s.id }}"
                 data-rs-name="{{ s.display_name }}"
+                data-rs-tab="pending"
+                data-rs-title="Reject Student Verification"
                 class="open-reject-student-btn px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">
                 Reject
               </button>
@@ -363,6 +365,9 @@
           <td class="px-5 py-3.5">
             <p class="font-label text-label-md">{{ s.display_name }}</p>
             <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }} · {{ s.co2_saved_kg }} kg CO2</p>
+            {% if s.verification_status == 'rejected' and s.verification_rejection_reason %}
+            <p class="font-body text-body-sm text-light-error mt-1">Reason: {{ s.verification_rejection_reason }}</p>
+            {% endif %}
           </td>
           <td class="px-5 py-3.5">
             <p>{{ s.campus }}</p>
@@ -382,7 +387,37 @@
             </div>
           </td>
           <td class="px-5 py-3.5 text-right">
-            <div class="inline-flex gap-1.5">
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button"
+                data-sid-name="{{ s.display_name }}"
+                data-sid-email="{{ s.email }}"
+                data-sid-campus="{{ s.campus }}"
+                data-sid-number="{{ s.student_id_number|default:'Not provided' }}"
+                data-sid-submitted="{{ s.verification_submitted_at|date:'d M Y, g:i A'|default:'Not submitted yet' }}"
+                data-sid-front="{% if s.student_id_front %}{{ s.student_id_front.url }}{% endif %}"
+                data-sid-back="{% if s.student_id_back %}{{ s.student_id_back.url }}{% endif %}"
+                data-sid-reason="{{ s.verification_rejection_reason }}"
+                class="open-student-id-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                Review ID
+              </button>
+              {% if s.verification_status == 'verified' %}
+              <button type="button"
+                data-rs-id="{{ s.id }}"
+                data-rs-name="{{ s.display_name }}"
+                data-rs-tab="verified"
+                data-rs-title="Revoke Student Verification"
+                class="open-reject-student-btn px-3 py-1 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm hover:opacity-90">
+                Revoke
+              </button>
+              {% endif %}
+              <form method="POST" action="{% url 'notifications:admin_console' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify_student">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="verified">
+                <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">Request Resubmit</button>
+              </form>
               <form method="POST" action="{% url 'notifications:admin_console' %}">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_suspend">
@@ -392,14 +427,6 @@
                 <button type="submit" class="px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm {% if s.is_active %}text-light-error hover:bg-light-error-container/30{% else %}text-park-green hover:bg-light-secondary-container/40{% endif %}">
                   {% if s.is_active %}Suspend{% else %}Reactivate{% endif %}
                 </button>
-              </form>
-              <form method="POST" action="{% url 'notifications:admin_console' %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="verify_student">
-                <input type="hidden" name="student_id" value="{{ s.id }}">
-                <input type="hidden" name="section" value="students">
-                <input type="hidden" name="tab" value="verified">
-                <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">Re-open</button>
               </form>
             </div>
           </td>
@@ -803,7 +830,7 @@
     <input type="hidden" name="action" value="verify_student">
     <input type="hidden" name="student_id" id="rs-student-id" value="">
     <input type="hidden" name="section" value="students">
-    <input type="hidden" name="tab" value="pending">
+    <input type="hidden" name="tab" id="rs-student-tab" value="pending">
     <input type="hidden" name="decision" value="rejected">
     <div>
       <label for="rs-comment" class="block font-label text-label-sm text-light-on-surface mb-1">Rejection comment (shown to student)</label>
@@ -813,6 +840,7 @@
       <button type="button" data-rs-preset="Front photo of your college ID is blurry or unreadable. Please re-upload a clear photo." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Blurry front</button>
       <button type="button" data-rs-preset="Back photo of your college ID is missing or unreadable. Please re-upload both sides." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Missing/blurry back</button>
       <button type="button" data-rs-preset="Student ID number does not match the uploaded college ID card." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">ID mismatch</button>
+      <button type="button" data-rs-preset="Verification revoked by Campus Admin. Please resubmit clear front and back photos of your college ID." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Revoked — resubmit</button>
     </div>
     <div class="pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
       <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface">Cancel</button>
@@ -999,6 +1027,8 @@
     document.querySelectorAll('.open-reject-student-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.getElementById('rs-student-id').value = btn.getAttribute('data-rs-id');
+        document.getElementById('rs-student-tab').value = btn.getAttribute('data-rs-tab') || 'pending';
+        document.getElementById('rs-dlg-title').textContent = btn.getAttribute('data-rs-title') || 'Reject Student Verification';
         document.getElementById('rs-dlg-student').textContent = btn.getAttribute('data-rs-name');
         rsComment.value = '';
         rsDlg.showModal();
