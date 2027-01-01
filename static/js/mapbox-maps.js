@@ -727,7 +727,9 @@ function formatRouteSummary(route) {
     ? `${Math.max(1, Math.round(route.duration / 60))} min`
     : "ETA unavailable";
   const est = estimateRapidoFare(route.distance);
-  const fareText = est ? ` · Est. ₹${est.bikeFare} (vs ₹${est.cabFare} cab)` : "";
+  const fareText = est
+    ? ` · Est. ₹${est.bikeFare} (vs ₹${est.cabFare} cab)`
+    : "";
   return `Driving-profile estimate · ${distance} · ${duration}${fareText}`;
 }
 
@@ -1352,7 +1354,9 @@ function initRiderLocationModal() {
         : `Rider ${data.rider_name}`;
       let rLat = viewingAsRider ? data.host_lat : data.rider_lat;
       let rLng = viewingAsRider ? data.host_lng : data.rider_lng;
-      let updatedAtValue = viewingAsRider ? data.host_updated_at : data.updated_at;
+      let updatedAtValue = viewingAsRider
+        ? data.host_updated_at
+        : data.updated_at;
       let sourceText = viewingAsRider
         ? Number.isFinite(data.host_lat)
           ? "Live host device GPS"
