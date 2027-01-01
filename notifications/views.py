@@ -180,17 +180,40 @@ def admin_console_view(request):
         elif action == "verify_vehicle":
             vehicle = get_object_or_404(Vehicle, id=request.POST.get("vehicle_id"))
             decision = request.POST.get("decision", "verified")
+            comment = (
+                request.POST.get("rejection_reason") or request.POST.get("comment") or ""
+            ).strip()[:500]
             if decision in ("verified", "rejected", "pending"):
                 vehicle.verification_status = decision
-                vehicle.save(update_fields=["verification_status"])
+                if decision == "rejected":
+                    vehicle.rejection_reason = comment or (
+                        "Vehicle RC, DL, or helmet check did not pass review. "
+                        "Please update and resubmit your documents in My Garage."
+                    )
+                    notif_title = f"Vehicle {vehicle.plate_number} rejected"
+                    notif_message = f"Rejected: {vehicle.rejection_reason}"
+                    toast_msg = f"{vehicle.plate_number} marked as rejected: {vehicle.rejection_reason}"
+                else:
+                    vehicle.rejection_reason = ""
+                    notif_title = f"Vehicle {vehicle.plate_number} {decision}"
+                    notif_message = (
+                        "RC & DL review approved. Your vehicle is ready for hosting."
+                        if decision == "verified"
+                        else f"RC & DL review status updated to {decision}."
+                    )
+                    toast_msg = f"{vehicle.plate_number} marked as {decision}."
+                vehicle.save(update_fields=["verification_status", "rejection_reason", "updated_at"])
                 Notification.objects.create(
                     user=vehicle.owner,
                     category="verification",
-                    title=f"Vehicle {vehicle.plate_number} {decision}",
-                    message=f"RC & DL review status updated to {decision}.",
+                    title=notif_title,
+                    message=notif_message,
                     link_url="/garage/",
                 )
-                messages.success(request, f"{vehicle.plate_number} marked as {decision}.")
+                if decision == "rejected":
+                    messages.warning(request, toast_msg)
+                else:
+                    messages.success(request, toast_msg)
 
         elif action == "manage_ride":
             with transaction.atomic():

@@ -13,15 +13,36 @@
 {% endblock %}
 
 {% block content %}
+<!-- Rejection Feedback Banner (shown when Admin rejects any registered vehicle) -->
+{% for rv in vehicles %}
+  {% if rv.verification_status == 'rejected' %}
+  <div role="alert" class="p-4 rounded-xl bg-light-error-container border border-light-error/30 text-light-on-error-container flex items-start gap-3 shadow-md">
+    <span class="material-symbols-outlined text-[22px] shrink-0 mt-0.5" aria-hidden="true">error</span>
+    <div class="min-w-0">
+      <p class="font-title text-title-md">
+        Vehicle {{ rv.make_model }} ({{ rv.plate_number }}) verification rejected
+      </p>
+      <p class="font-body text-body-md mt-0.5">
+        <strong>Admin comment:</strong>
+        {{ rv.rejection_reason|default:"Documents did not pass verification. Update your details and resubmit below." }}
+      </p>
+    </div>
+  </div>
+  {% endif %}
+{% endfor %}
+
 <!-- Verification Summary Row -->
 <section class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
   <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex items-center justify-between">
     <div>
       <span class="font-label text-label-md text-light-on-surface-variant">Primary vehicle</span>
       <p class="font-headline text-headline-md text-light-on-surface mt-1">{{ vehicle.make_model|default:"Not registered" }}</p>
-      <p class="font-mono text-mono-md text-park-green mt-0.5">
+      <p class="font-mono text-mono-md mt-0.5 {% if vehicle.verification_status == 'rejected' %}text-light-error{% elif vehicle.verification_status == 'pending' %}text-amber-deep{% else %}text-park-green{% endif %}">
         {% if vehicle %}{{ vehicle.plate_number }} · {{ vehicle.get_verification_status_display }}{% else %}Add vehicle below{% endif %}
       </p>
+      {% if vehicle.verification_status == 'rejected' and vehicle.rejection_reason %}
+      <p class="font-body text-body-sm text-light-error mt-1">{{ vehicle.rejection_reason }}</p>
+      {% endif %}
     </div>
     <span class="w-11 h-11 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">
       <span class="material-symbols-outlined text-[24px]" aria-hidden="true">two_wheeler</span>
@@ -65,6 +86,9 @@
       <div>
         <p class="font-label text-label-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
         <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.vehicle_type }} · {{ v.get_verification_status_display }}</p>
+        {% if v.verification_status == 'rejected' and v.rejection_reason %}
+        <p class="font-body text-body-sm text-light-error mt-0.5">Reason: {{ v.rejection_reason }}</p>
+        {% endif %}
       </div>
       {% if v.is_primary %}
       <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Primary</span>
@@ -91,7 +115,7 @@
         <h2 class="font-title text-title-lg text-light-on-surface">{% if vehicle %}Edit Primary Vehicle{% else %}Register Bike / Vehicle for Hosting{% endif %}</h2>
         <p class="font-body text-body-sm text-light-on-surface-variant">Update vehicle specs, RC certificate, and driving license documents</p>
       </div>
-      <span class="px-3 py-1 rounded-full {% if vehicle.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-amber/25 text-light-tertiary{% endif %} font-label text-label-sm">
+      <span class="px-3 py-1 rounded-full {% if vehicle.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif vehicle.verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-amber/25 text-light-tertiary{% endif %} font-label text-label-sm">
         {% if vehicle %}{{ vehicle.get_verification_status_display }}{% else %}New vehicle{% endif %}
       </span>
     </div>

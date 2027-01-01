@@ -37,6 +37,7 @@ class Vehicle(models.Model):
     spare_helmet_verified = models.BooleanField(default=True)
     hairnet_stocked = models.BooleanField(default=True)
     verification_status = models.CharField(max_length=20, choices=VERIFICATION_CHOICES, default="pending")
+    rejection_reason = models.TextField(blank=True, default="")
     is_primary = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

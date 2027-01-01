@@ -278,8 +278,13 @@
             <input type="hidden" name="section" value="vehicles">
             <input type="hidden" name="tab" value="pending">
             <button type="submit" name="decision" value="verified" class="px-3.5 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Approve</button>
-            <button type="submit" name="decision" value="rejected" class="px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
           </form>
+          <button type="button"
+            data-rv-id="{{ v.id }}"
+            data-rv-title="{{ v.make_model }} · {{ v.plate_number }}"
+            class="open-reject-vehicle-btn px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">
+            Reject
+          </button>
         </div>
       </li>
       {% empty %}
@@ -291,13 +296,26 @@
     {% else %}
       {% for v in reviewed_vehicles %}
       <li class="p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div class="min-w-0 flex-1">
           <p class="font-title text-title-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
           <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }} · {{ v.vehicle_type }}</p>
+          {% if v.verification_status == 'rejected' and v.rejection_reason %}
+          <p class="font-body text-body-sm text-light-error mt-1">Rejection reason: {{ v.rejection_reason }}</p>
+          {% endif %}
         </div>
-        <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
-          {{ v.get_verification_status_display }}
-        </span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+            {{ v.get_verification_status_display }}
+          </span>
+          <form method="POST" action="{% url 'notifications:admin_console' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify_vehicle">
+            <input type="hidden" name="vehicle_id" value="{{ v.id }}">
+            <input type="hidden" name="section" value="vehicles">
+            <input type="hidden" name="tab" value="verified">
+            <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">Re-open</button>
+          </form>
+        </div>
       </li>
       {% empty %}
       <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No reviewed vehicles yet.</li>
@@ -483,6 +501,39 @@
 {% endblock %}
 
 {% block extra_modals %}
+<!-- Modal: Reject Vehicle with Comment -->
+<dialog id="reject-vehicle-dialog" closedby="any" aria-labelledby="rv-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="rv-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Reject Vehicle Verification</h1>
+  <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+    Add a clear reason for <strong id="rv-dlg-vehicle" class="text-light-on-surface"></strong> so the student knows what to fix in My Garage.
+  </p>
+
+  <form method="POST" action="{% url 'notifications:admin_console' %}" aria-labelledby="rv-dlg-title" class="flex flex-col gap-3 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="verify_vehicle">
+    <input type="hidden" name="vehicle_id" id="rv-vehicle-id" value="">
+    <input type="hidden" name="section" value="vehicles">
+    <input type="hidden" name="tab" value="pending">
+    <input type="hidden" name="decision" value="rejected">
+
+    <div>
+      <label for="rv-comment" class="block font-label text-label-sm text-light-on-surface mb-1">Rejection comment (shown to student)</label>
+      <textarea id="rv-comment" name="rejection_reason" rows="3" required maxlength="500" placeholder="e.g., RC certificate scan is blurry or plate number does not match uploaded document." class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></textarea>
+    </div>
+
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" data-rv-preset="RC certificate scan is blurry or incomplete. Please upload a clearer photo." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Blurry RC</button>
+      <button type="button" data-rv-preset="Driving license number or expiry date does not match uploaded DL photo." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">DL mismatch</button>
+      <button type="button" data-rv-preset="Spare ISI helmet check incomplete. Please confirm spare helmet compliance." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Helmet check</button>
+    </div>
+
+    <div class="pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface">Cancel</button>
+      <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Confirm Rejection</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Modal: Vehicle Documents Inspection -->
 <dialog id="admin-vehicle-dialog" closedby="any" aria-labelledby="av-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="av-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Vehicle &amp; Document Review</h1>
@@ -518,6 +569,24 @@
 {% block extra_scripts %}
 <script>
   (() => {
+    const rvDlg = document.getElementById('reject-vehicle-dialog');
+    const rvComment = document.getElementById('rv-comment');
+    document.querySelectorAll('.open-reject-vehicle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('rv-vehicle-id').value = btn.getAttribute('data-rv-id');
+        document.getElementById('rv-dlg-vehicle').textContent = btn.getAttribute('data-rv-title');
+        rvComment.value = '';
+        rvDlg.showModal();
+        rvComment.focus();
+      });
+    });
+    document.querySelectorAll('.rv-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rvComment.value = btn.getAttribute('data-rv-preset');
+        rvComment.focus();
+      });
+    });
+
     const vDlg = document.getElementById('admin-vehicle-dialog');
     document.querySelectorAll('.open-vehicle-docs-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -433,3 +433,56 @@ class NotificationsAndAdminTests(TestCase):
         self.assertNotIn(good_token, cfg.encrypted_gateway_token)
         self.assertEqual(decrypt_app_password(cfg.encrypted_gateway_token), good_token)
         mock_reconnect.assert_called_once_with("reconnect")
+
+    def test_vehicle_rejection_comment_shown_to_student_and_cleared_on_resubmit(self):
+        reason = "RC scan is blurry and plate sticker is unreadable."
+        self.client.force_login(self.staff)
+        res = self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_vehicle",
+                "vehicle_id": self.vehicle.id,
+                "decision": "rejected",
+                "rejection_reason": reason,
+                "section": "vehicles",
+                "tab": "pending",
+            },
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.verification_status, "rejected")
+        self.assertEqual(self.vehicle.rejection_reason, reason)
+
+        notif = Notification.objects.filter(user=self.student).first()
+        self.assertIsNotNone(notif)
+        self.assertIn(reason, notif.message)
+
+        reviewed = self.client.get(
+            reverse("notifications:admin_console"), {"section": "vehicles", "tab": "verified"}
+        )
+        self.assertContains(reviewed, reason)
+
+        # Student sees the rejection comment in My Garage and Host Mode on Dashboard
+        self.client.force_login(self.student)
+        garage_res = self.client.get(reverse("rides:garage"))
+        self.assertContains(garage_res, reason)
+        dash_res = self.client.get(reverse("rides:dashboard") + "?role=owner")
+        self.assertContains(dash_res, reason)
+
+        # Updating vehicle details in My Garage clears rejection reason and resets to pending
+        self.client.post(
+            reverse("rides:garage"),
+            {
+                "action": "save_vehicle",
+                "vehicle_id": self.vehicle.id,
+                "make_model": "Suzuki Access 125",
+                "vehicle_type": "Scooter (Petrol)",
+                "plate_number": "MH-14-AB-2291",
+                "license_number": self.vehicle.license_number,
+                "spare_helmet_verified": "on",
+            },
+        )
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.verification_status, "pending")
+        self.assertEqual(self.vehicle.rejection_reason, "")

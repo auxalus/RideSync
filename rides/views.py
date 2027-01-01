@@ -1055,6 +1055,7 @@ def garage_view(request):
                 target_vehicle.rc_document = request.FILES["rc_document"]
             if action == "add_vehicle" or is_new_vehicle or vehicle_details_changed:
                 target_vehicle.verification_status = "pending"
+                target_vehicle.rejection_reason = ""
             target_vehicle.save()
 
             if target_vehicle.is_primary:

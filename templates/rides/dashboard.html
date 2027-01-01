@@ -124,6 +124,15 @@
 
     <!-- Host Mode: Quick Route Card + My Published Rides Management -->
     <section id="host-route-card" {% if active_role != 'owner' %}hidden{% endif %} aria-label="Host management" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-4">
+      {% if user_vehicle and user_vehicle.verification_status == 'rejected' %}
+      <div role="alert" class="p-3.5 rounded-lg bg-light-error-container border border-light-error/30 text-light-on-error-container flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="font-label text-label-md">Vehicle {{ user_vehicle.plate_number }} rejected by Campus Admin</p>
+          <p class="font-body text-body-sm">{{ user_vehicle.rejection_reason|default:"Update documents and resubmit for review." }}</p>
+        </div>
+        <a href="{% url 'rides:garage' %}" class="px-3 py-1.5 rounded-md bg-light-error text-light-on-error font-label text-label-sm shrink-0">Fix in My Garage</a>
+      </div>
+      {% endif %}
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-light-outline-variant">
         <div>
           <h2 class="font-title text-title-lg text-light-on-surface">My Published Rides</h2>
