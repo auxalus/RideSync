@@ -170,8 +170,35 @@ def admin_console_view(request):
         active_tab = "pending"
 
     student_query = request.GET.get("q", "").strip()
+    student_filter = request.GET.get("student_filter", "all").lower()
+    if student_filter not in ("all", "email_verified", "mobile_verified", "suspended"):
+        student_filter = "all"
+    student_sort = request.GET.get("student_sort", "newest").lower()
+    if student_sort not in ("newest", "oldest", "name_asc", "name_desc", "rating_desc", "co2_desc"):
+        student_sort = "newest"
+
+    vehicle_query = request.GET.get("vehicle_q", "").strip()
+    vehicle_filter = request.GET.get("vehicle_filter", "all").lower()
+    if vehicle_filter not in ("all", "ev", "helmet", "verified", "rejected"):
+        vehicle_filter = "all"
+    vehicle_sort = request.GET.get("vehicle_sort", "newest").lower()
+    if vehicle_sort not in ("newest", "oldest", "plate_asc", "owner_asc"):
+        vehicle_sort = "newest"
+
     ride_status_filter = request.GET.get("ride_status", "all").lower()
     host_query = request.GET.get("host_q", "").strip()
+    ride_sort = request.GET.get("ride_sort", "newest").lower()
+    if ride_sort not in ("newest", "departure_asc", "fare_asc", "fare_desc", "seats_desc"):
+        ride_sort = "newest"
+
+    complaint_query = request.GET.get("complaint_q", "").strip()
+    complaint_category = request.GET.get("complaint_category", "all").lower()
+    valid_complaint_categories = {"all"} | set(dict(ComplaintReport.CATEGORY_CHOICES).keys())
+    if complaint_category not in valid_complaint_categories:
+        complaint_category = "all"
+    complaint_sort = request.GET.get("complaint_sort", "newest").lower()
+    if complaint_sort not in ("newest", "oldest", "category_asc"):
+        complaint_sort = "newest"
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -291,23 +318,82 @@ def admin_console_view(request):
         return redirect(f"{reverse('notifications:admin_console')}?section={return_section}&tab={return_tab}")
 
     all_students = StudentUser.objects.filter(is_staff=False).order_by("-date_joined")
+    filtered_students = all_students
     if student_query:
-        filtered_students = all_students.filter(
-            Q(first_name__icontains=student_query)
-            | Q(last_name__icontains=student_query)
-            | Q(email__icontains=student_query)
-            | Q(campus__icontains=student_query)
-            | Q(student_id_number__icontains=student_query)
-        )
-    else:
-        filtered_students = all_students
+        if (
+            student_query.startswith("#")
+            and student_query[1:].isascii()
+            and student_query[1:].isdecimal()
+        ):
+            filtered_students = filtered_students.filter(id=int(student_query[1:]))
+        else:
+            filtered_students = filtered_students.filter(
+                Q(first_name__icontains=student_query)
+                | Q(last_name__icontains=student_query)
+                | Q(email__icontains=student_query)
+                | Q(campus__icontains=student_query)
+                | Q(student_id_number__icontains=student_query)
+            )
+    if student_filter == "email_verified":
+        filtered_students = filtered_students.filter(college_email_verified=True)
+    elif student_filter == "mobile_verified":
+        filtered_students = filtered_students.filter(mobile_verified=True)
+    elif student_filter == "suspended":
+        filtered_students = filtered_students.filter(is_active=False)
+
+    student_order_map = {
+        "newest": ("-date_joined",),
+        "oldest": ("date_joined",),
+        "name_asc": ("first_name", "last_name", "email"),
+        "name_desc": ("-first_name", "-last_name", "-email"),
+        "rating_desc": ("-rating_avg", "-date_joined"),
+        "co2_desc": ("-co2_saved_kg", "-date_joined"),
+    }
+    filtered_students = filtered_students.order_by(*student_order_map[student_sort])
 
     pending_students = filtered_students.filter(verification_status="pending")
     reviewed_students = filtered_students.exclude(verification_status="pending")
 
     all_vehicles = Vehicle.objects.select_related("owner").order_by("-updated_at")
-    pending_vehicles = all_vehicles.filter(verification_status="pending")
-    reviewed_vehicles = all_vehicles.exclude(verification_status="pending")
+    filtered_vehicles = all_vehicles
+    if vehicle_query:
+        if (
+            vehicle_query.startswith("#")
+            and vehicle_query[1:].isascii()
+            and vehicle_query[1:].isdecimal()
+        ):
+            filtered_vehicles = filtered_vehicles.filter(id=int(vehicle_query[1:]))
+        else:
+            filtered_vehicles = filtered_vehicles.filter(
+                Q(make_model__icontains=vehicle_query)
+                | Q(plate_number__icontains=vehicle_query)
+                | Q(license_number__icontains=vehicle_query)
+                | Q(owner__first_name__icontains=vehicle_query)
+                | Q(owner__last_name__icontains=vehicle_query)
+                | Q(owner__email__icontains=vehicle_query)
+            )
+    if vehicle_filter == "ev":
+        filtered_vehicles = filtered_vehicles.filter(vehicle_type__icontains="electric")
+    elif vehicle_filter == "helmet":
+        filtered_vehicles = filtered_vehicles.filter(spare_helmet_verified=True)
+    elif vehicle_filter == "verified":
+        filtered_vehicles = filtered_vehicles.filter(verification_status="verified")
+    elif vehicle_filter == "rejected":
+        filtered_vehicles = filtered_vehicles.filter(verification_status="rejected")
+
+    vehicle_order_map = {
+        "newest": ("-updated_at",),
+        "oldest": ("updated_at",),
+        "plate_asc": ("plate_number",),
+        "owner_asc": ("owner__first_name", "owner__last_name", "plate_number"),
+    }
+    filtered_vehicles = filtered_vehicles.order_by(*vehicle_order_map[vehicle_sort])
+
+    pending_vehicles = filtered_vehicles.filter(verification_status="pending")
+    reviewed_vehicles = filtered_vehicles.exclude(verification_status="pending")
+
+    all_pending_vehicles_count = all_vehicles.filter(verification_status="pending").count()
+    all_reviewed_vehicles_count = all_vehicles.exclude(verification_status="pending").count()
 
     rides_qs = list(
         RidePool.objects.select_related("host", "vehicle")
@@ -327,6 +413,15 @@ def admin_console_view(request):
                 for p in rides_qs
                 if hq in p.host.display_name.lower() or hq in p.host.email.lower()
             ]
+    if ride_sort == "departure_asc":
+        rides_qs.sort(key=lambda p: p.departure_time)
+    elif ride_sort == "fare_asc":
+        rides_qs.sort(key=lambda p: (p.fare_per_seat, -p.id))
+    elif ride_sort == "fare_desc":
+        rides_qs.sort(key=lambda p: (-p.fare_per_seat, -p.id))
+    elif ride_sort == "seats_desc":
+        rides_qs.sort(key=lambda p: (-p.available_seats, -p.id))
+
     for pool in rides_qs:
         bookings = list(pool.bookings.all())
         pool.cancelled_bookings_count = sum(1 for b in bookings if b.status == "cancelled")
@@ -335,10 +430,58 @@ def admin_console_view(request):
         pool.requested_bookings_count = sum(1 for b in bookings if b.status == "requested")
 
     all_reports = ComplaintReport.objects.select_related("reporter", "reported_user", "booking").order_by("-created_at")
-    open_reports = all_reports.filter(status__in=["open", "investigating"])
-    resolved_reports = all_reports.filter(status__in=["resolved", "dismissed"])
+    filtered_reports = all_reports
+    if complaint_query:
+        if (
+            complaint_query.startswith("#")
+            and complaint_query[1:].isascii()
+            and complaint_query[1:].isdecimal()
+        ):
+            filtered_reports = filtered_reports.filter(id=int(complaint_query[1:]))
+        else:
+            filtered_reports = filtered_reports.filter(
+                Q(description__icontains=complaint_query)
+                | Q(reporter__first_name__icontains=complaint_query)
+                | Q(reporter__last_name__icontains=complaint_query)
+                | Q(reporter__email__icontains=complaint_query)
+                | Q(reported_user__first_name__icontains=complaint_query)
+                | Q(reported_user__last_name__icontains=complaint_query)
+                | Q(reported_user__email__icontains=complaint_query)
+            )
+    if complaint_category != "all":
+        filtered_reports = filtered_reports.filter(category=complaint_category)
 
-    recent_transactions = WalletTransaction.objects.select_related("wallet__user").order_by("-created_at")[:15]
+    complaint_order_map = {
+        "newest": ("-created_at",),
+        "oldest": ("created_at",),
+        "category_asc": ("category", "-created_at"),
+    }
+    filtered_reports = filtered_reports.order_by(*complaint_order_map[complaint_sort])
+
+    open_reports = filtered_reports.filter(status__in=["open", "investigating"])
+    resolved_reports = filtered_reports.filter(status__in=["resolved", "dismissed"])
+    all_open_reports_count = all_reports.filter(status__in=["open", "investigating"]).count()
+    all_resolved_reports_count = all_reports.filter(status__in=["resolved", "dismissed"]).count()
+
+    tx_qs = WalletTransaction.objects.select_related("wallet__user")
+    if complaint_query and not (
+        complaint_query.startswith("#")
+        and complaint_query[1:].isascii()
+        and complaint_query[1:].isdecimal()
+    ):
+        tx_qs = tx_qs.filter(
+            Q(title__icontains=complaint_query)
+            | Q(subtitle__icontains=complaint_query)
+            | Q(method__icontains=complaint_query)
+            | Q(wallet__user__first_name__icontains=complaint_query)
+            | Q(wallet__user__last_name__icontains=complaint_query)
+            | Q(wallet__user__email__icontains=complaint_query)
+        )
+    if complaint_sort == "oldest":
+        tx_qs = tx_qs.order_by("created_at")
+    else:
+        tx_qs = tx_qs.order_by("-created_at")
+    recent_transactions = tx_qs[:15]
     total_co2 = StudentUser.objects.aggregate(total=Sum("co2_saved_kg"))["total"] or 0
     total_wallet_volume = WalletTransaction.objects.aggregate(total=Sum("amount"))["total"] or 0
 
@@ -347,21 +490,21 @@ def admin_console_view(request):
         "pending_students": all_students.filter(verification_status="pending").count(),
         "reviewed_students": all_students.exclude(verification_status="pending").count(),
         "suspended_students": all_students.filter(is_active=False).count(),
-        "pending_vehicles": pending_vehicles.count(),
-        "reviewed_vehicles": reviewed_vehicles.count(),
+        "pending_vehicles": all_pending_vehicles_count,
+        "reviewed_vehicles": all_reviewed_vehicles_count,
         "active_pools": RidePool.objects.filter(status="active").count(),
         "cancelled_pools": RidePool.objects.filter(status="cancelled").count(),
         "completed_rides": RideBooking.objects.filter(status="completed").count(),
-        "open_reports": open_reports.count(),
-        "resolved_reports": resolved_reports.count(),
+        "open_reports": all_open_reports_count,
+        "resolved_reports": all_resolved_reports_count,
         "total_co2_kg": total_co2,
         "total_wallet_volume": total_wallet_volume,
         "pending_total": all_students.filter(verification_status="pending").count()
-        + pending_vehicles.count()
-        + open_reports.count(),
+        + all_pending_vehicles_count
+        + all_open_reports_count,
         "reviewed_total": all_students.exclude(verification_status="pending").count()
-        + reviewed_vehicles.count()
-        + resolved_reports.count(),
+        + all_reviewed_vehicles_count
+        + all_resolved_reports_count,
     }
 
     return render(
@@ -371,9 +514,19 @@ def admin_console_view(request):
             "active_section": active_section,
             "active_tab": active_tab,
             "student_query": student_query,
+            "student_filter": student_filter,
+            "student_sort": student_sort,
+            "vehicle_query": vehicle_query,
+            "vehicle_filter": vehicle_filter,
+            "vehicle_sort": vehicle_sort,
             "host_query": host_query,
             "ride_status_filter": ride_status_filter,
+            "ride_sort": ride_sort,
             "ride_status_choices": ("all", "active", "paused", "cancelled"),
+            "complaint_query": complaint_query,
+            "complaint_category": complaint_category,
+            "complaint_sort": complaint_sort,
+            "complaint_categories": ComplaintReport.CATEGORY_CHOICES,
             "stats": stats,
             "pending_students": pending_students,
             "reviewed_students": reviewed_students,

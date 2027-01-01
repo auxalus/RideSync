@@ -112,13 +112,29 @@
 {% if active_section == 'students' %}
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
   <search>
-    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-3">
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
       <input type="hidden" name="section" value="students">
       <input type="hidden" name="tab" value="{{ active_tab }}">
       <label for="admin-student-search" class="sr-only">Search students</label>
-      <input id="admin-student-search" name="q" type="search" value="{{ student_query }}" placeholder="Search by name, college email, campus, or student ID..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Search</button>
-      {% if student_query %}
+      <input id="admin-student-search" name="q" type="search" value="{{ student_query }}" placeholder="Search by name, email, campus, ID, or #user ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-student-filter" class="sr-only">Filter students</label>
+      <select id="admin-student-filter" name="student_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if student_filter == 'all' %}selected{% endif %}>Filter: All</option>
+        <option value="email_verified" {% if student_filter == 'email_verified' %}selected{% endif %}>Email verified</option>
+        <option value="mobile_verified" {% if student_filter == 'mobile_verified' %}selected{% endif %}>Mobile verified</option>
+        <option value="suspended" {% if student_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+      </select>
+      <label for="admin-student-sort" class="sr-only">Sort students</label>
+      <select id="admin-student-sort" name="student_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if student_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if student_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="name_asc" {% if student_sort == 'name_asc' %}selected{% endif %}>Name A–Z</option>
+        <option value="name_desc" {% if student_sort == 'name_desc' %}selected{% endif %}>Name Z–A</option>
+        <option value="rating_desc" {% if student_sort == 'rating_desc' %}selected{% endif %}>Highest rating</option>
+        <option value="co2_desc" {% if student_sort == 'co2_desc' %}selected{% endif %}>Most CO2 saved</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if student_query or student_filter != 'all' or student_sort != 'newest' %}
       <a href="?section=students&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
       {% endif %}
     </form>
@@ -241,6 +257,36 @@
 
 <!-- ==================== 3. VEHICLE VERIFICATION SECTION ==================== -->
 {% if active_section == 'vehicles' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="vehicles">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <label for="admin-vehicle-search" class="sr-only">Search vehicles</label>
+      <input id="admin-vehicle-search" name="vehicle_q" type="search" value="{{ vehicle_query }}" placeholder="Search by plate, model, owner, DL, or #vehicle ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-vehicle-filter" class="sr-only">Filter vehicles</label>
+      <select id="admin-vehicle-filter" name="vehicle_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if vehicle_filter == 'all' %}selected{% endif %}>Filter: All</option>
+        <option value="ev" {% if vehicle_filter == 'ev' %}selected{% endif %}>EV only</option>
+        <option value="helmet" {% if vehicle_filter == 'helmet' %}selected{% endif %}>Helmet verified</option>
+        <option value="verified" {% if vehicle_filter == 'verified' %}selected{% endif %}>Approved</option>
+        <option value="rejected" {% if vehicle_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+      </select>
+      <label for="admin-vehicle-sort" class="sr-only">Sort vehicles</label>
+      <select id="admin-vehicle-sort" name="vehicle_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if vehicle_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if vehicle_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="plate_asc" {% if vehicle_sort == 'plate_asc' %}selected{% endif %}>Plate A–Z</option>
+        <option value="owner_asc" {% if vehicle_sort == 'owner_asc' %}selected{% endif %}>Owner A–Z</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if vehicle_query or vehicle_filter != 'all' or vehicle_sort != 'newest' %}
+      <a href="?section=vehicles&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
   <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
     <h2 class="font-title text-title-lg text-light-on-surface">
@@ -336,7 +382,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
       {% for st in ride_status_choices %}
-      <a href="?section=rides&ride_status={{ st }}{% if host_query %}&host_q={{ host_query|urlencode }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+      <a href="?section=rides&ride_status={{ st }}{% if host_query %}&host_q={{ host_query|urlencode }}{% endif %}{% if ride_sort != 'newest' %}&ride_sort={{ ride_sort }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
         {{ st|title }}
       </a>
       {% endfor %}
@@ -353,8 +399,16 @@
         <input type="hidden" name="ride_status" value="{{ ride_status_filter }}">
         <label for="admin-ride-host-search" class="sr-only">Search rides by host name or ride ID</label>
         <input id="admin-ride-host-search" name="host_q" type="search" value="{{ host_query }}" placeholder="Search by host name or #ride ID..." class="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
-        <button type="submit" class="px-3.5 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Search</button>
-        {% if host_query %}
+        <label for="admin-ride-sort" class="sr-only">Sort rides</label>
+        <select id="admin-ride-sort" name="ride_sort" class="px-3 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+          <option value="newest" {% if ride_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+          <option value="departure_asc" {% if ride_sort == 'departure_asc' %}selected{% endif %}>Earliest departure</option>
+          <option value="fare_asc" {% if ride_sort == 'fare_asc' %}selected{% endif %}>Fare: Low → High</option>
+          <option value="fare_desc" {% if ride_sort == 'fare_desc' %}selected{% endif %}>Fare: High → Low</option>
+          <option value="seats_desc" {% if ride_sort == 'seats_desc' %}selected{% endif %}>Most seats left</option>
+        </select>
+        <button type="submit" class="px-3.5 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+        {% if host_query or ride_sort != 'newest' %}
         <a href="?section=rides&ride_status={{ ride_status_filter }}" class="px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface-variant">Clear</a>
         {% endif %}
       </form>
@@ -441,6 +495,34 @@
 
 <!-- ==================== 5. COMPLAINTS, REPORTS & TRANSACTIONS SECTION ==================== -->
 {% if active_section == 'complaints' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="complaints">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <label for="admin-complaint-search" class="sr-only">Search complaints and transactions</label>
+      <input id="admin-complaint-search" name="complaint_q" type="search" value="{{ complaint_query }}" placeholder="Search reporter, description, transaction, or #report ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-complaint-filter" class="sr-only">Filter complaints by category</label>
+      <select id="admin-complaint-filter" name="complaint_category" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if complaint_category == 'all' %}selected{% endif %}>Filter: All categories</option>
+        {% for val, label in complaint_categories %}
+        <option value="{{ val }}" {% if complaint_category == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <label for="admin-complaint-sort" class="sr-only">Sort complaints and transactions</label>
+      <select id="admin-complaint-sort" name="complaint_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if complaint_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if complaint_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="category_asc" {% if complaint_sort == 'category_asc' %}selected{% endif %}>Category A–Z</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if complaint_query or complaint_category != 'all' or complaint_sort != 'newest' %}
+      <a href="?section=complaints&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
   <section class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
     <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">

@@ -911,3 +911,69 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(res_by_id.status_code, 200)
         self.assertContains(res_by_id, f'data-pool-row-id="{self.pool.id}"')
         self.assertNotContains(res_by_id, "Priya Kulkarni")
+
+    def test_admin_console_search_filter_sort_all_sections(self):
+        self.client.force_login(self.admin)
+
+        # Student Verification: search, filter, sort
+        s_res = self.client.get(
+            reverse("notifications:admin_console"),
+            {
+                "section": "students",
+                "q": f"#{self.host.id}",
+                "student_filter": "all",
+                "student_sort": "name_asc",
+            },
+        )
+        self.assertEqual(s_res.status_code, 200)
+        self.assertContains(s_res, 'id="admin-student-filter"')
+        self.assertContains(s_res, 'id="admin-student-sort"')
+        self.assertContains(s_res, self.host.display_name)
+        self.assertNotContains(s_res, self.rider.display_name)
+
+        # Vehicle Verification: search, filter, sort
+        v_res = self.client.get(
+            reverse("notifications:admin_console"),
+            {
+                "section": "vehicles",
+                "tab": "verified",
+                "vehicle_q": self.vehicle.plate_number,
+                "vehicle_filter": "verified",
+                "vehicle_sort": "plate_asc",
+            },
+        )
+        self.assertEqual(v_res.status_code, 200)
+        self.assertContains(v_res, 'id="admin-vehicle-search"')
+        self.assertContains(v_res, 'id="admin-vehicle-filter"')
+        self.assertContains(v_res, 'id="admin-vehicle-sort"')
+        self.assertContains(v_res, self.vehicle.plate_number)
+
+        # Ride Management: sort selector present
+        r_res = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "rides", "ride_sort": "fare_asc"},
+        )
+        self.assertEqual(r_res.status_code, 200)
+        self.assertContains(r_res, 'id="admin-ride-sort"')
+
+        # Complaints & Txns: search, filter, sort
+        c_report = ComplaintReport.objects.create(
+            reporter=self.rider,
+            reported_user=self.host,
+            category="safety",
+            description="Helmet check issue reported",
+        )
+        c_res = self.client.get(
+            reverse("notifications:admin_console"),
+            {
+                "section": "complaints",
+                "complaint_q": f"#{c_report.id}",
+                "complaint_category": "safety",
+                "complaint_sort": "oldest",
+            },
+        )
+        self.assertEqual(c_res.status_code, 200)
+        self.assertContains(c_res, 'id="admin-complaint-search"')
+        self.assertContains(c_res, 'id="admin-complaint-filter"')
+        self.assertContains(c_res, 'id="admin-complaint-sort"')
+        self.assertContains(c_res, "Helmet check issue reported")
