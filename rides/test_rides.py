@@ -88,9 +88,50 @@ class RidesWorkflowTests(TestCase):
         self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 458)
         self.assertEqual(WalletAccount.objects.get(user=self.host).balance, 242)
         self.assertTrue(Notification.objects.filter(user=self.host).exists())
+        host_notification = Notification.objects.filter(user=self.host).latest("created_at")
+        self.assertNotIn(payload["pin"], host_notification.title)
+        self.assertNotIn(payload["pin"], host_notification.message)
 
         booking = RideBooking.objects.get(id=payload["booking_id"])
 
+        comp_res = self.client.post(reverse("rides:complete_booking", args=[booking.id]))
+        self.assertRedirects(comp_res, reverse("rides:commutes"))
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, "confirmed")
+        self.assertIsNone(booking.started_at)
+
+        unauthorized_start = self.client.post(
+            reverse("rides:start_booking", args=[booking.id]),
+            {"boarding_pin": payload["pin"]},
+        )
+        self.assertEqual(unauthorized_start.status_code, 404)
+
+        self.client.force_login(self.host)
+        host_commutes = self.client.get(reverse("rides:commutes"))
+        self.assertContains(host_commutes, "Verify PIN")
+        self.assertNotContains(host_commutes, payload["pin"])
+        wrong_pin = self.client.post(
+            reverse("rides:start_booking", args=[booking.id]),
+            data=json.dumps({"boarding_pin": "0000"}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(wrong_pin.status_code, 400)
+        booking.refresh_from_db()
+        self.assertIsNone(booking.started_at)
+
+        start_res = self.client.post(
+            reverse("rides:start_booking", args=[booking.id]),
+            data=json.dumps({"boarding_pin": payload["pin"]}),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(start_res.status_code, 200)
+        self.assertTrue(start_res.json()["ok"])
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.started_at)
+
+        self.client.force_login(self.rider)
         comp_res = self.client.post(reverse("rides:complete_booking", args=[booking.id]))
         self.assertRedirects(comp_res, reverse("rides:commutes"))
         booking.refresh_from_db()
@@ -154,6 +195,8 @@ class RidesWorkflowTests(TestCase):
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
         self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("pin", resp.json())
+        self.assertNotIn("8812", resp.json()["message"])
         booking.refresh_from_db()
         self.assertEqual(booking.status, "confirmed")
         self.assertEqual(WalletAccount.objects.get(user=self.rider).balance, 460)

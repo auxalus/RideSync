@@ -183,6 +183,7 @@ class RideBooking(models.Model):
     fare_amount = models.PositiveIntegerField()
     co2_saved_kg = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.85"))
     booked_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     campus_pass = models.ForeignKey(
         "wallet.CampusPass",

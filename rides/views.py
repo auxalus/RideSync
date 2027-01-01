@@ -709,8 +709,8 @@ def join_pool_view(request, pool_id):
         create_user_notification(
             user=pool.host,
             category="booking",
-            title=f"New pillion joined · PIN {pin}",
-            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{pool.fare_per_seat}.",
+            title="New pillion joined",
+            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{pool.fare_per_seat}. Ask the rider for their 4-digit boarding PIN at pickup.",
             link_url="/dashboard/?role=owner",
         )
 
@@ -844,7 +844,7 @@ def respond_pillion_request(request, booking_id):
                 message=f"{request.user.display_name} accepted your pickup at {booking.pickup_point}.",
                 link_url="/commutes/",
             )
-            msg = f"Pillion confirmed · PIN {booking.boarding_pin}"
+            msg = "Pillion confirmed. Ask the rider for their 4-digit PIN to start the ride."
         else:
             booking.status = "declined"
             booking.save(update_fields=["status"])
@@ -858,9 +858,7 @@ def respond_pillion_request(request, booking_id):
             msg = "Request declined."
 
     if _wants_json(request):
-        return JsonResponse(
-            {"ok": True, "decision": decision, "pin": booking.boarding_pin, "message": msg}
-        )
+        return JsonResponse({"ok": True, "decision": decision, "message": msg})
     messages.success(request, msg)
     return redirect("/dashboard/?role=owner")
 
@@ -878,9 +876,9 @@ def commutes_view(request):
     scheduled_bookings = [b for b in confirmed_as_rider if active_booking is None or b.id != active_booking.id]
 
     hosted_upcoming = list(
-        RideBooking.objects.select_related("pool", "rider")
-        .filter(pool__host=user, status__in=["requested", "confirmed"])
-        .order_by("-booked_at")
+        RideBooking.objects.select_related("pool", "pool__vehicle", "rider")
+        .filter(pool__host=user, status="confirmed")
+        .order_by("pool__departure_time")
     )
 
     history_bookings = list(
@@ -951,6 +949,70 @@ def cancel_booking_view(request, booking_id):
 
 @login_required
 @require_POST
+def start_booking_view(request, booking_id):
+    """Verify the rider's boarding PIN and start their confirmed ride."""
+    try:
+        data = _parse_payload(request)
+    except ValueError:
+        return _invalid_payload_response(request)
+    pin = (data.get("boarding_pin") or "").strip()
+    if len(pin) != 4 or not pin.isascii() or not pin.isdecimal():
+        message = "Enter the 4-digit PIN provided by the rider."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": message}, status=400)
+        messages.error(request, message)
+        return redirect("rides:commutes")
+
+    with transaction.atomic():
+        booking_ref = get_object_or_404(
+            RideBooking.objects.only("id", "pool_id"), id=booking_id
+        )
+        pool = get_object_or_404(
+            RidePool.objects.select_for_update(), id=booking_ref.pool_id, host=request.user
+        )
+        booking = get_object_or_404(
+            RideBooking.objects.select_for_update().select_related("rider"),
+            id=booking_id,
+            pool=pool,
+        )
+        if booking.status != "confirmed":
+            message = "Only a confirmed ride can be started."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        if booking.started_at:
+            message = "This ride has already been started."
+            if _wants_json(request):
+                return JsonResponse({"ok": True, "message": message})
+            messages.info(request, message)
+            return redirect("rides:commutes")
+        if not secrets.compare_digest(pin, booking.boarding_pin):
+            message = "That PIN does not match. Ask the rider to confirm their 4-digit boarding PIN."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+
+        booking.started_at = timezone.now()
+        booking.save(update_fields=["started_at"])
+        create_user_notification(
+            user=booking.rider,
+            category="booking",
+            title="Ride started",
+            message=f"{pool.host.display_name} verified your boarding PIN. Your ride is now in progress.",
+            link_url="/commutes/",
+        )
+
+    message = "PIN verified. Ride started."
+    if _wants_json(request):
+        return JsonResponse({"ok": True, "message": message})
+    messages.success(request, message)
+    return redirect("rides:commutes")
+
+
+@login_required
+@require_POST
 def complete_booking_view(request, booking_id):
     """Complete an active ride, update green streak & CO2 stats."""
     with transaction.atomic():
@@ -969,26 +1031,32 @@ def complete_booking_view(request, booking_id):
             messages.error(request, "Not authorized to complete this booking.")
             return redirect("rides:commutes")
 
-        if booking.status == "confirmed":
-            booking.status = "completed"
-            booking.completed_at = timezone.now()
-            booking.save(update_fields=["status", "completed_at"])
+        if booking.status != "confirmed":
+            messages.error(request, "Only a confirmed ride can be completed.")
+            return redirect("rides:commutes")
+        if not booking.started_at:
+            messages.error(request, "The host must verify the rider's 4-digit PIN before the ride can be completed.")
+            return redirect("rides:commutes")
 
-            for participant in (booking.rider, booking.pool.host):
-                participant.total_pools += 1
-                participant.green_streak_days += 1
-                participant.co2_saved_kg += booking.co2_saved_kg
-                participant.save(
-                    update_fields=["total_pools", "green_streak_days", "co2_saved_kg"]
-                )
+        booking.status = "completed"
+        booking.completed_at = timezone.now()
+        booking.save(update_fields=["status", "completed_at"])
 
-            create_user_notification(
-                user=booking.rider,
-                category="booking",
-                title="Ride completed! Rate your host",
-                message=f"You saved {booking.co2_saved_kg} kg CO2 on {booking.pickup_point} → {booking.drop_point}.",
-                link_url="/commutes/",
+        for participant in (booking.rider, booking.pool.host):
+            participant.total_pools += 1
+            participant.green_streak_days += 1
+            participant.co2_saved_kg += booking.co2_saved_kg
+            participant.save(
+                update_fields=["total_pools", "green_streak_days", "co2_saved_kg"]
             )
+
+        create_user_notification(
+            user=booking.rider,
+            category="booking",
+            title="Ride completed! Rate your host",
+            message=f"You saved {booking.co2_saved_kg} kg CO2 on {booking.pickup_point} → {booking.drop_point}.",
+            link_url="/commutes/",
+        )
 
     messages.success(request, "Ride marked completed! CO2 savings and green streak updated.")
     return redirect("rides:commutes")

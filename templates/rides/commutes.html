@@ -18,7 +18,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="font-title text-title-lg text-light-on-surface">Active Ride · {{ active_booking.pool.host.display_name }}</h2>
           <span class="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-            Arriving in {{ active_booking.pool.pickup_eta_minutes }} min
+            {% if active_booking.started_at %}Ride in progress{% else %}Waiting for host to verify PIN{% endif %}
           </span>
         </div>
         <p class="font-body text-body-sm text-light-on-surface-variant">
@@ -45,12 +45,16 @@
       <button type="button" id="share-eta-btn" data-eta-text="RideSync Live ETA: {{ active_booking.pool.host.display_name }} ({{ active_booking.pool.vehicle.plate_number|default:'MH-12' }}) arriving in {{ active_booking.pool.pickup_eta_minutes }} min · PIN {{ active_booking.boarding_pin }}" class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low">
         Share live ETA
       </button>
-      <form method="POST" action="{% url 'rides:complete_booking' active_booking.id %}">
-        {% csrf_token %}
-        <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">
-          Complete ride
-        </button>
-      </form>
+      {% if active_booking.started_at %}
+        <form method="POST" action="{% url 'rides:complete_booking' active_booking.id %}">
+          {% csrf_token %}
+          <button type="submit" class="px-4 py-2 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">
+            Complete ride
+          </button>
+        </form>
+      {% else %}
+        <p class="font-body text-body-sm text-light-on-surface-variant">Give your 4-digit boarding PIN to the host before starting.</p>
+      {% endif %}
       <button type="button" data-cancel-url="{% url 'rides:cancel_booking' active_booking.id %}" data-cancel-route="{{ active_booking.pickup_point }} → {{ active_booking.drop_point }}" class="open-cancel-booking-btn px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">
         Cancel ride
       </button>
@@ -90,6 +94,42 @@
     {% endfor %}
   </div>
 </section>
+
+{% if hosted_upcoming %}
+<section class="flex flex-col gap-gutter-sm" aria-label="Hosted rides">
+  <h2 class="font-title text-title-lg text-light-on-primary">Rides You Host</h2>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+    {% for b in hosted_upcoming %}
+    <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col gap-3">
+      <div>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber text-light-tertiary font-label text-label-sm">{{ b.pool.departure_time|date:"D · g:i A" }}</span>
+        <h3 class="font-title text-title-md text-light-on-surface mt-2">{{ b.rider.display_name }} · {{ b.pickup_point }} → {{ b.drop_point }}</h3>
+        <p class="font-body text-body-sm text-light-on-surface-variant">{{ b.pool.vehicle.make_model|default:"Two-Wheeler" }} · Fare ₹{{ b.fare_amount }}</p>
+      </div>
+      {% if b.started_at %}
+      <div class="flex items-center justify-between gap-3 border-t border-light-outline-variant pt-3">
+        <span class="font-label text-label-sm text-light-on-secondary-container">PIN verified · Ride started</span>
+        <form method="POST" action="{% url 'rides:complete_booking' b.id %}">
+          {% csrf_token %}
+          <button type="submit" class="px-3 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Complete ride</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="font-body text-body-sm text-light-on-surface-variant">Ask the rider for their 4-digit boarding PIN at pickup to start the ride.</p>
+      <form method="POST" action="{% url 'rides:start_booking' b.id %}" class="flex flex-wrap items-end gap-2 border-t border-light-outline-variant pt-3">
+        {% csrf_token %}
+        <div>
+          <label for="boarding-pin-{{ b.id }}" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Rider's 4-digit PIN</label>
+          <input id="boarding-pin-{{ b.id }}" name="boarding_pin" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" maxlength="4" required class="w-36 px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-md tracking-widest">
+        </div>
+        <button type="submit" class="px-3 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-sm">Verify PIN &amp; Start Ride</button>
+      </form>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 
 <!-- Past Commutes History -->
 <section class="flex flex-col gap-gutter-sm">

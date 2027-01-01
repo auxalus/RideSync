@@ -92,6 +92,10 @@ once per minute. In-app ride reminders are created once per participant, and
 the worker delivers all queued WhatsApp notifications. The gateway must be
 running, linked, and configured with the shared token.
 
+At pickup, the rider shares the 4-digit boarding PIN with the host. The host
+enters it under **My Commutes** to start the ride; rides cannot be completed
+until the PIN is verified.
+
 ### Mapbox maps setup
 
 Ride maps use Mapbox GL JS, Search Box autocomplete, and the Directions API.
