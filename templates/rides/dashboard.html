@@ -47,7 +47,7 @@
 </section>
 
 <!-- KPI Metrics Row -->
-<section id="kpi-row" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+<section id="kpi-row" class="order-last lg:order-none grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
   {% for kpi in rider_kpis %}
   <article data-kpi-role="rider" {% if active_role != 'rider' %}hidden{% endif %} class="kpi-card h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 flex flex-col justify-between gap-gutter-xs">
     <div class="flex items-center justify-between">

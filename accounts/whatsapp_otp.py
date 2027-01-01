@@ -133,6 +133,35 @@ def trigger_gateway_action(action):
         return False, "Baileys gateway is offline. Start it with: npm --prefix whatsapp_gateway start"
 
 
+def send_whatsapp_message(phone, message):
+    """Send an authenticated plain-text message through the linked Baileys session."""
+    enabled, _, token = _effective_gateway_settings()
+    if not enabled:
+        return False, "WhatsApp gateway is disabled."
+    if not token:
+        return False, "BAILEYS_GATEWAY_TOKEN is not configured."
+
+    try:
+        _, body = _gateway_request(
+            "/send-message",
+            payload={"phone": phone, "message": message},
+            timeout=5.0,
+        )
+        if not isinstance(body, dict):
+            return False, "Baileys gateway returned an invalid response."
+        if body.get("ok"):
+            return True, None
+        return False, body.get("error", "WhatsApp message could not be sent.")
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8") or "{}")
+            return False, body.get("error") or str(exc)
+        except (AttributeError, ValueError):
+            return False, str(exc)
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return False, "Baileys WhatsApp gateway is offline."
+
+
 def send_whatsapp_otp_detailed(phone, otp_code, purpose="login"):
     """Deliver a 6-digit OTP via Baileys and return delivery metadata.
 

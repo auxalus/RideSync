@@ -208,6 +208,52 @@ class RideBooking(models.Model):
         return f"PIN {self.boarding_pin} · {self.rider.short_name} ({self.status})"
 
 
+class RideReminder(models.Model):
+    """Idempotent in-app reminder and retryable WhatsApp delivery for one participant."""
+
+    WHATSAPP_STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("sending", "Sending"),
+        ("sent", "Sent"),
+        ("failed", "Failed"),
+    ]
+
+    booking = models.ForeignKey(
+        RideBooking,
+        on_delete=models.CASCADE,
+        related_name="reminders",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ride_reminders",
+    )
+    whatsapp_status = models.CharField(
+        max_length=12,
+        choices=WHATSAPP_STATUS_CHOICES,
+        default="pending",
+    )
+    whatsapp_attempts = models.PositiveSmallIntegerField(default=0)
+    whatsapp_last_attempt_at = models.DateTimeField(null=True, blank=True)
+    whatsapp_sent_at = models.DateTimeField(null=True, blank=True)
+    whatsapp_error = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("booking", "recipient"),
+                name="unique_ride_reminder_per_participant",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("whatsapp_status", "whatsapp_last_attempt_at"))
+        ]
+
+    def __str__(self):
+        return f"Ride reminder for {self.recipient.short_name} ({self.whatsapp_status})"
+
+
 class RideFeedback(models.Model):
     """Post-ride rating and safety review between host and rider."""
 

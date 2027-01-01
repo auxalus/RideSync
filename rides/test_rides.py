@@ -1,13 +1,17 @@
 import json
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import StudentUser
 from notifications.models import ComplaintReport, Notification
-from rides.models import RideBooking, RideFeedback, RidePool, Vehicle
+from rides.models import RideBooking, RideFeedback, RidePool, RideReminder, Vehicle
 from wallet.models import CampusPass, WalletAccount
 
 
@@ -213,6 +217,14 @@ class RidesWorkflowTests(TestCase):
             "https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css",
         )
 
+    def test_dashboard_moves_summary_cards_after_main_content_on_mobile(self):
+        self.client.force_login(self.rider)
+
+        response = self.client.get(reverse("rides:dashboard"))
+
+        self.assertContains(response, 'id="ride-location-card"')
+        self.assertContains(response, 'id="kpi-row" class="order-last lg:order-none')
+
     def test_wallet_booking_cannot_overdraw_balance(self):
         WalletAccount.objects.filter(user=self.rider).update(balance=0)
         self.client.force_login(self.rider)
@@ -351,6 +363,47 @@ class RidesWorkflowTests(TestCase):
         )
 
         self.assertFalse(RideFeedback.objects.exists())
+
+    @patch(
+        "rides.management.commands.send_ride_reminders.send_whatsapp_message",
+        side_effect=[(False, "gateway temporarily offline"), (True, None), (True, None)],
+    )
+    def test_scheduled_ride_reminders_notify_both_participants_and_retry_whatsapp(self, send):
+        self.rider.phone = "+919876543210"
+        self.rider.mobile_verified = True
+        self.rider.save(update_fields=["phone", "mobile_verified"])
+        self.host.phone = "+919876543211"
+        self.host.mobile_verified = True
+        self.host.save(update_fields=["phone", "mobile_verified"])
+        booking = RideBooking.objects.create(
+            pool=self.pool,
+            rider=self.rider,
+            pickup_point="FC Road",
+            drop_point="Hinjawadi Phase 1",
+            boarding_pin="8812",
+            status="confirmed",
+            fare_amount=42,
+        )
+
+        call_command("send_ride_reminders", stdout=StringIO(), stderr=StringIO())
+
+        self.assertEqual(Notification.objects.filter(user__in=[self.rider, self.host]).count(), 2)
+        self.assertEqual(RideReminder.objects.filter(booking=booking).count(), 2)
+        self.assertEqual(
+            RideReminder.objects.filter(booking=booking, whatsapp_status="failed").count(),
+            1,
+        )
+        self.assertEqual(send.call_count, 2)
+        self.assertIn("scheduled to start at", send.call_args_list[0].args[1])
+
+        call_command("send_ride_reminders", stdout=StringIO(), stderr=StringIO())
+
+        self.assertEqual(Notification.objects.filter(user__in=[self.rider, self.host]).count(), 2)
+        self.assertEqual(
+            RideReminder.objects.filter(booking=booking, whatsapp_status="sent").count(),
+            2,
+        )
+        self.assertEqual(send.call_count, 3)
 
     def test_editing_vehicle_details_requires_reverification(self):
         self.client.force_login(self.host)
