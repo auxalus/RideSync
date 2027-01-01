@@ -516,9 +516,15 @@ def host_route_view(request):
             pool = RidePool.objects.filter(id=int(pool_id), host=user).first()
             if not pool:
                 return _invalid_payload_response(request)
-        elif mode == "update_latest":
-            pool = RidePool.objects.filter(host=user).exclude(status="cancelled").order_by("-created_at").first()
+        else:
+            pool = (
+                RidePool.objects.filter(host=user)
+                .exclude(status="cancelled")
+                .order_by("-created_at")
+                .first()
+            )
 
+    pool_existed = pool is not None
     if pool:
         pool.origin = origin
         pool.destination = destination
@@ -577,7 +583,8 @@ def host_route_view(request):
             }
         )
 
-    messages.success(request, f"Ride pool saved: {origin} → {destination} (₹{fare}/seat).")
+    action_verb = "updated" if pool_existed else "saved"
+    messages.success(request, f"Ride pool {action_verb}: {origin} → {destination} (₹{fare}/seat).")
     return redirect("/dashboard/?role=owner")
 
 

@@ -241,7 +241,7 @@
   </div>
   <form method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="explore-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
     {% csrf_token %}
-    <input type="hidden" name="mode" value="create">
+    <input type="hidden" name="mode" value="update_latest">
     <div>
       <label for="ex-hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
       <div class="relative flex items-center">

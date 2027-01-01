@@ -189,6 +189,17 @@
             </p>
           </div>
           <div class="flex items-center gap-2">
+            <button type="button"
+              data-edit-pool-id="{{ hp.id }}"
+              data-edit-origin="{{ hp.origin }}"
+              data-edit-dest="{{ hp.destination }}"
+              data-edit-via="{{ hp.corridor_via }}"
+              data-edit-fare="{{ hp.fare_per_seat }}"
+              data-edit-seats="{{ hp.available_seats }}"
+              data-edit-gender="{{ hp.gender_preference }}"
+              class="open-edit-pool-btn px-3 py-1.5 rounded-md border border-light-outline-variant text-light-primary font-label text-label-sm hover:bg-light-surface-container">
+              Edit route
+            </button>
             <form method="POST" action="{% url 'rides:manage_pool' hp.id %}">
               {% csrf_token %}
               {% if hp.status == 'active' %}
@@ -499,9 +510,10 @@
     </form>
   </div>
 
-  <form method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="ride-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
+  <form id="host-ride-form" method="POST" action="{% url 'rides:host_route' %}" data-route-preview-map="ride-map" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-4">
     {% csrf_token %}
-    <input type="hidden" name="mode" value="create">
+    <input type="hidden" id="hr-mode-input" name="mode" value="update_latest">
+    <input type="hidden" id="hr-pool-id-input" name="pool_id" value="">
     <div>
       <label for="hr-origin" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Starting location</label>
       <div class="relative flex items-center">
@@ -772,6 +784,35 @@
     });
 
     // Cancel Hosted Pool Modal wiring
+    const hostRideDialog = document.getElementById('host-ride-dialog');
+    const hostModeInput = document.getElementById('hr-mode-input');
+    const hostPoolIdInput = document.getElementById('hr-pool-id-input');
+    const hostTitle = document.getElementById('host-ride-dialog-title');
+    document.querySelectorAll('.open-edit-pool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (hostModeInput) hostModeInput.value = 'update_or_create';
+        if (hostPoolIdInput) hostPoolIdInput.value = btn.getAttribute('data-edit-pool-id') || '';
+        if (hostTitle) hostTitle.textContent = 'Edit Published Ride';
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val !== null) el.value = val;
+        };
+        setVal('hr-origin', btn.getAttribute('data-edit-origin'));
+        setVal('hr-dest', btn.getAttribute('data-edit-dest'));
+        setVal('hr-via', btn.getAttribute('data-edit-via'));
+        setVal('hr-fare', btn.getAttribute('data-edit-fare'));
+        setVal('hr-seats', btn.getAttribute('data-edit-seats'));
+        setVal('hr-gender', btn.getAttribute('data-edit-gender'));
+        hostRideDialog?.showModal();
+      });
+    });
+
+    document.getElementById('publish-new-ride-button')?.addEventListener('click', () => {
+      if (hostModeInput) hostModeInput.value = 'update_latest';
+      if (hostPoolIdInput) hostPoolIdInput.value = '';
+      if (hostTitle) hostTitle.textContent = 'Host a Campus Ride';
+    });
+
     const cancelPoolDlg = document.getElementById('cancel-pool-dialog');
     const cancelPoolForm = document.getElementById('cancel-pool-form');
     document.querySelectorAll('.open-cancel-pool-btn').forEach((btn) => {

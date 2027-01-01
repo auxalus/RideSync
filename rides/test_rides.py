@@ -827,3 +827,30 @@ class RidesWorkflowTests(TestCase):
             self.client.get(reverse("notifications:admin_notifications")).status_code,
             403,
         )
+
+    def test_updating_route_reuses_existing_pool_without_duplicate_entry(self):
+        self.client.force_login(self.host)
+        initial_count = RidePool.objects.filter(host=self.host).count()
+
+        res = self.client.post(
+            reverse("rides:host_route"),
+            data=json.dumps(
+                {
+                    "mode": "update_latest",
+                    "origin": "Karve Nagar",
+                    "destination": "MES-IMCC College",
+                    "corridor_via": "Karishma Society",
+                    "available_seats": "1",
+                    "fare_per_seat": 50,
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["pool_id"], self.pool.id)
+        self.assertEqual(RidePool.objects.filter(host=self.host).count(), initial_count)
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.origin, "Karve Nagar")
+        self.assertEqual(self.pool.destination, "MES-IMCC College")
+        self.assertEqual(self.pool.fare_per_seat, 50)
