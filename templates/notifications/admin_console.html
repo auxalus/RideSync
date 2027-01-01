@@ -329,10 +329,14 @@
 {% if active_section == 'rides' %}
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
   <div class="px-5 py-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
-    <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot" aria-hidden="true"></span>
+      <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
+      <span id="admin-rides-live-label" class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
+    </div>
     <div class="flex flex-wrap gap-1.5">
-      {% for st in "all,active,paused,cancelled" %}
-      <a href="?section=rides&ride_status={% if st == 'all' %}all{% else %}{{ st }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+      {% for st in ride_status_choices %}
+      <a href="?section=rides&ride_status={{ st }}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
         {{ st|title }}
       </a>
       {% endfor %}
@@ -351,7 +355,7 @@
     </thead>
     <tbody class="divide-y divide-light-outline-variant font-body text-body-md">
       {% for pool in rides_list %}
-      <tr>
+      <tr data-pool-row-id="{{ pool.id }}">
         <td class="px-5 py-3.5">
           <p class="font-label text-label-md">{{ pool.origin }} → {{ pool.destination }}</p>
           <p class="font-body text-body-sm text-light-on-surface-variant">Via {{ pool.corridor_via }} · {{ pool.departure_time|date:"d M, g:i A" }}</p>
@@ -360,13 +364,26 @@
           <p>{{ pool.host.display_name }}</p>
           <p class="font-body text-body-sm text-light-on-surface-variant">{{ pool.vehicle.make_model|default:"Two-Wheeler" }} ({{ pool.vehicle.plate_number|default:"MH-12" }})</p>
         </td>
-        <td class="px-5 py-3.5 font-mono text-mono-md tabular-nums">
+        <td data-pool-seats class="px-5 py-3.5 font-mono text-mono-md tabular-nums">
           {{ pool.available_seats }}/{{ pool.total_seats }} · ₹{{ pool.fare_per_seat }}
         </td>
         <td class="px-5 py-3.5">
-          <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if pool.status == 'active' %}bg-light-secondary-container text-light-on-secondary-container{% elif pool.status == 'cancelled' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
-            {{ pool.get_status_display }}
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span data-pool-status-pill class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if pool.status == 'active' %}bg-light-secondary-container text-light-on-secondary-container{% elif pool.status == 'cancelled' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+              {{ pool.get_status_display }}
+            </span>
+            <span data-pool-booking-pill class="px-2 py-0.5 rounded-full font-label text-label-sm {% if pool.cancelled_bookings_count > 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 %}bg-light-error-container text-light-on-error-container{% elif pool.active_bookings_count > 0 %}bg-amber/30 text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}" {% if pool.cancelled_bookings_count == 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 and pool.requested_bookings_count == 0 %}hidden{% endif %}>
+              {% if pool.cancelled_bookings_count > 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 %}
+                Rider cancelled ({{ pool.cancelled_bookings_count }})
+              {% elif pool.active_bookings_count > 0 %}
+                {{ pool.active_bookings_count }} booked{% if pool.cancelled_bookings_count > 0 %} · {{ pool.cancelled_bookings_count }} cancelled{% endif %}
+              {% elif pool.completed_bookings_count > 0 %}
+                {{ pool.completed_bookings_count }} completed{% if pool.cancelled_bookings_count > 0 %} · {{ pool.cancelled_bookings_count }} cancelled{% endif %}
+              {% elif pool.requested_bookings_count > 0 %}
+                {{ pool.requested_bookings_count }} requested
+              {% endif %}
+            </span>
+          </div>
         </td>
         <td class="px-5 py-3.5 text-right">
           <div class="inline-flex items-center gap-1.5">
@@ -379,7 +396,7 @@
               Details
             </button>
             {% if pool.status != 'cancelled' %}
-            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1">
+            <form method="POST" action="{% url 'notifications:admin_console' %}" data-pool-actions-form class="inline-flex gap-1">
               {% csrf_token %}
               <input type="hidden" name="action" value="manage_ride">
               <input type="hidden" name="pool_id" value="{{ pool.id }}">
@@ -631,6 +648,75 @@
         rDlg.showModal();
       });
     });
+
+    {% if active_section == 'rides' %}
+    const liveLabel = document.getElementById('admin-rides-live-label');
+    const ridesStatusUrl = "{% url 'notifications:admin_rides_status' %}";
+    const statusClassFor = (st) => {
+      if (st === 'active') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
+      if (st === 'cancelled') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+      return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+    };
+    const updateBookingBadge = (badge, ride) => {
+      if (!badge) return;
+      const c = ride.cancelled_bookings_count || 0;
+      const a = ride.active_bookings_count || 0;
+      const comp = ride.completed_bookings_count || 0;
+      const req = ride.requested_bookings_count || 0;
+      if (c > 0 && a === 0 && comp === 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+        badge.textContent = `Rider cancelled (${c})`;
+      } else if (a > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary';
+        badge.textContent = `${a} booked${c > 0 ? ' · ' + c + ' cancelled' : ''}`;
+      } else if (comp > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+        badge.textContent = `${comp} completed${c > 0 ? ' · ' + c + ' cancelled' : ''}`;
+      } else if (req > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+        badge.textContent = `${req} requested`;
+      } else {
+        badge.hidden = true;
+      }
+    };
+    const pollAdminRides = async () => {
+      try {
+        const res = await fetch(ridesStatusUrl, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.rides)) return;
+        data.rides.forEach((ride) => {
+          const row = document.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
+          if (!row) return;
+          const seatsEl = row.querySelector('[data-pool-seats]');
+          if (seatsEl) seatsEl.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
+          const pillEl = row.querySelector('[data-pool-status-pill]');
+          if (pillEl) {
+            pillEl.className = statusClassFor(ride.status);
+            pillEl.textContent = ride.status_display;
+          }
+          updateBookingBadge(row.querySelector('[data-pool-booking-pill]'), ride);
+          const detailBtn = row.querySelector('.open-ride-detail-btn');
+          if (detailBtn) detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+          if (ride.status === 'cancelled') {
+            row.querySelector('[data-pool-actions-form]')?.remove();
+          }
+        });
+        if (liveLabel) liveLabel.textContent = 'Live';
+      } catch {
+        if (liveLabel) liveLabel.textContent = 'Offline';
+      }
+    };
+    setInterval(pollAdminRides, 3000);
+    {% endif %}
   })();
 </script>
 {% endblock %}

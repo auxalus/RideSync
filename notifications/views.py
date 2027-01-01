@@ -273,9 +273,19 @@ def admin_console_view(request):
     pending_vehicles = all_vehicles.filter(verification_status="pending")
     reviewed_vehicles = all_vehicles.exclude(verification_status="pending")
 
-    rides_qs = RidePool.objects.select_related("host", "vehicle").prefetch_related("bookings__rider").order_by("-created_at")
+    rides_qs = list(
+        RidePool.objects.select_related("host", "vehicle")
+        .prefetch_related("bookings__rider")
+        .order_by("-created_at")
+    )
     if ride_status_filter in ("active", "paused", "completed", "cancelled"):
-        rides_qs = rides_qs.filter(status=ride_status_filter)
+        rides_qs = [p for p in rides_qs if p.status == ride_status_filter]
+    for pool in rides_qs:
+        bookings = list(pool.bookings.all())
+        pool.cancelled_bookings_count = sum(1 for b in bookings if b.status == "cancelled")
+        pool.active_bookings_count = sum(1 for b in bookings if b.status == "confirmed")
+        pool.completed_bookings_count = sum(1 for b in bookings if b.status == "completed")
+        pool.requested_bookings_count = sum(1 for b in bookings if b.status == "requested")
 
     all_reports = ComplaintReport.objects.select_related("reporter", "reported_user", "booking").order_by("-created_at")
     open_reports = all_reports.filter(status__in=["open", "investigating"])
@@ -315,6 +325,7 @@ def admin_console_view(request):
             "active_tab": active_tab,
             "student_query": student_query,
             "ride_status_filter": ride_status_filter,
+            "ride_status_choices": ("all", "active", "paused", "cancelled"),
             "stats": stats,
             "pending_students": pending_students,
             "reviewed_students": reviewed_students,
@@ -326,6 +337,47 @@ def admin_console_view(request):
             "recent_transactions": recent_transactions,
         },
     )
+
+
+@login_required
+@never_cache
+def admin_rides_status_api(request):
+    """Realtime JSON snapshot of ride pools and booking cancellations for Admin Console."""
+    if not request.user.is_staff:
+        return JsonResponse({"ok": False, "error": "Admin access required."}, status=403)
+
+    pools = (
+        RidePool.objects.select_related("host", "vehicle")
+        .prefetch_related("bookings__rider")
+        .order_by("-created_at")
+    )
+    payload = []
+    for pool in pools:
+        bookings = list(pool.bookings.all())
+        bookings_text = (
+            "; ".join(
+                f"{b.rider.display_name} (PIN {b.boarding_pin}, {b.get_status_display()}, ₹{b.fare_amount})"
+                for b in bookings
+            )
+            if bookings
+            else "No passenger bookings yet"
+        )
+        payload.append(
+            {
+                "id": pool.id,
+                "status": pool.status,
+                "status_display": pool.get_status_display(),
+                "available_seats": pool.available_seats,
+                "total_seats": pool.total_seats,
+                "fare_per_seat": pool.fare_per_seat,
+                "bookings_text": bookings_text,
+                "cancelled_bookings_count": sum(1 for b in bookings if b.status == "cancelled"),
+                "active_bookings_count": sum(1 for b in bookings if b.status == "confirmed"),
+                "completed_bookings_count": sum(1 for b in bookings if b.status == "completed"),
+                "requested_bookings_count": sum(1 for b in bookings if b.status == "requested"),
+            }
+        )
+    return JsonResponse({"ok": True, "rides": payload})
 
 
 @never_cache

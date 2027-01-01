@@ -789,3 +789,25 @@ class RidesWorkflowTests(TestCase):
         self.assertNotContains(after_commutes, 'data-auto-open-ride-map="true"')
         after_dash = self.client.get(reverse("rides:dashboard"))
         self.assertNotContains(after_dash, 'id="started-ride-banner"')
+
+        # Non-staff students cannot read the admin realtime ride status endpoint
+        self.assertEqual(
+            self.client.get(reverse("notifications:admin_rides_status")).status_code,
+            403,
+        )
+
+        # Admin Console shows clean filter pills and realtime cancellation status
+        self.client.force_login(self.admin)
+        admin_rides = self.client.get(
+            reverse("notifications:admin_console"), {"section": "rides"}
+        )
+        self.assertContains(admin_rides, "Rider cancelled (1)")
+        self.assertContains(admin_rides, "ride_status=cancelled")
+        self.assertContains(admin_rides, "admin-rides-live-label")
+        self.assertNotContains(admin_rides, "ride_status=,")
+
+        api_res = self.client.get(reverse("notifications:admin_rides_status"))
+        self.assertEqual(api_res.status_code, 200)
+        pool_entry = next(r for r in api_res.json()["rides"] if r["id"] == self.pool.id)
+        self.assertEqual(pool_entry["cancelled_bookings_count"], 1)
+        self.assertEqual(pool_entry["available_seats"], 1)
