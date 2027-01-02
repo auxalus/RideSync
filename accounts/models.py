@@ -27,6 +27,10 @@ class StudentUser(AbstractUser):
     gender = models.CharField(max_length=20, choices=GENDER_CHOICES, default="prefer_not")
     campus = models.CharField(max_length=120, default="IMCC, Pune")
     student_id_number = models.CharField(max_length=40, blank=True)
+    student_id_front = models.FileField(upload_to="students/id_cards/", blank=True, null=True)
+    student_id_back = models.FileField(upload_to="students/id_cards/", blank=True, null=True)
+    verification_submitted_at = models.DateTimeField(null=True, blank=True)
+    verification_rejection_reason = models.TextField(blank=True, default="")
     college_email_verified = models.BooleanField(default=False)
     mobile_verified = models.BooleanField(default=False)
     verification_status = models.CharField(

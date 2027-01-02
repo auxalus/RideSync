@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
-from notifications.models import Notification
+from notifications.services import create_user_notification
 from rides.models import RideBooking
 from .models import CampusPass, WalletAccount, WalletTransaction
 
@@ -107,7 +107,7 @@ def topup_wallet_view(request):
             balance_after=wallet.balance,
         )
 
-        Notification.objects.create(
+        create_user_notification(
             user=request.user,
             category="payment",
             title=f"₹{amount} added to Split Wallet",
@@ -168,7 +168,7 @@ def buy_campus_pass_view(request):
             amount=-price,
             balance_after=wallet.balance,
         )
-        Notification.objects.create(
+        create_user_notification(
             user=request.user,
             category="payment",
             title="Campus Pass activated",

@@ -400,6 +400,83 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "POST" && url.pathname === "/send-message") {
+    if (state.status !== "connected" || !activeSocket) {
+      return sendJson(res, 503, {
+        ok: false,
+        code: "not_connected",
+        error: "WhatsApp Baileys session is not linked yet.",
+      });
+    }
+
+    if (
+      !/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")
+    ) {
+      return sendJson(res, 415, {
+        ok: false,
+        error: "Content-Type must be application/json.",
+      });
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return sendJson(res, 400, {
+        ok: false,
+        error: "A JSON object is required.",
+      });
+    }
+
+    const digits = normalizePhoneDigits(body.phone);
+    const text = typeof body.message === "string" ? body.message.trim() : "";
+    if (
+      digits.length < 10 ||
+      digits.length > 15 ||
+      !text ||
+      text.length > 1000
+    ) {
+      return sendJson(res, 400, {
+        ok: false,
+        error:
+          "A valid phone number and message (up to 1000 characters) are required.",
+      });
+    }
+
+    try {
+      let targetJid = `${digits}@s.whatsapp.net`;
+      if (typeof activeSocket.onWhatsApp === "function") {
+        const lookup = await activeSocket.onWhatsApp(digits);
+        const match = Array.isArray(lookup) ? lookup[0] : null;
+        if (match && match.exists === false) {
+          return sendJson(res, 400, {
+            ok: false,
+            code: "not_on_whatsapp",
+            error: "This mobile number is not registered on WhatsApp.",
+          });
+        }
+        if (match?.jid) targetJid = match.jid;
+      }
+
+      const sent = await activeSocket.sendMessage(targetJid, { text });
+      return sendJson(res, 200, {
+        ok: true,
+        jid: targetJid,
+        messageId: sent?.key?.id || null,
+      });
+    } catch (err) {
+      return sendJson(res, 502, {
+        ok: false,
+        code: "send_failed",
+        error: err?.message || "Failed to send WhatsApp message.",
+      });
+    }
+  }
+
   return sendJson(res, 404, { ok: false, error: "Not found" });
 });
 

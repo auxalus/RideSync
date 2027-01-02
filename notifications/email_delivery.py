@@ -30,20 +30,43 @@ def decrypt_app_password(encrypted_password):
         ) from exc
 
 
+def _build_smtp_connection(gmail_config):
+    return get_connection(
+        backend="django.core.mail.backends.smtp.EmailBackend",
+        host=gmail_config.smtp_host or "smtp.gmail.com",
+        port=gmail_config.smtp_port or 587,
+        username=gmail_config.sender_email,
+        password=decrypt_app_password(gmail_config.encrypted_app_password),
+        use_tls=bool(gmail_config.use_tls),
+        timeout=10,
+        fail_silently=False,
+    )
+
+
+def check_smtp_connection():
+    """Verify SMTP TLS handshake and login using the enabled Superadmin SMTP config."""
+    gmail_config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
+    if not gmail_config or not gmail_config.sender_email or not gmail_config.encrypted_app_password:
+        return False, "Save and enable SMTP settings before checking the connection."
+
+    connection = _build_smtp_connection(gmail_config)
+    opened = connection.open()
+    try:
+        connection.close()
+    except Exception:
+        pass
+    host = gmail_config.smtp_host or "smtp.gmail.com"
+    port = gmail_config.smtp_port or 587
+    if opened:
+        return True, f"SMTP TLS login succeeded on {host}:{port} as {gmail_config.sender_email}."
+    return False, f"SMTP server {host}:{port} did not open cleanly."
+
+
 def send_email(subject, body, recipient):
-    """Send an email using the admin Gmail account or the configured Django backend."""
+    """Send an email using the Superadmin SMTP account or configured Django backend."""
     gmail_config = GmailSMTPConfiguration.objects.filter(pk=1, is_enabled=True).first()
     if gmail_config:
-        connection = get_connection(
-            backend="django.core.mail.backends.smtp.EmailBackend",
-            host="smtp.gmail.com",
-            port=587,
-            username=gmail_config.sender_email,
-            password=decrypt_app_password(gmail_config.encrypted_app_password),
-            use_tls=True,
-            timeout=10,
-            fail_silently=False,
-        )
+        connection = _build_smtp_connection(gmail_config)
         from_email = gmail_config.sender_email
         delivery = "smtp"
     else:

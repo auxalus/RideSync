@@ -1,0 +1,58 @@
+<!-- Shared Modal: Host Checks Rider Location & Distance -->
+<dialog id="rider-location-dialog" closedby="any" aria-labelledby="rider-location-title" class="w-full max-w-2xl rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="w-9 h-9 rounded-full bg-light-secondary-container text-park-green flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person_pin_circle</span>
+      </span>
+      <div class="min-w-0">
+        <h1 id="rider-location-title" class="font-headline text-headline-sm text-light-on-surface truncate">Rider Location &amp; Distance</h1>
+        <p id="rl-rider-subtitle" class="font-body text-body-sm text-light-on-surface-variant truncate">Checking live coordinates…</p>
+      </div>
+    </div>
+    <form method="dialog">
+      <button type="submit" aria-label="Close rider location dialog" class="w-8 h-8 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low inline-flex items-center justify-center">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="flex flex-col gap-4 pt-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+        <p class="font-label text-label-sm text-light-on-surface-variant">Distance from you</p>
+        <p id="rl-distance-val" class="font-headline text-title-lg text-light-primary tabular-nums mt-0.5">Checking…</p>
+        <p id="rl-distance-sub" class="font-body text-body-sm text-light-on-surface-variant mt-0.5">Comparing your device location with the rider</p>
+      </div>
+      <div class="p-3.5 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+        <p class="font-label text-label-sm text-light-on-surface-variant">Rider location</p>
+        <p id="rl-address-val" class="font-title text-title-md text-light-on-surface mt-0.5">Locating rider…</p>
+        <p id="rl-source-sub" class="font-body text-body-sm text-light-on-surface-variant mt-0.5">Pickup spot</p>
+      </div>
+    </div>
+
+    <div class="relative w-full h-72 rounded-xl overflow-hidden border border-light-outline-variant bg-light-surface-container">
+      <div id="rider-check-map" class="w-full h-full {% if not mapbox_public_token %}hidden{% endif %}" aria-label="Map showing host and standing rider location"></div>
+      <div id="rider-check-fallback" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 {% if mapbox_public_token %}hidden{% endif %}">
+        <span class="material-symbols-outlined text-[34px] text-light-primary" aria-hidden="true">distance</span>
+        <p id="rl-fallback-coords" class="font-mono text-mono-md text-light-on-surface mt-2">Coordinates will appear here</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Distance is computed automatically when both device locations are available.</p>
+      </div>
+    </div>
+
+    <p id="rl-status-line" role="status" aria-live="polite" class="font-body text-body-sm text-light-on-surface-variant"></p>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant">
+      <button type="button" id="rl-refresh-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+        <span>Reload map</span>
+      </button>
+      <div class="flex items-center gap-2">
+        <button type="button" id="rl-cancel-btn" hidden class="px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-md">Cancel ride</button>
+        <form method="dialog">
+          <button type="submit" autofocus class="px-5 py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:bg-navy-road">Done</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</dialog>

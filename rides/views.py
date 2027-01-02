@@ -1,4 +1,5 @@
 import json
+import math
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -11,12 +12,14 @@ from django.db.models import Avg, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
-from notifications.models import Notification
+from notifications.services import create_user_notification, notify_staff_admins
 from wallet.models import CampusPass, WalletAccount, WalletTransaction
 from ridesync_project.http_security import safe_redirect_target
 from .models import RideBooking, RideFeedback, RidePool, Vehicle
+from .services import estimate_rapido_fares, refund_confirmed_booking
 
 
 def _wants_json(request):
@@ -30,6 +33,12 @@ def _wants_json(request):
 def _ensure_wallet(user):
     wallet, _ = WalletAccount.objects.get_or_create(user=user)
     return wallet
+
+
+def _gender_preference_allows(pool, user):
+    return pool.gender_preference == "any" or (
+        pool.gender_preference == "women_only" and user.gender == "female"
+    ) or (pool.gender_preference == "men_only" and user.gender == "male")
 
 
 def _parse_payload(request):
@@ -57,6 +66,14 @@ def _invalid_payload_response(request):
     )
 
 
+def _vehicle_publication_block_message(verification_status):
+    if verification_status == "pending":
+        return "Your vehicle is pending verification. Please wait for Campus Admin approval before publishing a ride."
+    if verification_status == "rejected":
+        return "Your vehicle was rejected. Update its documents in My Garage and wait for approval before publishing a ride."
+    return "Select a verified vehicle before publishing a ride."
+
+
 def _render_map_page(request, template_name, context):
     response = render(request, template_name, context)
     if context["mapbox_public_token"]:
@@ -64,11 +81,52 @@ def _render_map_page(request, template_name, context):
     return response
 
 
+def _parse_optional_coordinate(raw_lat, raw_lng):
+    lat_str = (raw_lat or "").strip()
+    lng_str = (raw_lng or "").strip()
+    if not lat_str and not lng_str:
+        return None, None
+    if not lat_str or not lng_str:
+        raise ValueError("Both latitude and longitude are required.")
+    try:
+        lat = float(lat_str)
+        lng = float(lng_str)
+    except ValueError:
+        raise ValueError("Coordinates must be numeric.") from None
+    if not (math.isfinite(lat) and math.isfinite(lng)):
+        raise ValueError("Coordinates must be finite.")
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
+        raise ValueError("Coordinates out of range.")
+    return round(lat, 6), round(lng, 6)
+
+
+def _haversine_meters(lat1, lng1, lat2, lng2):
+    earth_radius_m = 6371000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lng2 - lng1)
+    a = (
+        math.sin(d_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
+    )
+    return round(earth_radius_m * 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a)))
+
+
+def _format_distance_away(meters):
+    if meters is None:
+        return None
+    if meters < 1000:
+        return f"{int(meters)} m away"
+    return f"{meters / 1000:.1f} km away"
+
+
 @login_required
 def dashboard_view(request):
     """Home Student Dashboard with Passenger Mode and Host Mode."""
     user = request.user
-    pickup = request.GET.get("pickup", "FC Road, Shivajinagar").strip() or "FC Road, Shivajinagar"
+    raw_pickup = request.GET.get("pickup", "").strip()
+    pickup = raw_pickup or "FC Road, Shivajinagar"
     drop = request.GET.get("drop", "Hinjawadi Phase 1").strip() or "Hinjawadi Phase 1"
     gender_match = request.GET.get("gender_match", "no").lower()
     active_tag = request.GET.get("tag", "all").lower()
@@ -98,6 +156,7 @@ def dashboard_view(request):
 
     user_vehicles = list(Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at"))
     user_vehicle = user_vehicles[0] if user_vehicles else None
+    has_verified_vehicle = any(vehicle.verification_status == "verified" for vehicle in user_vehicles)
     published_pools = list(
         RidePool.objects.select_related("vehicle")
         .filter(host=user)
@@ -110,6 +169,17 @@ def dashboard_view(request):
         RideBooking.objects.select_related("rider", "pool")
         .filter(pool__host=user, status="requested")
         .order_by("-booked_at")
+    )
+    hosted_confirmed = list(
+        RideBooking.objects.select_related("rider", "pool")
+        .filter(pool__host=user, status="confirmed")
+        .order_by("pool__departure_time")
+    )
+    started_active_booking = (
+        RideBooking.objects.select_related("pool", "pool__host")
+        .filter(rider=user, status="confirmed", started_at__isnull=False)
+        .order_by("-started_at")
+        .first()
     )
 
     wallet = _ensure_wallet(user)
@@ -210,6 +280,7 @@ def dashboard_view(request):
             "active_nav": "pools",
             "active_role": active_role,
             "pickup": pickup,
+            "has_explicit_pickup": bool(raw_pickup),
             "drop": drop,
             "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
             "gender_match": gender_match,
@@ -217,8 +288,11 @@ def dashboard_view(request):
             "matched_pools": matched_pools,
             "published_pools": published_pools,
             "incoming_requests": incoming_requests,
+            "hosted_confirmed": hosted_confirmed,
+            "started_active_booking": started_active_booking,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
+            "has_verified_vehicle": has_verified_vehicle,
             "host_pool": host_pool,
             "wallet": wallet,
             "active_pass": active_pass,
@@ -254,6 +328,12 @@ def explore_view(request):
         pools = pools.filter(Q(destination__icontains=drop) | Q(corridor_via__icontains=drop))
     if gender_filter in ("women_only", "men_only"):
         pools = pools.filter(gender_preference=gender_filter)
+    if user.gender == "female":
+        pools = pools.exclude(gender_preference="men_only")
+    elif user.gender == "male":
+        pools = pools.exclude(gender_preference="women_only")
+    else:
+        pools = pools.filter(gender_preference="any")
     if ev_filter == "ev":
         pools = pools.filter(is_ev=True)
     if max_fare_raw:
@@ -291,6 +371,7 @@ def explore_view(request):
 
     user_vehicles = list(Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at"))
     user_vehicle = user_vehicles[0] if user_vehicles else None
+    has_verified_vehicle = any(vehicle.verification_status == "verified" for vehicle in user_vehicles)
     wallet = _ensure_wallet(user)
     active_pass = CampusPass.objects.filter(user=user, is_active=True).first()
 
@@ -303,6 +384,7 @@ def explore_view(request):
             "pickup": pickup or "FC Road, Shivajinagar",
             "drop": drop or "Hinjawadi Phase 1",
             "raw_pickup": pickup,
+            "has_explicit_pickup": bool(pickup),
             "raw_drop": drop,
             "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
             "date_filter": date_filter,
@@ -313,6 +395,7 @@ def explore_view(request):
             "matched_pools": matched_pools,
             "user_vehicle": user_vehicle,
             "user_vehicles": user_vehicles,
+            "has_verified_vehicle": has_verified_vehicle,
             "wallet": wallet,
             "active_pass": active_pass,
         },
@@ -353,10 +436,23 @@ def host_route_view(request):
     else:
         gender_pref = "any"
 
+    raw_distance_km = (data.get("distance_km") or "").strip()
+    distance_km_val = None
+    if raw_distance_km:
+        try:
+            distance_km_val = max(0.5, min(150.0, float(raw_distance_km)))
+        except (TypeError, ValueError):
+            distance_km_val = None
+
+    est = estimate_rapido_fares(
+        distance_km_val if distance_km_val is not None else 12.4,
+        is_ev=False,
+    )
+    raw_fare = (data.get("fare_per_seat") or "").strip()
     try:
-        fare = max(10, min(500, int(data.get("fare_per_seat") or 45)))
+        fare = max(10, min(500, int(raw_fare))) if raw_fare else est["fare_per_seat"]
     except (TypeError, ValueError):
-        fare = 45
+        fare = est["fare_per_seat"]
 
     dep_dt = timezone.now() + timedelta(minutes=20)
     dep_date_str = (data.get("departure_date") or "").strip()
@@ -380,8 +476,44 @@ def host_route_view(request):
         vehicle = Vehicle.objects.filter(id=int(vehicle_id), owner=user).first()
         if not vehicle:
             return _invalid_payload_response(request)
+        if vehicle.verification_status != "verified":
+            message = _vehicle_publication_block_message(vehicle.verification_status)
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect(
+                safe_redirect_target(
+                    request, request.META.get("HTTP_REFERER"), "rides:dashboard"
+                )
+            )
     if vehicle is None:
-        vehicle = Vehicle.objects.filter(owner=user).order_by("-is_primary", "-updated_at").first()
+        vehicle = (
+            Vehicle.objects.filter(owner=user, verification_status="verified")
+            .order_by("-is_primary", "-updated_at")
+            .first()
+        )
+    if vehicle is None:
+        unverified_vehicle = (
+            Vehicle.objects.filter(owner=user)
+            .exclude(verification_status="verified")
+            .order_by("-is_primary", "-updated_at")
+            .first()
+        )
+        message = (
+            _vehicle_publication_block_message(unverified_vehicle.verification_status)
+            if unverified_vehicle
+            else "Add a verified vehicle before publishing a ride."
+        )
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": message}, status=400)
+        messages.error(request, message)
+        if unverified_vehicle:
+            return redirect(
+                safe_redirect_target(
+                    request, request.META.get("HTTP_REFERER"), "rides:dashboard"
+                )
+            )
+        return redirect("rides:garage")
 
     status = "paused" if seats == 0 else "active"
     mode = data.get("mode", "update_or_create")
@@ -397,9 +529,15 @@ def host_route_view(request):
             pool = RidePool.objects.filter(id=int(pool_id), host=user).first()
             if not pool:
                 return _invalid_payload_response(request)
-        elif mode == "update_latest":
-            pool = RidePool.objects.filter(host=user).exclude(status="cancelled").order_by("-created_at").first()
+        else:
+            pool = (
+                RidePool.objects.filter(host=user)
+                .exclude(status="cancelled")
+                .order_by("-created_at")
+                .first()
+            )
 
+    pool_existed = pool is not None
     if pool:
         pool.origin = origin
         pool.destination = destination
@@ -408,6 +546,9 @@ def host_route_view(request):
         pool.available_seats = seats
         pool.total_seats = max(seats, 1)
         pool.fare_per_seat = fare
+        if distance_km_val is not None:
+            pool.distance_km = Decimal(str(round(distance_km_val, 1)))
+        pool.solo_cab_fare = estimate_rapido_fares(pool.distance_km, is_ev=pool.is_ev)["solo_cab_fare"]
         pool.gender_preference = gender_pref
         pool.is_recurring = is_recurring
         pool.recurring_days = recurring_days
@@ -418,6 +559,9 @@ def host_route_view(request):
             pool.is_ev = vehicle.is_ev
         pool.save()
     else:
+        pool_is_ev = vehicle.is_ev if vehicle else False
+        pool_distance = Decimal(str(round(distance_km_val, 1))) if distance_km_val is not None else Decimal("12.4")
+        pool_est = estimate_rapido_fares(pool_distance, is_ev=pool_is_ev)
         pool = RidePool.objects.create(
             host=user,
             vehicle=vehicle,
@@ -425,23 +569,31 @@ def host_route_view(request):
             destination=destination,
             corridor_via=corridor_via,
             departure_time=dep_dt,
+            distance_km=pool_distance,
             available_seats=seats,
             total_seats=max(seats, 1),
             fare_per_seat=fare,
+            solo_cab_fare=pool_est["solo_cab_fare"],
             gender_preference=gender_pref,
-            is_ev=vehicle.is_ev if vehicle else False,
+            is_ev=pool_is_ev,
             is_recurring=is_recurring,
             recurring_days=recurring_days,
             spare_helmet_ready=spare_helmet,
             status=status,
         )
 
-    Notification.objects.create(
+    create_user_notification(
         user=user,
         category="booking",
-        title="Host ride published" if mode == "create" else "Host route updated",
+        title="Host ride published" if not pool_existed else "Host route updated",
         message=f"{origin} → {destination} via {corridor_via} ({'Paused' if seats == 0 else f'{seats} seat(s) open'})",
         link_url="/dashboard/?role=owner",
+    )
+    notify_staff_admins(
+        category="booking",
+        title="Ride pool updated" if pool_existed else "New ride hosted",
+        message=f"{user.display_name}: {origin} → {destination} (₹{fare}/seat).",
+        link_url="/admin-panel/?section=rides",
     )
 
     if _wants_json(request):
@@ -458,7 +610,8 @@ def host_route_view(request):
             }
         )
 
-    messages.success(request, f"Ride pool saved: {origin} → {destination} (₹{fare}/seat).")
+    action_verb = "updated" if pool_existed else "saved"
+    messages.success(request, f"Ride pool {action_verb}: {origin} → {destination} (₹{fare}/seat).")
     return redirect("/dashboard/?role=owner")
 
 
@@ -472,17 +625,29 @@ def manage_host_pool_view(request, pool_id):
         if action == "pause":
             pool.status = "paused"
             pool.save(update_fields=["status"])
+            notify_staff_admins(
+                category="alert",
+                title="Host paused ride",
+                message=f"{request.user.display_name} paused {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.info(request, f"Paused pool {pool.origin} → {pool.destination}.")
         elif action == "resume":
             if pool.available_seats == 0:
                 pool.available_seats = 1
             pool.status = "active"
             pool.save(update_fields=["status", "available_seats"])
+            notify_staff_admins(
+                category="booking",
+                title="Host resumed ride",
+                message=f"{request.user.display_name} resumed {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.success(request, f"Resumed pool {pool.origin} → {pool.destination}.")
         elif action == "cancel":
             pool.status = "cancelled"
             pool.save(update_fields=["status"])
-            active_bookings = RideBooking.objects.select_related("rider").filter(
+            active_bookings = RideBooking.objects.select_related("rider").select_for_update().filter(
                 pool=pool, status__in=["requested", "confirmed"]
             )
             for b in active_bookings:
@@ -490,25 +655,20 @@ def manage_host_pool_view(request, pool_id):
                 b.status = "cancelled"
                 b.save(update_fields=["status"])
                 if was_confirmed:
-                    w = _ensure_wallet(b.rider)
-                    w.balance += b.fare_amount
-                    w.save(update_fields=["balance", "updated_at"])
-                    WalletTransaction.objects.create(
-                        wallet=w,
-                        tx_type="refund",
-                        title=f"Host cancelled refund · {b.pickup_point}",
-                        subtitle=f"{timezone.localtime().strftime('%d %b')} · PIN {b.boarding_pin}",
-                        method="Wallet Refund",
-                        amount=b.fare_amount,
-                        balance_after=w.balance,
-                    )
-                Notification.objects.create(
+                    refund_confirmed_booking(b, f"Host cancelled refund · {b.pickup_point}")
+                create_user_notification(
                     user=b.rider,
                     category="alert",
                     title="Hosted ride cancelled",
                     message=f"{request.user.display_name} cancelled {pool.origin} → {pool.destination}. Any fare paid has been refunded.",
                     link_url="/commutes/",
                 )
+            notify_staff_admins(
+                category="alert",
+                title="Host cancelled ride",
+                message=f"{request.user.display_name} cancelled {pool.origin} → {pool.destination}.",
+                link_url="/admin-panel/?section=rides",
+            )
             messages.info(request, f"Cancelled pool {pool.origin} → {pool.destination}.")
     return redirect("/dashboard/?role=owner")
 
@@ -526,6 +686,20 @@ def join_pool_view(request, pool_id):
                 return JsonResponse({"ok": False, "error": "You cannot join your own hosted pool."}, status=400)
             messages.error(request, "You cannot join your own hosted pool.")
             return redirect("rides:dashboard")
+
+        if not _gender_preference_allows(pool, user):
+            message = "This ride pool is not available for your gender preference."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:explore")
+
+        if not pool.vehicle_id or pool.vehicle.verification_status != "verified":
+            message = "This ride pool's vehicle is not currently verified."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:explore")
 
         existing = RideBooking.objects.filter(
             pool=pool, rider=user, status__in=["requested", "confirmed"]
@@ -557,11 +731,27 @@ def join_pool_view(request, pool_id):
         drop = (data.get("drop_point") or pool.destination).strip()
         carries_own_helmet = str(data.get("carries_own_helmet", "")).lower() in ("true", "1", "yes", "on")
         payment_choice = (data.get("payment_source") or "auto").lower()
+        raw_tip = str(data.get("tip_amount") or "0").strip()
+        try:
+            tip_amount = int(raw_tip) if raw_tip else 0
+        except (TypeError, ValueError):
+            return _invalid_payload_response(request)
         if (
             len(pickup) > 160
             or len(drop) > 160
-            or payment_choice not in ("auto", "wallet")
+            or payment_choice not in ("auto", "wallet", "pass")
+            or tip_amount < 0
+            or tip_amount > 200
         ):
+            return _invalid_payload_response(request)
+        try:
+            pickup_lat, pickup_lng = _parse_optional_coordinate(
+                data.get("pickup_lat"), data.get("pickup_lng")
+            )
+            rider_lat, rider_lng = _parse_optional_coordinate(
+                data.get("rider_lat"), data.get("rider_lng")
+            )
+        except ValueError:
             return _invalid_payload_response(request)
         pin = f"{secrets.randbelow(9000) + 1000}"
 
@@ -571,47 +761,67 @@ def join_pool_view(request, pool_id):
         ).first()
 
         used_pass = False
+        if payment_choice == "pass" and not active_pass:
+            message = "No active Campus Pass with rides remaining. Choose Split Wallet to book."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:dashboard")
         if active_pass and payment_choice != "wallet":
+            if tip_amount > 0 and wallet.balance < tip_amount:
+                message = f"Your wallet balance is too low for the ₹{tip_amount} tip."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("wallet:wallet")
             active_pass.rides_remaining -= 1
             if active_pass.rides_remaining == 0:
                 active_pass.is_active = False
             active_pass.save(update_fields=["rides_remaining", "is_active"])
-            payment_method = "Campus Pass"
+            if tip_amount > 0:
+                wallet.balance -= tip_amount
+            payment_method = f"Campus Pass + ₹{tip_amount} tip" if tip_amount > 0 else "Campus Pass"
             used_pass = True
         else:
-            if wallet.balance < pool.fare_per_seat:
+            total_debit = pool.fare_per_seat + tip_amount
+            if wallet.balance < total_debit:
                 message = "Your wallet balance is too low to book this ride."
                 if _wants_json(request):
                     return JsonResponse({"ok": False, "error": message}, status=400)
                 messages.error(request, message)
                 return redirect("wallet:wallet")
-            wallet.balance -= pool.fare_per_seat
-            payment_method = "Wallet"
+            wallet.balance -= total_debit
+            payment_method = f"Wallet (incl. ₹{tip_amount} tip)" if tip_amount > 0 else "Wallet"
 
         wallet.total_saved_vs_cab += max(pool.solo_cab_fare - pool.fare_per_seat, 0)
         wallet.save()
 
+        rider_debit_amount = -tip_amount if used_pass else -(pool.fare_per_seat + tip_amount)
         WalletTransaction.objects.create(
             wallet=wallet,
             tx_type="ride_debit",
             title=f"Pool split · {pickup} → {drop}",
             subtitle=f"{timezone.localtime().strftime('%d %b')} · {pool.host.short_name}",
             method=payment_method,
-            amount=0 if used_pass else -pool.fare_per_seat,
+            amount=rider_debit_amount,
             balance_after=wallet.balance,
         )
 
+        host_credit = pool.fare_per_seat + tip_amount
         host_wallet, _ = WalletAccount.objects.select_for_update().get_or_create(user=pool.host)
-        host_wallet.balance += pool.fare_per_seat
-        host_wallet.host_earnings_total += pool.fare_per_seat
+        host_wallet.balance += host_credit
+        host_wallet.host_earnings_total += host_credit
         host_wallet.save()
         WalletTransaction.objects.create(
             wallet=host_wallet,
             tx_type="host_credit",
             title=f"Ride Host offset · {user.short_name}",
-            subtitle=f"{timezone.localtime().strftime('%d %b')} · {pickup}",
+            subtitle=(
+                f"{timezone.localtime().strftime('%d %b')} · {pickup}"
+                + (f" (+₹{tip_amount} tip)" if tip_amount > 0 else "")
+            ),
             method="Host payout",
-            amount=pool.fare_per_seat,
+            amount=host_credit,
             balance_after=host_wallet.balance,
         )
 
@@ -620,29 +830,44 @@ def join_pool_view(request, pool_id):
             rider=user,
             pickup_point=pickup,
             drop_point=drop,
+            pickup_lat=pickup_lat,
+            pickup_lng=pickup_lng,
+            rider_lat=rider_lat,
+            rider_lng=rider_lng,
+            rider_location_updated_at=timezone.now() if rider_lat is not None else None,
             boarding_pin=pin,
             carries_own_helmet=carries_own_helmet,
             status="confirmed",
             fare_amount=pool.fare_per_seat,
+            tip_amount=tip_amount,
             co2_saved_kg=Decimal(str(pool.co2_estimate_kg)),
+            campus_pass=active_pass if used_pass else None,
+            host_payout_settled=True,
         )
 
         pool.available_seats -= 1
         pool.save(update_fields=["available_seats"])
 
-        Notification.objects.create(
+        tip_note = f" + ₹{tip_amount} tip" if tip_amount > 0 else ""
+        create_user_notification(
             user=user,
             category="booking",
             title=f"Boarding PIN {pin} confirmed",
-            message=f"{pool.host.display_name} ({pool.vehicle.make_model if pool.vehicle else 'Bike'}) · {pickup} → {drop}.",
+            message=f"{pool.host.display_name} ({pool.vehicle.make_model if pool.vehicle else 'Bike'}) · {pickup} → {drop}{tip_note}.",
             link_url="/commutes/",
         )
-        Notification.objects.create(
+        create_user_notification(
             user=pool.host,
             category="booking",
-            title=f"New pillion joined · PIN {pin}",
-            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{pool.fare_per_seat}.",
+            title="New pillion joined",
+            message=f"{user.display_name} booked your pool ({pickup} → {drop}) · +₹{host_credit}{tip_note}. Ask the rider for their 4-digit boarding PIN at pickup.",
             link_url="/dashboard/?role=owner",
+        )
+        notify_staff_admins(
+            category="booking",
+            title="New ride booking",
+            message=f"{user.display_name} joined {pool.host.display_name}: {pickup} → {drop}.",
+            link_url="/admin-panel/?section=rides",
         )
 
     if _wants_json(request):
@@ -674,10 +899,16 @@ def respond_pillion_request(request, booking_id):
         return JsonResponse({"ok": False, "error": "Invalid decision."}, status=400)
 
     with transaction.atomic():
+        booking_ref = get_object_or_404(
+            RideBooking.objects.only("id", "pool_id"), id=booking_id
+        )
+        pool = get_object_or_404(
+            RidePool.objects.select_for_update(), id=booking_ref.pool_id, host=request.user
+        )
         booking = get_object_or_404(
-            RideBooking.objects.select_related("pool", "rider").select_for_update(),
+            RideBooking.objects.select_related("rider").select_for_update(),
             id=booking_id,
-            pool__host=request.user,
+            pool=pool,
         )
         if booking.status != "requested":
             if _wants_json(request):
@@ -685,17 +916,74 @@ def respond_pillion_request(request, booking_id):
             return redirect("/dashboard/?role=owner")
 
         if decision == "accept":
+            if pool.status != "active" or pool.available_seats < 1:
+                message = "This pool has no remaining seats."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("/dashboard/?role=owner")
+
+            if not _gender_preference_allows(pool, booking.rider):
+                message = "This rider does not meet the pool's gender preference."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("/dashboard/?role=owner")
+            if not pool.vehicle_id or pool.vehicle.verification_status != "verified":
+                message = "This ride pool's vehicle is not currently verified."
+                if _wants_json(request):
+                    return JsonResponse({"ok": False, "error": message}, status=400)
+                messages.error(request, message)
+                return redirect("/dashboard/?role=owner")
+
+            rider_wallet, _ = WalletAccount.objects.select_for_update().get_or_create(
+                user=booking.rider
+            )
+            active_pass = (
+                CampusPass.objects.select_for_update()
+                .filter(user=booking.rider, is_active=True, rides_remaining__gt=0)
+                .first()
+            )
+            if active_pass:
+                active_pass.rides_remaining -= 1
+                if active_pass.rides_remaining == 0:
+                    active_pass.is_active = False
+                active_pass.save(update_fields=["rides_remaining", "is_active"])
+                booking.campus_pass = active_pass
+                payment_method = "Campus Pass"
+            else:
+                if rider_wallet.balance < booking.fare_amount:
+                    message = "The rider's wallet balance is too low to confirm this ride."
+                    if _wants_json(request):
+                        return JsonResponse({"ok": False, "error": message}, status=400)
+                    messages.error(request, message)
+                    return redirect("/dashboard/?role=owner")
+                rider_wallet.balance -= booking.fare_amount
+                rider_wallet.save(update_fields=["balance", "updated_at"])
+                booking.campus_pass = None
+                payment_method = "Wallet"
+            WalletTransaction.objects.create(
+                wallet=rider_wallet,
+                tx_type="ride_debit",
+                title=f"Pool split · {booking.pickup_point} → {booking.drop_point}",
+                subtitle=f"{timezone.localtime().strftime('%d %b')} · {pool.host.short_name}",
+                method=payment_method,
+                amount=0 if active_pass else -booking.fare_amount,
+                balance_after=rider_wallet.balance,
+            )
+
             booking.status = "confirmed"
-            booking.save(update_fields=["status"])
+            booking.host_payout_settled = True
+            booking.save(update_fields=["status", "campus_pass", "host_payout_settled"])
+            pool.available_seats -= 1
+            pool.save(update_fields=["available_seats"])
 
-            if booking.pool.available_seats > 0:
-                booking.pool.available_seats -= 1
-                booking.pool.save(update_fields=["available_seats"])
-
-            host_wallet = _ensure_wallet(request.user)
+            host_wallet, _ = WalletAccount.objects.select_for_update().get_or_create(
+                user=request.user
+            )
             host_wallet.balance += booking.fare_amount
             host_wallet.host_earnings_total += booking.fare_amount
-            host_wallet.save()
+            host_wallet.save(update_fields=["balance", "host_earnings_total", "updated_at"])
             WalletTransaction.objects.create(
                 wallet=host_wallet,
                 tx_type="host_credit",
@@ -705,18 +993,18 @@ def respond_pillion_request(request, booking_id):
                 amount=booking.fare_amount,
                 balance_after=host_wallet.balance,
             )
-            Notification.objects.create(
+            create_user_notification(
                 user=booking.rider,
                 category="booking",
                 title=f"Pillion accepted · PIN {booking.boarding_pin}",
                 message=f"{request.user.display_name} accepted your pickup at {booking.pickup_point}.",
                 link_url="/commutes/",
             )
-            msg = f"Pillion confirmed · PIN {booking.boarding_pin}"
+            msg = "Pillion confirmed. Ask the rider for their 4-digit PIN to start the ride."
         else:
             booking.status = "declined"
             booking.save(update_fields=["status"])
-            Notification.objects.create(
+            create_user_notification(
                 user=booking.rider,
                 category="alert",
                 title="Pillion request declined",
@@ -726,9 +1014,7 @@ def respond_pillion_request(request, booking_id):
             msg = "Request declined."
 
     if _wants_json(request):
-        return JsonResponse(
-            {"ok": True, "decision": decision, "pin": booking.boarding_pin, "message": msg}
-        )
+        return JsonResponse({"ok": True, "decision": decision, "message": msg})
     messages.success(request, msg)
     return redirect("/dashboard/?role=owner")
 
@@ -746,9 +1032,9 @@ def commutes_view(request):
     scheduled_bookings = [b for b in confirmed_as_rider if active_booking is None or b.id != active_booking.id]
 
     hosted_upcoming = list(
-        RideBooking.objects.select_related("pool", "rider")
-        .filter(pool__host=user, status__in=["requested", "confirmed"])
-        .order_by("-booked_at")
+        RideBooking.objects.select_related("pool", "pool__vehicle", "rider")
+        .filter(pool__host=user, status="confirmed")
+        .order_by("pool__departure_time")
     )
 
     history_bookings = list(
@@ -765,16 +1051,140 @@ def commutes_view(request):
         b.user_has_reviewed = b.id in reviewed_booking_ids
         b.is_host_view = b.pool.host_id == user.id
 
-    return render(
+    return _render_map_page(
         request,
         "rides/commutes.html",
         {
             "active_nav": "trips",
             "active_booking": active_booking,
+            "has_started_active_booking": bool(active_booking and active_booking.started_at),
             "scheduled_bookings": scheduled_bookings,
             "hosted_upcoming": hosted_upcoming,
             "history_bookings": history_bookings,
+            "mapbox_public_token": settings.MAPBOX_PUBLIC_TOKEN,
         },
+    )
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def booking_rider_location_view(request, booking_id):
+    """Fetch rider location/distance for host or let rider push live device GPS."""
+    booking = get_object_or_404(
+        RideBooking.objects.select_related("pool", "pool__host", "rider"),
+        Q(pool__host=request.user) | Q(rider=request.user),
+        id=booking_id,
+    )
+
+    if request.method == "POST":
+        if booking.rider_id != request.user.id:
+            message = "Only the booking rider can update their live location."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=403)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        if booking.status not in ("requested", "confirmed"):
+            message = "Live location can only be updated for an active or pending booking."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        try:
+            data = _parse_payload(request)
+            lat, lng = _parse_optional_coordinate(
+                data.get("rider_lat") or data.get("lat"),
+                data.get("rider_lng") or data.get("lng"),
+            )
+        except ValueError:
+            return _invalid_payload_response(request)
+        if lat is None or lng is None:
+            return _invalid_payload_response(request)
+
+        booking.rider_lat = lat
+        booking.rider_lng = lng
+        booking.rider_location_updated_at = timezone.now()
+        booking.save(update_fields=["rider_lat", "rider_lng", "rider_location_updated_at"])
+        message = "Live location shared with your ride host."
+        if _wants_json(request):
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "booking_id": booking.id,
+                    "rider_lat": lat,
+                    "rider_lng": lng,
+                    "updated_at": booking.rider_location_updated_at.isoformat(),
+                    "message": message,
+                }
+            )
+        messages.success(request, message)
+        return redirect("rides:commutes")
+
+    try:
+        host_lat, host_lng = _parse_optional_coordinate(
+            request.GET.get("host_lat"), request.GET.get("host_lng")
+        )
+        viewer_rider_lat, viewer_rider_lng = _parse_optional_coordinate(
+            request.GET.get("rider_lat"), request.GET.get("rider_lng")
+        )
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid host coordinates."}, status=400)
+
+    is_host = request.user.id == booking.pool.host_id
+    is_rider = request.user.id == booking.rider_id
+
+    # Persist the caller's own fresh device GPS automatically so both sides see real-time positions
+    if is_host and host_lat is not None and host_lng is not None:
+        booking.host_lat = host_lat
+        booking.host_lng = host_lng
+        booking.host_location_updated_at = timezone.now()
+        booking.save(update_fields=["host_lat", "host_lng", "host_location_updated_at"])
+    elif is_rider and viewer_rider_lat is not None and viewer_rider_lng is not None:
+        booking.rider_lat = viewer_rider_lat
+        booking.rider_lng = viewer_rider_lng
+        booking.rider_location_updated_at = timezone.now()
+        booking.save(update_fields=["rider_lat", "rider_lng", "rider_location_updated_at"])
+
+    rider_lat, rider_lng, source = booking.best_rider_coordinates()
+    effective_host_lat = booking.host_lat if host_lat is None else host_lat
+    effective_host_lng = booking.host_lng if host_lng is None else host_lng
+    distance_meters = (
+        _haversine_meters(effective_host_lat, effective_host_lng, rider_lat, rider_lng)
+        if effective_host_lat is not None
+        and effective_host_lng is not None
+        and rider_lat is not None
+        and rider_lng is not None
+        else None
+    )
+    return JsonResponse(
+        {
+            "ok": True,
+            "booking_id": booking.id,
+            "viewer_role": "host" if is_host else "rider",
+            "host_name": booking.pool.host.display_name,
+            "rider_name": booking.rider.display_name,
+            "pickup_point": booking.pickup_point,
+            "drop_point": booking.drop_point,
+            "status": booking.status,
+            "started": bool(booking.started_at),
+            "rider_lat": rider_lat,
+            "rider_lng": rider_lng,
+            "host_lat": booking.host_lat,
+            "host_lng": booking.host_lng,
+            "host_updated_at": (
+                booking.host_location_updated_at.isoformat()
+                if booking.host_location_updated_at
+                else None
+            ),
+            "location_source": source,
+            "updated_at": (
+                booking.rider_location_updated_at.isoformat()
+                if booking.rider_location_updated_at
+                else None
+            ),
+            "distance_meters": distance_meters,
+            "distance_label": _format_distance_away(distance_meters),
+        }
     )
 
 
@@ -783,39 +1193,111 @@ def commutes_view(request):
 def cancel_booking_view(request, booking_id):
     """Cancel an active or scheduled ride booking and restore the seat."""
     with transaction.atomic():
+        booking_ref = get_object_or_404(
+            RideBooking.objects.only("id", "pool_id"),
+            id=booking_id,
+            rider=request.user,
+        )
+        pool = get_object_or_404(
+            RidePool.objects.select_for_update(), id=booking_ref.pool_id
+        )
         booking = get_object_or_404(
             RideBooking.objects.select_related("pool", "pool__host").select_for_update(),
             id=booking_id,
+            pool=pool,
             rider=request.user,
         )
         if booking.status in ("confirmed", "requested"):
             was_confirmed = booking.status == "confirmed"
             booking.status = "cancelled"
             booking.save(update_fields=["status"])
-            booking.pool.available_seats += 1
-            booking.pool.save(update_fields=["available_seats"])
 
             if was_confirmed:
-                wallet = _ensure_wallet(request.user)
-                wallet.balance += booking.fare_amount
-                wallet.save()
-                WalletTransaction.objects.create(
-                    wallet=wallet,
-                    tx_type="refund",
-                    title=f"Ride cancelled refund · {booking.pickup_point}",
-                    subtitle=f"{timezone.localtime().strftime('%d %b')} · PIN {booking.boarding_pin}",
-                    method="Wallet Refund",
-                    amount=booking.fare_amount,
-                    balance_after=wallet.balance,
-                )
-            Notification.objects.create(
-                user=booking.pool.host,
+                booking.pool.available_seats += 1
+                booking.pool.save(update_fields=["available_seats"])
+                refund_confirmed_booking(booking, f"Ride cancelled refund · {booking.pickup_point}")
+            create_user_notification(
+                user=pool.host,
                 category="alert",
                 title="Rider cancelled booking",
                 message=f"{request.user.display_name} cancelled boarding PIN {booking.boarding_pin}. Seat reopened.",
                 link_url="/dashboard/?role=owner",
             )
-    messages.info(request, "Ride cancelled and seat reopened. Split fare refunded to wallet.")
+            notify_staff_admins(
+                category="alert",
+                title="Rider cancelled booking",
+                message=(
+                    f"{request.user.display_name} cancelled on "
+                    f"{pool.origin} → {pool.destination}. Seat reopened."
+                ),
+                link_url="/admin-panel/?section=rides",
+                exclude_user_id=pool.host_id,
+            )
+    messages.info(request, "Ride cancelled. Any paid fare has been returned.")
+    return redirect("rides:commutes")
+
+
+@login_required
+@require_POST
+def start_booking_view(request, booking_id):
+    """Verify the rider's boarding PIN and start their confirmed ride."""
+    try:
+        data = _parse_payload(request)
+    except ValueError:
+        return _invalid_payload_response(request)
+    pin = (data.get("boarding_pin") or "").strip()
+    if len(pin) != 4 or not pin.isascii() or not pin.isdecimal():
+        message = "Enter the 4-digit PIN provided by the rider."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": message}, status=400)
+        messages.error(request, message)
+        return redirect("rides:commutes")
+
+    with transaction.atomic():
+        booking_ref = get_object_or_404(
+            RideBooking.objects.only("id", "pool_id"), id=booking_id
+        )
+        pool = get_object_or_404(
+            RidePool.objects.select_for_update(), id=booking_ref.pool_id, host=request.user
+        )
+        booking = get_object_or_404(
+            RideBooking.objects.select_for_update().select_related("rider"),
+            id=booking_id,
+            pool=pool,
+        )
+        if booking.status != "confirmed":
+            message = "Only a confirmed ride can be started."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+        if booking.started_at:
+            message = "This ride has already been started."
+            if _wants_json(request):
+                return JsonResponse({"ok": True, "message": message})
+            messages.info(request, message)
+            return redirect("rides:commutes")
+        if not secrets.compare_digest(pin, booking.boarding_pin):
+            message = "That PIN does not match. Ask the rider to confirm their 4-digit boarding PIN."
+            if _wants_json(request):
+                return JsonResponse({"ok": False, "error": message}, status=400)
+            messages.error(request, message)
+            return redirect("rides:commutes")
+
+        booking.started_at = timezone.now()
+        booking.save(update_fields=["started_at"])
+        create_user_notification(
+            user=booking.rider,
+            category="booking",
+            title="Ride started",
+            message=f"{pool.host.display_name} verified your boarding PIN. Your ride is now in progress.",
+            link_url="/commutes/",
+        )
+
+    message = "PIN verified. Ride started."
+    if _wants_json(request):
+        return JsonResponse({"ok": True, "message": message})
+    messages.success(request, message)
     return redirect("rides:commutes")
 
 
@@ -824,34 +1306,47 @@ def cancel_booking_view(request, booking_id):
 def complete_booking_view(request, booking_id):
     """Complete an active ride, update green streak & CO2 stats."""
     with transaction.atomic():
+        booking_ref = get_object_or_404(
+            RideBooking.objects.only("id", "pool_id"), id=booking_id
+        )
+        pool = get_object_or_404(
+            RidePool.objects.select_for_update(), id=booking_ref.pool_id
+        )
         booking = get_object_or_404(
             RideBooking.objects.select_related("pool", "pool__host", "rider").select_for_update(),
             id=booking_id,
+            pool=pool,
         )
         if booking.rider_id != request.user.id and booking.pool.host_id != request.user.id:
             messages.error(request, "Not authorized to complete this booking.")
             return redirect("rides:commutes")
 
-        if booking.status == "confirmed":
-            booking.status = "completed"
-            booking.completed_at = timezone.now()
-            booking.save(update_fields=["status", "completed_at"])
+        if booking.status != "confirmed":
+            messages.error(request, "Only a confirmed ride can be completed.")
+            return redirect("rides:commutes")
+        if not booking.started_at:
+            messages.error(request, "The host must verify the rider's 4-digit PIN before the ride can be completed.")
+            return redirect("rides:commutes")
 
-            for participant in (booking.rider, booking.pool.host):
-                participant.total_pools += 1
-                participant.green_streak_days += 1
-                participant.co2_saved_kg += booking.co2_saved_kg
-                participant.save(
-                    update_fields=["total_pools", "green_streak_days", "co2_saved_kg"]
-                )
+        booking.status = "completed"
+        booking.completed_at = timezone.now()
+        booking.save(update_fields=["status", "completed_at"])
 
-            Notification.objects.create(
-                user=booking.rider,
-                category="booking",
-                title="Ride completed! Rate your host",
-                message=f"You saved {booking.co2_saved_kg} kg CO2 on {booking.pickup_point} → {booking.drop_point}.",
-                link_url="/commutes/",
+        for participant in (booking.rider, booking.pool.host):
+            participant.total_pools += 1
+            participant.green_streak_days += 1
+            participant.co2_saved_kg += booking.co2_saved_kg
+            participant.save(
+                update_fields=["total_pools", "green_streak_days", "co2_saved_kg"]
             )
+
+        create_user_notification(
+            user=booking.rider,
+            category="booking",
+            title="Ride completed! Rate your host",
+            message=f"You saved {booking.co2_saved_kg} kg CO2 on {booking.pickup_point} → {booking.drop_point}.",
+            link_url="/commutes/",
+        )
 
     messages.success(request, "Ride marked completed! CO2 savings and green streak updated.")
     return redirect("rides:commutes")
@@ -867,6 +1362,9 @@ def submit_feedback_view(request, booking_id):
     )
     if booking.rider_id != request.user.id and booking.pool.host_id != request.user.id:
         messages.error(request, "You can only rate rides you participated in.")
+        return redirect("rides:commutes")
+    if booking.status != "completed":
+        messages.error(request, "You can only rate a completed ride.")
         return redirect("rides:commutes")
 
     reviewee = booking.pool.host if booking.rider_id == request.user.id else booking.rider
@@ -893,7 +1391,7 @@ def submit_feedback_view(request, booking_id):
         reviewee.rating_avg = Decimal(str(round(avg, 2)))
         reviewee.save(update_fields=["rating_avg"])
 
-    Notification.objects.create(
+    create_user_notification(
         user=reviewee,
         category="alert",
         title=f"New {rating}★ ride review",
@@ -930,6 +1428,16 @@ def garage_view(request):
             if target_vehicle is None:
                 Vehicle.objects.filter(owner=user).update(is_primary=False)
                 target_vehicle = Vehicle(owner=user, is_primary=True)
+            is_new_vehicle = target_vehicle._state.adding
+            vehicle_details_changed = not is_new_vehicle and (
+                target_vehicle.make_model != make_model
+                or target_vehicle.vehicle_type != vehicle_type
+                or target_vehicle.plate_number != plate_number
+                or target_vehicle.license_number != license_number
+                or bool(request.FILES.get("vehicle_photo"))
+                or bool(request.FILES.get("license_photo"))
+                or bool(request.FILES.get("rc_document"))
+            )
 
             target_vehicle.make_model = make_model
             target_vehicle.vehicle_type = vehicle_type
@@ -944,7 +1452,9 @@ def garage_view(request):
                 target_vehicle.license_photo = request.FILES["license_photo"]
             if request.FILES.get("rc_document"):
                 target_vehicle.rc_document = request.FILES["rc_document"]
-            target_vehicle.verification_status = "pending" if action == "add_vehicle" else "verified"
+            if action == "add_vehicle" or is_new_vehicle or vehicle_details_changed:
+                target_vehicle.verification_status = "pending"
+                target_vehicle.rejection_reason = ""
             target_vehicle.save()
 
             if target_vehicle.is_primary:
@@ -954,7 +1464,7 @@ def garage_view(request):
                     spare_helmet_ready=target_vehicle.spare_helmet_verified,
                 )
 
-            Notification.objects.create(
+            create_user_notification(
                 user=user,
                 category="verification",
                 title="New vehicle submitted" if action == "add_vehicle" else "Vehicle & license updated",

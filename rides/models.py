@@ -2,6 +2,7 @@ from decimal import Decimal
 import re
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 
 
 class Vehicle(models.Model):
@@ -36,6 +37,7 @@ class Vehicle(models.Model):
     spare_helmet_verified = models.BooleanField(default=True)
     hairnet_stocked = models.BooleanField(default=True)
     verification_status = models.CharField(max_length=20, choices=VERIFICATION_CHOICES, default="pending")
+    rejection_reason = models.TextField(blank=True, default="")
     is_primary = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -98,6 +100,14 @@ class RidePool(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [models.Index(fields=("status", "departure_time"))]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(total_seats__gte=1)
+                & Q(available_seats__lte=F("total_seats")),
+                name="ridepool_seats_within_capacity",
+            )
+        ]
 
     @property
     def co2_estimate_kg(self):
@@ -166,24 +176,88 @@ class RideBooking(models.Model):
     )
     pickup_point = models.CharField(max_length=160)
     drop_point = models.CharField(max_length=160)
+    pickup_lat = models.FloatField(null=True, blank=True)
+    pickup_lng = models.FloatField(null=True, blank=True)
+    rider_lat = models.FloatField(null=True, blank=True)
+    rider_lng = models.FloatField(null=True, blank=True)
+    rider_location_updated_at = models.DateTimeField(null=True, blank=True)
+    host_lat = models.FloatField(null=True, blank=True)
+    host_lng = models.FloatField(null=True, blank=True)
+    host_location_updated_at = models.DateTimeField(null=True, blank=True)
     detour_meters = models.PositiveIntegerField(default=150)
     boarding_pin = models.CharField(max_length=4)
     carries_own_helmet = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="confirmed")
     fare_amount = models.PositiveIntegerField()
+    tip_amount = models.PositiveIntegerField(default=0)
     co2_saved_kg = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.85"))
     booked_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    campus_pass = models.ForeignKey(
+        "wallet.CampusPass",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="ride_bookings",
+    )
+    host_payout_settled = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-booked_at"]
+        indexes = [
+            models.Index(fields=("pool", "status")),
+            models.Index(fields=("rider", "status")),
+        ]
 
     @property
     def savings_vs_cab(self):
         return max(self.pool.solo_cab_fare - self.fare_amount, 0)
 
+    def best_rider_coordinates(self):
+        """Return (lat, lng, source) preferring live rider GPS over pickup coordinates."""
+        if self.rider_lat is not None and self.rider_lng is not None:
+            return self.rider_lat, self.rider_lng, "live_gps"
+        if self.pickup_lat is not None and self.pickup_lng is not None:
+            return self.pickup_lat, self.pickup_lng, "pickup_point"
+        return None, None, "unavailable"
+
     def __str__(self):
         return f"PIN {self.boarding_pin} · {self.rider.short_name} ({self.status})"
+
+
+class RideReminder(models.Model):
+    """Idempotency marker linking a scheduled ride reminder to its notification."""
+
+    booking = models.ForeignKey(
+        RideBooking,
+        on_delete=models.CASCADE,
+        related_name="reminders",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="ride_reminders",
+    )
+    notification = models.OneToOneField(
+        "notifications.Notification",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="ride_reminder",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("booking", "recipient"),
+                name="unique_ride_reminder_per_participant",
+            )
+        ]
+
+    def __str__(self):
+        return f"Ride reminder for {self.recipient.short_name}"
 
 
 class RideFeedback(models.Model):
@@ -208,6 +282,12 @@ class RideFeedback(models.Model):
     class Meta:
         ordering = ["-created_at"]
         unique_together = ("booking", "reviewer")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rating__gte=1) & Q(rating__lte=5),
+                name="ridefeedback_rating_between_1_and_5",
+            )
+        ]
 
     def __str__(self):
         return f"{self.rating}★ for {self.reviewee.short_name} by {self.reviewer.short_name}"

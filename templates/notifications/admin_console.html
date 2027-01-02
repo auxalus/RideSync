@@ -3,15 +3,15 @@
 {% block title %}RideSync Admin — {{ active_section|title }}{% endblock %}
 
 {% block page_heading %}
-  {% if active_section == 'students' %}Student Verification
+  {% if active_section == 'users' %}Current Users
+  {% elif active_section == 'students' %}Student Verification
   {% elif active_section == 'vehicles' %}Vehicle Verification
   {% elif active_section == 'rides' %}Ride Management
   {% elif active_section == 'complaints' %}Complaints &amp; Transactions
-  {% elif active_section == 'email' %}Email OTP Settings
   {% else %}Admin Overview{% endif %}
 {% endblock %}
 
-{% block page_subheading %}{% if active_section == 'email' %}Configure Gmail SMTP delivery for account OTPs{% else %}IMCC Pune Campus Moderation · 5 Management Sections{% endif %}{% endblock %}
+{% block page_subheading %}IMCC Pune Campus Moderation · 6 Management Sections{% endblock %}
 
 {% block header_actions %}
 {% if active_section == 'students' or active_section == 'vehicles' or active_section == 'complaints' %}
@@ -109,17 +109,171 @@
 </div>
 {% endif %}
 
+<!-- ==================== 1B. CURRENT USERS SECTION ==================== -->
+{% if active_section == 'users' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="users">
+      <label for="admin-user-search" class="sr-only">Search current users</label>
+      <input id="admin-user-search" name="user_q" type="search" value="{{ user_query }}" placeholder="Search name, @username, email, phone, campus, SOS, or #user ID..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-user-filter" class="sr-only">Filter current users</label>
+      <select id="admin-user-filter" name="user_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if user_filter == 'all' %}selected{% endif %}>Filter: All users</option>
+        <option value="active" {% if user_filter == 'active' %}selected{% endif %}>Active</option>
+        <option value="suspended" {% if user_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+        <option value="verified" {% if user_filter == 'verified' %}selected{% endif %}>Verified student</option>
+        <option value="pending" {% if user_filter == 'pending' %}selected{% endif %}>Pending verification</option>
+        <option value="rejected" {% if user_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+        <option value="email_verified" {% if user_filter == 'email_verified' %}selected{% endif %}>Email verified</option>
+        <option value="mobile_verified" {% if user_filter == 'mobile_verified' %}selected{% endif %}>Mobile verified</option>
+      </select>
+      <label for="admin-user-sort" class="sr-only">Sort current users</label>
+      <select id="admin-user-sort" name="user_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if user_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if user_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="name_asc" {% if user_sort == 'name_asc' %}selected{% endif %}>Name A–Z</option>
+        <option value="name_desc" {% if user_sort == 'name_desc' %}selected{% endif %}>Name Z–A</option>
+        <option value="rating_desc" {% if user_sort == 'rating_desc' %}selected{% endif %}>Highest rating</option>
+        <option value="pools_desc" {% if user_sort == 'pools_desc' %}selected{% endif %}>Most pools</option>
+        <option value="co2_desc" {% if user_sort == 'co2_desc' %}selected{% endif %}>Most CO2 saved</option>
+        <option value="wallet_desc" {% if user_sort == 'wallet_desc' %}selected{% endif %}>Highest wallet</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if user_query or user_filter != 'all' or user_sort != 'newest' %}
+      <a href="?section=users" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
+  <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
+    <h2 class="font-title text-title-lg text-light-on-surface">Registered Student Directory</h2>
+    <span class="font-label text-label-sm text-light-on-surface-variant tabular-nums">{{ users_list|length }} user{{ users_list|length|pluralize }}</span>
+  </div>
+  <table class="w-full text-left border-collapse">
+    <caption class="sr-only">All current RideSync student users and account information</caption>
+    <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+      <tr>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">User &amp; Contact</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Campus &amp; Profile</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Verification</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant">Activity &amp; Wallet</th>
+        <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-light-outline-variant font-body text-body-sm text-light-on-surface">
+      {% for u in users_list %}
+      <tr data-user-row-id="{{ u.id }}">
+        <td class="px-5 py-3.5">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full bg-navy-road text-amber flex items-center justify-center font-headline text-label-md shrink-0">{{ u.initials }}</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface">{{ u.display_name }} <span class="font-mono text-light-on-surface-variant">#{{ u.id }}</span></p>
+              <p class="text-light-on-surface-variant truncate">@{{ u.username }} · {{ u.email }}</p>
+              <p class="text-light-on-surface-variant font-mono">{{ u.phone|default:"No phone" }}</p>
+            </div>
+          </div>
+        </td>
+        <td class="px-5 py-3.5">
+          <p class="font-label text-light-on-surface">{{ u.campus }}</p>
+          <p class="text-light-on-surface-variant">ID: <span class="font-mono">{{ u.student_id_number|default:"—" }}</span> · {{ u.get_gender_display }}</p>
+          <p class="text-light-on-surface-variant">Role: {{ u.get_preferred_role_display }} · Joined {{ u.date_joined|date:"d M Y" }}</p>
+        </td>
+        <td class="px-5 py-3.5">
+          <div class="flex flex-wrap gap-1 mb-1">
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if u.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% elif u.verification_status == 'rejected' %}bg-light-error-container text-light-on-error-container{% else %}bg-amber/30 text-light-tertiary{% endif %}">
+              {{ u.get_verification_status_display }}
+            </span>
+            {% if not u.is_active %}
+            <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error text-light-on-error">Suspended</span>
+            {% endif %}
+          </div>
+          <p class="text-light-on-surface-variant">
+            Email: {% if u.college_email_verified %}✓{% else %}✗{% endif %} · Mobile: {% if u.mobile_verified %}✓{% else %}✗{% endif %}
+          </p>
+        </td>
+        <td class="px-5 py-3.5 tabular-nums">
+          <p class="font-mono text-light-on-surface">₹{{ u.wallet_balance_display }} · {{ u.rating_avg }} ★</p>
+          <p class="text-light-on-surface-variant">{{ u.total_pools }} pools · {{ u.green_streak_days }}d streak · {{ u.co2_saved_kg }} kg CO2</p>
+          <p class="text-light-on-surface-variant">{{ u.vehicles_count }} vehicle{{ u.vehicles_count|pluralize }}</p>
+        </td>
+        <td class="px-5 py-3.5 text-right">
+          <div class="inline-flex items-center gap-1.5">
+            <button type="button"
+              data-u-id="#{{ u.id }}"
+              data-u-name="{{ u.display_name }}"
+              data-u-username="@{{ u.username }}"
+              data-u-email="{{ u.email }}"
+              data-u-phone="{{ u.phone|default:'Not set' }}"
+              data-u-gender="{{ u.get_gender_display }}"
+              data-u-campus="{{ u.campus }}"
+              data-u-sid="{{ u.student_id_number|default:'Not set' }}"
+              data-u-role="{{ u.get_preferred_role_display }}"
+              data-u-status="{{ u.get_verification_status_display }}"
+              data-u-active="{% if u.is_active %}Active{% else %}Suspended{% endif %}"
+              data-u-email-otp="{% if u.college_email_verified %}Verified{% else %}Not verified{% endif %}"
+              data-u-mobile-otp="{% if u.mobile_verified %}Verified{% else %}Not verified{% endif %}"
+              data-u-joined="{{ u.date_joined|date:'d M Y, g:i A' }}"
+              data-u-login="{{ u.last_login|date:'d M Y, g:i A'|default:'Never' }}"
+              data-u-rating="{{ u.rating_avg }} ★"
+              data-u-pools="{{ u.total_pools }}"
+              data-u-streak="{{ u.green_streak_days }} day(s)"
+              data-u-co2="{{ u.co2_saved_kg }} kg"
+              data-u-wallet="₹{{ u.wallet_balance_display }}"
+              data-u-vehicles="{{ u.vehicles_summary }}"
+              data-u-sos="{{ u.sos_contact_name }} ({{ u.sos_contact_phone }})"
+              class="open-user-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+              All Info
+            </button>
+            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_suspend">
+              <input type="hidden" name="student_id" value="{{ u.id }}">
+              <input type="hidden" name="section" value="users">
+              <button type="submit" class="px-2.5 py-1 rounded-md border border-light-outline-variant font-label text-label-sm {% if u.is_active %}text-light-error{% else %}text-park-green{% endif %}">
+                {% if u.is_active %}Suspend{% else %}Restore{% endif %}
+              </button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="px-5 py-8 text-center text-light-on-surface-variant">No users match this search or filter.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <!-- ==================== 2. STUDENT VERIFICATION SECTION ==================== -->
 {% if active_section == 'students' %}
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
   <search>
-    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-3">
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
       <input type="hidden" name="section" value="students">
       <input type="hidden" name="tab" value="{{ active_tab }}">
       <label for="admin-student-search" class="sr-only">Search students</label>
-      <input id="admin-student-search" name="q" type="search" value="{{ student_query }}" placeholder="Search by name, college email, campus, or student ID..." class="flex-1 min-w-[220px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-md">Search</button>
-      {% if student_query %}
+      <input id="admin-student-search" name="q" type="search" value="{{ student_query }}" placeholder="Search by name, email, campus, ID, or #user ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-student-filter" class="sr-only">Filter students</label>
+      <select id="admin-student-filter" name="student_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if student_filter == 'all' %}selected{% endif %}>Filter: All</option>
+        <option value="email_verified" {% if student_filter == 'email_verified' %}selected{% endif %}>Email verified</option>
+        <option value="mobile_verified" {% if student_filter == 'mobile_verified' %}selected{% endif %}>Mobile verified</option>
+        <option value="suspended" {% if student_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+      </select>
+      <label for="admin-student-sort" class="sr-only">Sort students</label>
+      <select id="admin-student-sort" name="student_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if student_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if student_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="name_asc" {% if student_sort == 'name_asc' %}selected{% endif %}>Name A–Z</option>
+        <option value="name_desc" {% if student_sort == 'name_desc' %}selected{% endif %}>Name Z–A</option>
+        <option value="rating_desc" {% if student_sort == 'rating_desc' %}selected{% endif %}>Highest rating</option>
+        <option value="co2_desc" {% if student_sort == 'co2_desc' %}selected{% endif %}>Most CO2 saved</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if student_query or student_filter != 'all' or student_sort != 'newest' %}
       <a href="?section=students&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
       {% endif %}
     </form>
@@ -165,15 +319,36 @@
             <span class="px-2.5 py-1 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary">{{ s.get_verification_status_display }}</span>
           </td>
           <td class="px-5 py-3.5 text-right">
-            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="verify_student">
-              <input type="hidden" name="student_id" value="{{ s.id }}">
-              <input type="hidden" name="section" value="students">
-              <input type="hidden" name="tab" value="pending">
-              <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
-              <button type="submit" name="decision" value="rejected" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
-            </form>
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button"
+                data-sid-name="{{ s.display_name }}"
+                data-sid-email="{{ s.email }}"
+                data-sid-campus="{{ s.campus }}"
+                data-sid-number="{{ s.student_id_number|default:'Not provided' }}"
+                data-sid-submitted="{{ s.verification_submitted_at|date:'d M Y, g:i A'|default:'Not submitted yet' }}"
+                data-sid-front="{% if s.student_id_front %}{{ s.student_id_front.url }}{% endif %}"
+                data-sid-back="{% if s.student_id_back %}{{ s.student_id_back.url }}{% endif %}"
+                data-sid-reason="{{ s.verification_rejection_reason }}"
+                class="open-student-id-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                Review ID
+              </button>
+              <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1.5">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify_student">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="pending">
+                <button type="submit" name="decision" value="verified" class="px-3 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Verify</button>
+              </form>
+              <button type="button"
+                data-rs-id="{{ s.id }}"
+                data-rs-name="{{ s.display_name }}"
+                data-rs-tab="pending"
+                data-rs-title="Reject Student Verification"
+                class="open-reject-student-btn px-3 py-1 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">
+                Reject
+              </button>
+            </div>
           </td>
         </tr>
         {% empty %}
@@ -190,6 +365,9 @@
           <td class="px-5 py-3.5">
             <p class="font-label text-label-md">{{ s.display_name }}</p>
             <p class="font-body text-body-sm text-light-on-surface-variant">{{ s.email }} · {{ s.co2_saved_kg }} kg CO2</p>
+            {% if s.verification_status == 'rejected' and s.verification_rejection_reason %}
+            <p class="font-body text-body-sm text-light-error mt-1">Reason: {{ s.verification_rejection_reason }}</p>
+            {% endif %}
           </td>
           <td class="px-5 py-3.5">
             <p>{{ s.campus }}</p>
@@ -209,7 +387,37 @@
             </div>
           </td>
           <td class="px-5 py-3.5 text-right">
-            <div class="inline-flex gap-1.5">
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <button type="button"
+                data-sid-name="{{ s.display_name }}"
+                data-sid-email="{{ s.email }}"
+                data-sid-campus="{{ s.campus }}"
+                data-sid-number="{{ s.student_id_number|default:'Not provided' }}"
+                data-sid-submitted="{{ s.verification_submitted_at|date:'d M Y, g:i A'|default:'Not submitted yet' }}"
+                data-sid-front="{% if s.student_id_front %}{{ s.student_id_front.url }}{% endif %}"
+                data-sid-back="{% if s.student_id_back %}{{ s.student_id_back.url }}{% endif %}"
+                data-sid-reason="{{ s.verification_rejection_reason }}"
+                class="open-student-id-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low">
+                Review ID
+              </button>
+              {% if s.verification_status == 'verified' %}
+              <button type="button"
+                data-rs-id="{{ s.id }}"
+                data-rs-name="{{ s.display_name }}"
+                data-rs-tab="verified"
+                data-rs-title="Revoke Student Verification"
+                class="open-reject-student-btn px-3 py-1 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm hover:opacity-90">
+                Revoke
+              </button>
+              {% endif %}
+              <form method="POST" action="{% url 'notifications:admin_console' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify_student">
+                <input type="hidden" name="student_id" value="{{ s.id }}">
+                <input type="hidden" name="section" value="students">
+                <input type="hidden" name="tab" value="verified">
+                <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">Request Resubmit</button>
+              </form>
               <form method="POST" action="{% url 'notifications:admin_console' %}">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle_suspend">
@@ -219,14 +427,6 @@
                 <button type="submit" class="px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm {% if s.is_active %}text-light-error hover:bg-light-error-container/30{% else %}text-park-green hover:bg-light-secondary-container/40{% endif %}">
                   {% if s.is_active %}Suspend{% else %}Reactivate{% endif %}
                 </button>
-              </form>
-              <form method="POST" action="{% url 'notifications:admin_console' %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="verify_student">
-                <input type="hidden" name="student_id" value="{{ s.id }}">
-                <input type="hidden" name="section" value="students">
-                <input type="hidden" name="tab" value="verified">
-                <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">Re-open</button>
               </form>
             </div>
           </td>
@@ -242,6 +442,36 @@
 
 <!-- ==================== 3. VEHICLE VERIFICATION SECTION ==================== -->
 {% if active_section == 'vehicles' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="vehicles">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <label for="admin-vehicle-search" class="sr-only">Search vehicles</label>
+      <input id="admin-vehicle-search" name="vehicle_q" type="search" value="{{ vehicle_query }}" placeholder="Search by plate, model, owner, DL, or #vehicle ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-vehicle-filter" class="sr-only">Filter vehicles</label>
+      <select id="admin-vehicle-filter" name="vehicle_filter" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if vehicle_filter == 'all' %}selected{% endif %}>Filter: All</option>
+        <option value="ev" {% if vehicle_filter == 'ev' %}selected{% endif %}>EV only</option>
+        <option value="helmet" {% if vehicle_filter == 'helmet' %}selected{% endif %}>Helmet verified</option>
+        <option value="verified" {% if vehicle_filter == 'verified' %}selected{% endif %}>Approved</option>
+        <option value="rejected" {% if vehicle_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+      </select>
+      <label for="admin-vehicle-sort" class="sr-only">Sort vehicles</label>
+      <select id="admin-vehicle-sort" name="vehicle_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if vehicle_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if vehicle_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="plate_asc" {% if vehicle_sort == 'plate_asc' %}selected{% endif %}>Plate A–Z</option>
+        <option value="owner_asc" {% if vehicle_sort == 'owner_asc' %}selected{% endif %}>Owner A–Z</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if vehicle_query or vehicle_filter != 'all' or vehicle_sort != 'newest' %}
+      <a href="?section=vehicles&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
   <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
     <h2 class="font-title text-title-lg text-light-on-surface">
@@ -279,8 +509,13 @@
             <input type="hidden" name="section" value="vehicles">
             <input type="hidden" name="tab" value="pending">
             <button type="submit" name="decision" value="verified" class="px-3.5 py-1.5 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm">Approve</button>
-            <button type="submit" name="decision" value="rejected" class="px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm">Reject</button>
           </form>
+          <button type="button"
+            data-rv-id="{{ v.id }}"
+            data-rv-title="{{ v.make_model }} · {{ v.plate_number }}"
+            class="open-reject-vehicle-btn px-3.5 py-1.5 rounded-md border border-light-outline-variant text-light-error font-label text-label-sm hover:bg-light-error-container/40">
+            Reject
+          </button>
         </div>
       </li>
       {% empty %}
@@ -292,13 +527,26 @@
     {% else %}
       {% for v in reviewed_vehicles %}
       <li class="p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div class="min-w-0 flex-1">
           <p class="font-title text-title-md text-light-on-surface">{{ v.make_model }} · <span class="font-mono">{{ v.plate_number }}</span></p>
           <p class="font-body text-body-sm text-light-on-surface-variant">{{ v.owner.display_name }} · DL {{ v.license_number }} · {{ v.vehicle_type }}</p>
+          {% if v.verification_status == 'rejected' and v.rejection_reason %}
+          <p class="font-body text-body-sm text-light-error mt-1">Rejection reason: {{ v.rejection_reason }}</p>
+          {% endif %}
         </div>
-        <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
-          {{ v.get_verification_status_display }}
-        </span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="px-2.5 py-1 rounded-full font-label text-label-sm {% if v.verification_status == 'verified' %}bg-light-secondary-container text-light-on-secondary-container{% else %}bg-light-error-container text-light-on-error-container{% endif %}">
+            {{ v.get_verification_status_display }}
+          </span>
+          <form method="POST" action="{% url 'notifications:admin_console' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify_vehicle">
+            <input type="hidden" name="vehicle_id" value="{{ v.id }}">
+            <input type="hidden" name="section" value="vehicles">
+            <input type="hidden" name="tab" value="verified">
+            <button type="submit" name="decision" value="pending" class="px-3 py-1 rounded-md border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-low">Re-open</button>
+          </form>
+        </div>
       </li>
       {% empty %}
       <li class="p-6 text-center text-body-sm text-light-on-surface-variant">No reviewed vehicles yet.</li>
@@ -312,14 +560,44 @@
 {% if active_section == 'rides' %}
 <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-x-auto">
   <div class="px-5 py-4 border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-3">
-    <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
-    <div class="flex flex-wrap gap-1.5">
-      {% for st in "all,active,paused,cancelled" %}
-      <a href="?section=rides&ride_status={% if st == 'all' %}all{% else %}{{ st }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-park-green live-dot" aria-hidden="true"></span>
+      <h2 class="font-title text-title-lg text-light-on-surface">Ride Pool Monitoring</h2>
+      <span id="admin-rides-live-label" class="px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">Live</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      {% for st in ride_status_choices %}
+      <a href="?section=rides&ride_status={{ st }}{% if host_query %}&host_q={{ host_query|urlencode }}{% endif %}{% if ride_sort != 'newest' %}&ride_sort={{ ride_sort }}{% endif %}" class="px-3 py-1 rounded-full font-label text-label-sm {% if ride_status_filter == st %}bg-amber text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
         {{ st|title }}
       </a>
       {% endfor %}
+      <button type="button" id="admin-rides-refresh-btn" class="inline-flex items-center gap-1 px-3 py-1 rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+        <span>Refresh</span>
+      </button>
     </div>
+  </div>
+  <div class="px-5 py-3 border-b border-light-outline-variant bg-light-surface-container-low/50">
+    <search>
+      <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="section" value="rides">
+        <input type="hidden" name="ride_status" value="{{ ride_status_filter }}">
+        <label for="admin-ride-host-search" class="sr-only">Search rides by host name or ride ID</label>
+        <input id="admin-ride-host-search" name="host_q" type="search" value="{{ host_query }}" placeholder="Search by host name or #ride ID..." class="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+        <label for="admin-ride-sort" class="sr-only">Sort rides</label>
+        <select id="admin-ride-sort" name="ride_sort" class="px-3 py-1.5 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+          <option value="newest" {% if ride_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+          <option value="departure_asc" {% if ride_sort == 'departure_asc' %}selected{% endif %}>Earliest departure</option>
+          <option value="fare_asc" {% if ride_sort == 'fare_asc' %}selected{% endif %}>Fare: Low → High</option>
+          <option value="fare_desc" {% if ride_sort == 'fare_desc' %}selected{% endif %}>Fare: High → Low</option>
+          <option value="seats_desc" {% if ride_sort == 'seats_desc' %}selected{% endif %}>Most seats left</option>
+        </select>
+        <button type="submit" class="px-3.5 py-1.5 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+        {% if host_query or ride_sort != 'newest' %}
+        <a href="?section=rides&ride_status={{ ride_status_filter }}" class="px-3 py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-on-surface-variant">Clear</a>
+        {% endif %}
+      </form>
+    </search>
   </div>
   <table class="w-full text-left border-collapse">
     <caption class="sr-only">Admin ride pool monitoring table</caption>
@@ -332,9 +610,9 @@
         <th scope="col" class="px-5 py-3 font-label text-label-md text-light-on-surface-variant text-right">Actions</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-light-outline-variant font-body text-body-md">
+    <tbody id="admin-rides-tbody" class="divide-y divide-light-outline-variant font-body text-body-md">
       {% for pool in rides_list %}
-      <tr>
+      <tr data-pool-row-id="{{ pool.id }}" data-pool-host="{{ pool.host.display_name|lower }} {{ pool.host.email|lower }}">
         <td class="px-5 py-3.5">
           <p class="font-label text-label-md">{{ pool.origin }} → {{ pool.destination }}</p>
           <p class="font-body text-body-sm text-light-on-surface-variant">Via {{ pool.corridor_via }} · {{ pool.departure_time|date:"d M, g:i A" }}</p>
@@ -343,17 +621,31 @@
           <p>{{ pool.host.display_name }}</p>
           <p class="font-body text-body-sm text-light-on-surface-variant">{{ pool.vehicle.make_model|default:"Two-Wheeler" }} ({{ pool.vehicle.plate_number|default:"MH-12" }})</p>
         </td>
-        <td class="px-5 py-3.5 font-mono text-mono-md tabular-nums">
+        <td data-pool-seats class="px-5 py-3.5 font-mono text-mono-md tabular-nums">
           {{ pool.available_seats }}/{{ pool.total_seats }} · ₹{{ pool.fare_per_seat }}
         </td>
         <td class="px-5 py-3.5">
-          <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if pool.status == 'active' %}bg-light-secondary-container text-light-on-secondary-container{% elif pool.status == 'cancelled' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
-            {{ pool.get_status_display }}
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span data-pool-status-pill class="px-2.5 py-0.5 rounded-full font-label text-label-sm {% if pool.status == 'active' %}bg-light-secondary-container text-light-on-secondary-container{% elif pool.status == 'cancelled' %}bg-light-error-container text-light-on-error-container{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}">
+              {{ pool.get_status_display }}
+            </span>
+            <span data-pool-booking-pill class="px-2 py-0.5 rounded-full font-label text-label-sm {% if pool.cancelled_bookings_count > 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 %}bg-light-error-container text-light-on-error-container{% elif pool.active_bookings_count > 0 %}bg-amber/30 text-light-tertiary{% else %}bg-light-surface-container text-light-on-surface-variant{% endif %}" {% if pool.cancelled_bookings_count == 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 and pool.requested_bookings_count == 0 %}hidden{% endif %}>
+              {% if pool.cancelled_bookings_count > 0 and pool.active_bookings_count == 0 and pool.completed_bookings_count == 0 %}
+                Rider cancelled ({{ pool.cancelled_bookings_count }})
+              {% elif pool.active_bookings_count > 0 %}
+                {{ pool.active_bookings_count }} booked{% if pool.cancelled_bookings_count > 0 %} · {{ pool.cancelled_bookings_count }} cancelled{% endif %}
+              {% elif pool.completed_bookings_count > 0 %}
+                {{ pool.completed_bookings_count }} completed{% if pool.cancelled_bookings_count > 0 %} · {{ pool.cancelled_bookings_count }} cancelled{% endif %}
+              {% elif pool.requested_bookings_count > 0 %}
+                {{ pool.requested_bookings_count }} requested
+              {% endif %}
+            </span>
+          </div>
         </td>
         <td class="px-5 py-3.5 text-right">
           <div class="inline-flex items-center gap-1.5">
             <button type="button"
+              data-r-id="#{{ pool.id }}"
               data-r-route="{{ pool.origin }} → {{ pool.destination }}"
               data-r-host="{{ pool.host.display_name }} ({{ pool.host.email }})"
               data-r-vehicle="{{ pool.vehicle.make_model|default:'Bike' }} · {{ pool.vehicle.plate_number|default:'MH-12' }}"
@@ -362,7 +654,7 @@
               Details
             </button>
             {% if pool.status != 'cancelled' %}
-            <form method="POST" action="{% url 'notifications:admin_console' %}" class="inline-flex gap-1">
+            <form method="POST" action="{% url 'notifications:admin_console' %}" data-pool-actions-form class="inline-flex gap-1">
               {% csrf_token %}
               <input type="hidden" name="action" value="manage_ride">
               <input type="hidden" name="pool_id" value="{{ pool.id }}">
@@ -386,82 +678,36 @@
 </section>
 {% endif %}
 
-{% if active_section == 'email' %}
-<section class="max-w-3xl bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-5 lg:p-7">
-  <div class="flex items-start gap-3 pb-4 border-b border-light-outline-variant">
-    <span class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container inline-flex items-center justify-center shrink-0">
-      <span class="material-symbols-outlined" aria-hidden="true">mail</span>
-    </span>
-    <div>
-      <h2 class="font-title text-title-lg text-light-on-surface">Google Gmail SMTP</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
-        OTP messages for registration, sign-in, and password reset use this sender when enabled.
-      </p>
-    </div>
-  </div>
-
-  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 py-4">
-    <div class="rounded-lg bg-light-surface-container-low p-3">
-      <p class="font-label text-label-sm text-light-on-surface-variant">Delivery</p>
-      <p class="font-title text-title-md {% if smtp_config.is_enabled %}text-park-green{% else %}text-light-on-surface{% endif %}">
-        {% if smtp_config.is_enabled %}Gmail SMTP enabled{% else %}Not enabled{% endif %}
-      </p>
-    </div>
-    <div class="rounded-lg bg-light-surface-container-low p-3">
-      <p class="font-label text-label-sm text-light-on-surface-variant">App password</p>
-      <p class="font-title text-title-md text-light-on-surface">
-        {% if smtp_app_password_set %}Saved securely{% else %}Not configured{% endif %}
-      </p>
-    </div>
-  </div>
-
-  <form method="POST" action="{% url 'notifications:admin_console' %}" class="flex flex-col gap-4">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="save_email_smtp">
-    <input type="hidden" name="section" value="email">
-    <input type="hidden" name="tab" value="pending">
-
-    <div>
-      <label for="gmail-sender-email" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Google account email</label>
-      <input id="gmail-sender-email" name="sender_email" type="email" required value="{{ smtp_config.sender_email|default:'' }}" autocomplete="username" placeholder="you@gmail.com" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-    </div>
-
-    <div>
-      <label for="gmail-app-password" class="block font-label text-label-sm text-light-on-surface-variant mb-1">Google App Password</label>
-      <input id="gmail-app-password" name="app_password" type="password" maxlength="256" autocomplete="new-password" placeholder="{% if smtp_app_password_set %}Leave blank to keep the saved password{% else %}Paste the 16-character app password{% endif %}" class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md">
-      <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
-        Use a Google App Password, not your normal Google password. It is encrypted before storage and never shown again.
-      </p>
-    </div>
-
-    <label class="inline-flex items-center gap-2 font-label text-label-md text-light-on-surface">
-      <input type="checkbox" name="smtp_enabled" class="accent-light-primary" {% if smtp_config.is_enabled %}checked{% endif %}>
-      Enable Gmail SMTP for OTP emails
-    </label>
-
-    <div class="flex flex-wrap gap-2 pt-2 border-t border-light-outline-variant">
-      <button type="submit" class="px-4 py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Save email settings</button>
-    </div>
-  </form>
-
-  <form method="POST" action="{% url 'notifications:admin_console' %}" class="pt-3">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="test_email_smtp">
-    <input type="hidden" name="section" value="email">
-    <input type="hidden" name="tab" value="pending">
-    <button type="submit" {% if not smtp_config.is_enabled %}disabled{% endif %} class="px-4 py-2.5 rounded-md border border-light-outline-variant font-label text-label-md enabled:hover:bg-light-surface-container-low disabled:opacity-50">
-      Send test email to configured Gmail account
-    </button>
-  </form>
-
-  <aside class="mt-4 rounded-lg bg-light-surface-container-low p-3.5 font-body text-body-sm text-light-on-surface-variant">
-    Enable 2-Step Verification on your Google account, then create an App Password in Google Account security settings. Gmail uses smtp.gmail.com on port 587 with TLS.
-  </aside>
-</section>
-{% endif %}
-
 <!-- ==================== 5. COMPLAINTS, REPORTS & TRANSACTIONS SECTION ==================== -->
 {% if active_section == 'complaints' %}
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl p-4">
+  <search>
+    <form method="GET" action="{% url 'notifications:admin_console' %}" class="flex flex-wrap items-center gap-2.5">
+      <input type="hidden" name="section" value="complaints">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <label for="admin-complaint-search" class="sr-only">Search complaints and transactions</label>
+      <input id="admin-complaint-search" name="complaint_q" type="search" value="{{ complaint_query }}" placeholder="Search reporter, description, transaction, or #report ID..." class="flex-1 min-w-[210px] px-3.5 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm">
+      <label for="admin-complaint-filter" class="sr-only">Filter complaints by category</label>
+      <select id="admin-complaint-filter" name="complaint_category" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="all" {% if complaint_category == 'all' %}selected{% endif %}>Filter: All categories</option>
+        {% for val, label in complaint_categories %}
+        <option value="{{ val }}" {% if complaint_category == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <label for="admin-complaint-sort" class="sr-only">Sort complaints and transactions</label>
+      <select id="admin-complaint-sort" name="complaint_sort" class="px-3 py-2 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+        <option value="newest" {% if complaint_sort == 'newest' %}selected{% endif %}>Sort: Newest</option>
+        <option value="oldest" {% if complaint_sort == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="category_asc" {% if complaint_sort == 'category_asc' %}selected{% endif %}>Category A–Z</option>
+      </select>
+      <button type="submit" class="px-4 py-2 rounded-md bg-amber text-light-tertiary font-label text-label-sm">Apply</button>
+      {% if complaint_query or complaint_category != 'all' or complaint_sort != 'newest' %}
+      <a href="?section=complaints&tab={{ active_tab }}" class="px-3 py-2 rounded-md border border-light-outline-variant font-label text-label-sm">Clear</a>
+      {% endif %}
+    </form>
+  </search>
+</section>
+
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
   <section class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl shadow-xl overflow-hidden">
     <div class="px-5 py-4 border-b border-light-outline-variant flex items-center justify-between">
@@ -558,6 +804,84 @@
 {% endblock %}
 
 {% block extra_modals %}
+<!-- Modal: Student College ID Front & Back Review -->
+<dialog id="admin-student-id-dialog" closedby="any" aria-labelledby="asid-dlg-title" class="w-full max-w-xl rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="asid-dlg-title" class="font-headline text-headline-sm text-light-on-surface">College ID Review</h1>
+  <div class="flex flex-col gap-2 pt-2 text-body-sm">
+    <p><strong>Student:</strong> <span id="asid-dlg-name"></span> (<span id="asid-dlg-email"></span>)</p>
+    <p><strong>Campus:</strong> <span id="asid-dlg-campus"></span> · <strong>ID Number:</strong> <span id="asid-dlg-number" class="font-mono"></span></p>
+    <p class="text-light-on-surface-variant"><strong>Submitted:</strong> <span id="asid-dlg-submitted"></span></p>
+    <p id="asid-dlg-reason-wrap" hidden class="p-2.5 rounded-lg bg-light-error-container/60 text-light-on-error-container"><strong>Rejection reason:</strong> <span id="asid-dlg-reason"></span></p>
+  </div>
+  <div id="asid-dlg-docs" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4"></div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+
+<!-- Modal: Reject Student ID with Comment -->
+<dialog id="reject-student-dialog" closedby="any" aria-labelledby="rs-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="rs-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Reject Student Verification</h1>
+  <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+    Add a reason for <strong id="rs-dlg-student" class="text-light-on-surface"></strong> so they know what to re-upload in My Profile.
+  </p>
+  <form method="POST" action="{% url 'notifications:admin_console' %}" aria-labelledby="rs-dlg-title" class="flex flex-col gap-3 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="verify_student">
+    <input type="hidden" name="student_id" id="rs-student-id" value="">
+    <input type="hidden" name="section" value="students">
+    <input type="hidden" name="tab" id="rs-student-tab" value="pending">
+    <input type="hidden" name="decision" value="rejected">
+    <div>
+      <label for="rs-comment" class="block font-label text-label-sm text-light-on-surface mb-1">Rejection comment (shown to student)</label>
+      <textarea id="rs-comment" name="rejection_reason" rows="3" required maxlength="500" placeholder="e.g., Front/back photo of college ID is blurry or expired." class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></textarea>
+    </div>
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" data-rs-preset="Front photo of your college ID is blurry or unreadable. Please re-upload a clear photo." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Blurry front</button>
+      <button type="button" data-rs-preset="Back photo of your college ID is missing or unreadable. Please re-upload both sides." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Missing/blurry back</button>
+      <button type="button" data-rs-preset="Student ID number does not match the uploaded college ID card." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">ID mismatch</button>
+      <button type="button" data-rs-preset="Verification revoked by Campus Admin. Please resubmit clear front and back photos of your college ID." class="rs-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Revoked — resubmit</button>
+    </div>
+    <div class="pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface">Cancel</button>
+      <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Confirm Rejection</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Reject Vehicle with Comment -->
+<dialog id="reject-vehicle-dialog" closedby="any" aria-labelledby="rv-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <h1 id="rv-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Reject Vehicle Verification</h1>
+  <p class="font-body text-body-sm text-light-on-surface-variant mt-1">
+    Add a clear reason for <strong id="rv-dlg-vehicle" class="text-light-on-surface"></strong> so the student knows what to fix in My Garage.
+  </p>
+
+  <form method="POST" action="{% url 'notifications:admin_console' %}" aria-labelledby="rv-dlg-title" class="flex flex-col gap-3 pt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="verify_vehicle">
+    <input type="hidden" name="vehicle_id" id="rv-vehicle-id" value="">
+    <input type="hidden" name="section" value="vehicles">
+    <input type="hidden" name="tab" value="pending">
+    <input type="hidden" name="decision" value="rejected">
+
+    <div>
+      <label for="rv-comment" class="block font-label text-label-sm text-light-on-surface mb-1">Rejection comment (shown to student)</label>
+      <textarea id="rv-comment" name="rejection_reason" rows="3" required maxlength="500" placeholder="e.g., RC certificate scan is blurry or plate number does not match uploaded document." class="w-full px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"></textarea>
+    </div>
+
+    <div class="flex flex-wrap gap-1.5">
+      <button type="button" data-rv-preset="RC certificate scan is blurry or incomplete. Please upload a clearer photo." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Blurry RC</button>
+      <button type="button" data-rv-preset="Driving license number or expiry date does not match uploaded DL photo." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">DL mismatch</button>
+      <button type="button" data-rv-preset="Spare ISI helmet check incomplete. Please confirm spare helmet compliance." class="rv-preset-btn px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-amber/20">Helmet check</button>
+    </div>
+
+    <div class="pt-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+      <button type="submit" formmethod="dialog" formnovalidate class="px-4 py-2 rounded-md border border-light-outline-variant font-label text-label-md text-light-on-surface">Cancel</button>
+      <button type="submit" class="px-4 py-2 rounded-md bg-light-error text-light-on-error font-label text-label-md">Confirm Rejection</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Modal: Vehicle Documents Inspection -->
 <dialog id="admin-vehicle-dialog" closedby="any" aria-labelledby="av-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="av-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Vehicle &amp; Document Review</h1>
@@ -572,10 +896,58 @@
   </form>
 </dialog>
 
+<!-- Modal: Full User Info -->
+<dialog id="admin-user-dialog" closedby="any" aria-labelledby="au-dlg-title" class="w-full max-w-lg rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h1 id="au-dlg-title" class="font-headline text-headline-sm text-light-on-surface">User Profile</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant"><span id="au-dlg-id" class="font-mono"></span> · <span id="au-dlg-username"></span></p>
+    </div>
+    <span id="au-dlg-active" class="px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container"></span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 text-body-sm">
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Contact &amp; Identity</p>
+      <p><strong>Email:</strong> <span id="au-dlg-email" class="break-all"></span></p>
+      <p><strong>Phone:</strong> <span id="au-dlg-phone" class="font-mono"></span></p>
+      <p><strong>Gender:</strong> <span id="au-dlg-gender"></span></p>
+      <p><strong>Campus:</strong> <span id="au-dlg-campus"></span></p>
+      <p><strong>Student ID:</strong> <span id="au-dlg-sid" class="font-mono"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Verification &amp; Account</p>
+      <p><strong>Status:</strong> <span id="au-dlg-status"></span></p>
+      <p><strong>Email OTP:</strong> <span id="au-dlg-email-otp"></span></p>
+      <p><strong>Mobile OTP:</strong> <span id="au-dlg-mobile-otp"></span></p>
+      <p><strong>Role:</strong> <span id="au-dlg-role"></span></p>
+      <p><strong>Joined:</strong> <span id="au-dlg-joined"></span></p>
+      <p><strong>Last Login:</strong> <span id="au-dlg-login"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Activity &amp; Wallet</p>
+      <p><strong>Wallet Balance:</strong> <span id="au-dlg-wallet" class="font-mono"></span></p>
+      <p><strong>Rating:</strong> <span id="au-dlg-rating"></span></p>
+      <p><strong>Total Pools:</strong> <span id="au-dlg-pools"></span></p>
+      <p><strong>Green Streak:</strong> <span id="au-dlg-streak"></span></p>
+      <p><strong>CO2 Saved:</strong> <span id="au-dlg-co2"></span></p>
+    </div>
+    <div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+      <p class="font-label text-label-sm text-light-on-surface-variant mb-1">Safety &amp; Vehicles</p>
+      <p><strong>SOS Contact:</strong> <span id="au-dlg-sos"></span></p>
+      <p class="mt-1.5"><strong>Vehicles:</strong> <span id="au-dlg-vehicles" class="text-light-on-surface-variant"></span></p>
+    </div>
+  </div>
+  <form method="dialog" class="pt-4 flex justify-end">
+    <button type="submit" autofocus class="px-4 py-2 rounded-md bg-navy-road text-light-on-primary font-label text-label-md">Close</button>
+  </form>
+</dialog>
+
 <!-- Modal: Ride Details Inspection -->
 <dialog id="admin-ride-dialog" closedby="any" aria-labelledby="ar-dlg-title" class="w-full max-w-md rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-2xl p-6 text-light-on-surface">
   <h1 id="ar-dlg-title" class="font-headline text-headline-sm text-light-on-surface">Ride Pool Details</h1>
   <div class="flex flex-col gap-2.5 pt-3 text-body-sm">
+    <p><strong>Ride ID:</strong> <span id="ar-dlg-id" class="font-mono"></span></p>
     <p><strong>Route:</strong> <span id="ar-dlg-route"></span></p>
     <p><strong>Host:</strong> <span id="ar-dlg-host"></span></p>
     <p><strong>Vehicle:</strong> <span id="ar-dlg-vehicle"></span></p>
@@ -593,6 +965,101 @@
 {% block extra_scripts %}
 <script>
   (() => {
+    const asidDlg = document.getElementById('admin-student-id-dialog');
+    const buildIdCardSlot = (label, url) => {
+      const box = document.createElement('div');
+      box.className = 'p-3 rounded-xl bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2';
+      const title = document.createElement('p');
+      title.className = 'font-label text-label-sm text-light-on-surface';
+      title.textContent = label;
+      box.appendChild(title);
+      if (!url) {
+        const empty = document.createElement('p');
+        empty.className = 'font-body text-body-sm text-light-on-surface-variant py-6 text-center';
+        empty.textContent = 'No photo uploaded yet';
+        box.appendChild(empty);
+        return box;
+      }
+      if (/\.pdf(\?|$)/i.test(url)) {
+        const note = document.createElement('p');
+        note.className = 'font-body text-body-sm text-light-on-surface-variant py-3 text-center';
+        note.textContent = 'PDF document uploaded';
+        box.appendChild(note);
+      } else {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = label;
+        img.className = 'max-h-48 w-full object-contain rounded-lg border border-light-outline-variant bg-light-surface-container-lowest';
+        box.appendChild(img);
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'text-light-primary underline font-label text-label-sm text-center';
+      link.textContent = 'Open full ' + label.toLowerCase();
+      box.appendChild(link);
+      return box;
+    };
+    document.querySelectorAll('.open-student-id-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('asid-dlg-name').textContent = btn.getAttribute('data-sid-name');
+        document.getElementById('asid-dlg-email').textContent = btn.getAttribute('data-sid-email');
+        document.getElementById('asid-dlg-campus').textContent = btn.getAttribute('data-sid-campus');
+        document.getElementById('asid-dlg-number').textContent = btn.getAttribute('data-sid-number');
+        document.getElementById('asid-dlg-submitted').textContent = btn.getAttribute('data-sid-submitted');
+        const reason = btn.getAttribute('data-sid-reason') || '';
+        const reasonWrap = document.getElementById('asid-dlg-reason-wrap');
+        document.getElementById('asid-dlg-reason').textContent = reason;
+        reasonWrap.hidden = !reason;
+        const docs = document.getElementById('asid-dlg-docs');
+        docs.textContent = '';
+        docs.append(
+          buildIdCardSlot('Front of College ID', btn.getAttribute('data-sid-front')),
+          buildIdCardSlot('Back of College ID', btn.getAttribute('data-sid-back')),
+        );
+        asidDlg.showModal();
+      });
+    });
+
+    const rsDlg = document.getElementById('reject-student-dialog');
+    const rsComment = document.getElementById('rs-comment');
+    document.querySelectorAll('.open-reject-student-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('rs-student-id').value = btn.getAttribute('data-rs-id');
+        document.getElementById('rs-student-tab').value = btn.getAttribute('data-rs-tab') || 'pending';
+        document.getElementById('rs-dlg-title').textContent = btn.getAttribute('data-rs-title') || 'Reject Student Verification';
+        document.getElementById('rs-dlg-student').textContent = btn.getAttribute('data-rs-name');
+        rsComment.value = '';
+        rsDlg.showModal();
+        rsComment.focus();
+      });
+    });
+    document.querySelectorAll('.rs-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rsComment.value = btn.getAttribute('data-rs-preset');
+        rsComment.focus();
+      });
+    });
+
+    const rvDlg = document.getElementById('reject-vehicle-dialog');
+    const rvComment = document.getElementById('rv-comment');
+    document.querySelectorAll('.open-reject-vehicle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('rv-vehicle-id').value = btn.getAttribute('data-rv-id');
+        document.getElementById('rv-dlg-vehicle').textContent = btn.getAttribute('data-rv-title');
+        rvComment.value = '';
+        rvDlg.showModal();
+        rvComment.focus();
+      });
+    });
+    document.querySelectorAll('.rv-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rvComment.value = btn.getAttribute('data-rv-preset');
+        rvComment.focus();
+      });
+    });
+
     const vDlg = document.getElementById('admin-vehicle-dialog');
     document.querySelectorAll('.open-vehicle-docs-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -627,16 +1094,288 @@
       });
     });
 
-    const rDlg = document.getElementById('admin-ride-dialog');
-    document.querySelectorAll('.open-ride-detail-btn').forEach((btn) => {
+    const uDlg = document.getElementById('admin-user-dialog');
+    document.querySelectorAll('.open-user-detail-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
-        document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
-        document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
-        document.getElementById('ar-dlg-bookings').textContent = btn.getAttribute('data-r-bookings');
-        rDlg.showModal();
+        document.getElementById('au-dlg-title').textContent = btn.getAttribute('data-u-name');
+        document.getElementById('au-dlg-id').textContent = btn.getAttribute('data-u-id');
+        document.getElementById('au-dlg-username').textContent = btn.getAttribute('data-u-username');
+        document.getElementById('au-dlg-email').textContent = btn.getAttribute('data-u-email');
+        document.getElementById('au-dlg-phone').textContent = btn.getAttribute('data-u-phone');
+        document.getElementById('au-dlg-gender').textContent = btn.getAttribute('data-u-gender');
+        document.getElementById('au-dlg-campus').textContent = btn.getAttribute('data-u-campus');
+        document.getElementById('au-dlg-sid').textContent = btn.getAttribute('data-u-sid');
+        document.getElementById('au-dlg-role').textContent = btn.getAttribute('data-u-role');
+        document.getElementById('au-dlg-status').textContent = btn.getAttribute('data-u-status');
+        document.getElementById('au-dlg-email-otp').textContent = btn.getAttribute('data-u-email-otp');
+        document.getElementById('au-dlg-mobile-otp').textContent = btn.getAttribute('data-u-mobile-otp');
+        document.getElementById('au-dlg-joined').textContent = btn.getAttribute('data-u-joined');
+        document.getElementById('au-dlg-login').textContent = btn.getAttribute('data-u-login');
+        document.getElementById('au-dlg-rating').textContent = btn.getAttribute('data-u-rating');
+        document.getElementById('au-dlg-pools').textContent = btn.getAttribute('data-u-pools');
+        document.getElementById('au-dlg-streak').textContent = btn.getAttribute('data-u-streak');
+        document.getElementById('au-dlg-co2').textContent = btn.getAttribute('data-u-co2');
+        document.getElementById('au-dlg-wallet').textContent = btn.getAttribute('data-u-wallet');
+        document.getElementById('au-dlg-vehicles').textContent = btn.getAttribute('data-u-vehicles');
+        document.getElementById('au-dlg-sos').textContent = btn.getAttribute('data-u-sos');
+        const activeBadge = document.getElementById('au-dlg-active');
+        const activeVal = btn.getAttribute('data-u-active');
+        activeBadge.textContent = activeVal;
+        activeBadge.className = activeVal === 'Active'
+          ? 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container'
+          : 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error text-light-on-error';
+        uDlg.showModal();
       });
     });
+
+    const rDlg = document.getElementById('admin-ride-dialog');
+    const openRideDetail = (btn) => {
+      document.getElementById('ar-dlg-id').textContent = btn.getAttribute('data-r-id') || '—';
+      document.getElementById('ar-dlg-route').textContent = btn.getAttribute('data-r-route');
+      document.getElementById('ar-dlg-host').textContent = btn.getAttribute('data-r-host');
+      document.getElementById('ar-dlg-vehicle').textContent = btn.getAttribute('data-r-vehicle');
+      document.getElementById('ar-dlg-bookings').textContent = btn.getAttribute('data-r-bookings');
+      rDlg.showModal();
+    };
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.open-ride-detail-btn');
+      if (btn) openRideDetail(btn);
+    });
+
+    {% if active_section == 'rides' %}
+    const liveLabel = document.getElementById('admin-rides-live-label');
+    const ridesTbody = document.getElementById('admin-rides-tbody');
+    const hostSearchInput = document.getElementById('admin-ride-host-search');
+    const rideStatusFilter = "{{ ride_status_filter }}";
+    const ridesStatusUrl = "{% url 'notifications:admin_rides_status' %}";
+    const adminConsoleUrl = "{% url 'notifications:admin_console' %}";
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const getHostQuery = () => (hostSearchInput?.value || '').trim().toLowerCase();
+    const matchesHostQuery = (hostName, hostEmail, rideId) => {
+      const q = getHostQuery();
+      if (!q) return true;
+      if (/^#\d+$/.test(q)) {
+        return String(rideId) === q.slice(1);
+      }
+      return `${hostName || ''} ${hostEmail || ''}`.toLowerCase().includes(q);
+    };
+    const ensureEmptyRow = () => {
+      if (!ridesTbody) return;
+      const hasDataRows = ridesTbody.querySelector('tr[data-pool-row-id]');
+      const existingEmpty = ridesTbody.querySelector('td[colspan="5"]')?.closest('tr');
+      if (!hasDataRows && !existingEmpty) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'px-5 py-6 text-center text-light-on-surface-variant';
+        td.textContent = 'No rides match this filter.';
+        tr.appendChild(td);
+        ridesTbody.appendChild(tr);
+      } else if (hasDataRows && existingEmpty) {
+        existingEmpty.remove();
+      }
+    };
+    const statusClassFor = (st) => {
+      if (st === 'active') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-secondary-container text-light-on-secondary-container';
+      if (st === 'cancelled') return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+      return 'px-2.5 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+    };
+    const updateBookingBadge = (badge, ride) => {
+      if (!badge) return;
+      const c = ride.cancelled_bookings_count || 0;
+      const a = ride.active_bookings_count || 0;
+      const comp = ride.completed_bookings_count || 0;
+      const req = ride.requested_bookings_count || 0;
+      if (c > 0 && a === 0 && comp === 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-error-container text-light-on-error-container';
+        badge.textContent = `Rider cancelled (${c})`;
+      } else if (a > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-amber/30 text-light-tertiary';
+        badge.textContent = `${a} booked${c > 0 ? ' · ' + c + ' cancelled' : ''}`;
+      } else if (comp > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+        badge.textContent = `${comp} completed${c > 0 ? ' · ' + c + ' cancelled' : ''}`;
+      } else if (req > 0) {
+        badge.hidden = false;
+        badge.className = 'px-2 py-0.5 rounded-full font-label text-label-sm bg-light-surface-container text-light-on-surface-variant';
+        badge.textContent = `${req} requested`;
+      } else {
+        badge.hidden = true;
+      }
+    };
+    const buildRideRow = (ride) => {
+      const tr = document.createElement('tr');
+      tr.setAttribute('data-pool-row-id', String(ride.id));
+      tr.setAttribute('data-pool-host', `${ride.host_name || ''} ${ride.host_email || ''}`.toLowerCase());
+
+      const routeTd = document.createElement('td');
+      routeTd.className = 'px-5 py-3.5';
+      const routeP = document.createElement('p');
+      routeP.className = 'font-label text-label-md';
+      routeP.textContent = `${ride.origin} → ${ride.destination}`;
+      const viaP = document.createElement('p');
+      viaP.className = 'font-body text-body-sm text-light-on-surface-variant';
+      viaP.textContent = `Via ${ride.corridor_via} · ${ride.departure_display}`;
+      routeTd.append(routeP, viaP);
+
+      const hostTd = document.createElement('td');
+      hostTd.className = 'px-5 py-3.5';
+      const hostP = document.createElement('p');
+      hostP.textContent = ride.host_name;
+      const vehP = document.createElement('p');
+      vehP.className = 'font-body text-body-sm text-light-on-surface-variant';
+      vehP.textContent = `${ride.vehicle_model} (${ride.vehicle_plate})`;
+      hostTd.append(hostP, vehP);
+
+      const seatsTd = document.createElement('td');
+      seatsTd.setAttribute('data-pool-seats', '');
+      seatsTd.className = 'px-5 py-3.5 font-mono text-mono-md tabular-nums';
+      seatsTd.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
+
+      const statusTd = document.createElement('td');
+      statusTd.className = 'px-5 py-3.5';
+      const statusWrap = document.createElement('div');
+      statusWrap.className = 'flex flex-wrap items-center gap-1.5';
+      const statusPill = document.createElement('span');
+      statusPill.setAttribute('data-pool-status-pill', '');
+      statusPill.className = statusClassFor(ride.status);
+      statusPill.textContent = ride.status_display;
+      const bookingPill = document.createElement('span');
+      bookingPill.setAttribute('data-pool-booking-pill', '');
+      bookingPill.hidden = true;
+      updateBookingBadge(bookingPill, ride);
+      statusWrap.append(statusPill, bookingPill);
+      statusTd.appendChild(statusWrap);
+
+      const actionsTd = document.createElement('td');
+      actionsTd.className = 'px-5 py-3.5 text-right';
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'inline-flex items-center gap-1.5';
+      const detailBtn = document.createElement('button');
+      detailBtn.type = 'button';
+      detailBtn.className = 'open-ride-detail-btn px-3 py-1 rounded-md border border-light-outline-variant font-label text-label-sm';
+      detailBtn.setAttribute('data-r-id', `#${ride.id}`);
+      detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
+      detailBtn.setAttribute('data-r-host', `${ride.host_name} (${ride.host_email})`);
+      detailBtn.setAttribute('data-r-vehicle', `${ride.vehicle_model} · ${ride.vehicle_plate}`);
+      detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+      detailBtn.textContent = 'Details';
+      actionsWrap.appendChild(detailBtn);
+
+      if (ride.status !== 'cancelled') {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = adminConsoleUrl;
+        form.setAttribute('data-pool-actions-form', '');
+        form.className = 'inline-flex gap-1';
+        [['csrfmiddlewaretoken', csrfToken], ['action', 'manage_ride'], ['pool_id', String(ride.id)], ['section', 'rides']].forEach(([n, v]) => {
+          const inp = document.createElement('input');
+          inp.type = 'hidden';
+          inp.name = n;
+          inp.value = v;
+          form.appendChild(inp);
+        });
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'submit';
+        toggleBtn.name = 'decision';
+        toggleBtn.value = ride.status === 'active' ? 'paused' : 'active';
+        toggleBtn.className = ride.status === 'active'
+          ? 'px-2.5 py-1 rounded-md border border-light-outline-variant font-label text-label-sm'
+          : 'px-2.5 py-1 rounded-md bg-light-secondary text-light-on-secondary font-label text-label-sm';
+        toggleBtn.textContent = ride.status === 'active' ? 'Pause' : 'Activate';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'submit';
+        cancelBtn.name = 'decision';
+        cancelBtn.value = 'cancelled';
+        cancelBtn.className = 'px-2.5 py-1 rounded-md bg-light-error-container text-light-on-error-container font-label text-label-sm';
+        cancelBtn.textContent = 'Cancel';
+        form.append(toggleBtn, cancelBtn);
+        actionsWrap.appendChild(form);
+      }
+
+      actionsTd.appendChild(actionsWrap);
+      tr.append(routeTd, hostTd, seatsTd, statusTd, actionsTd);
+      return tr;
+    };
+    const pollAdminRides = async () => {
+      try {
+        const res = await fetch(ridesStatusUrl, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.rides)) return;
+        const emptyRow = ridesTbody?.querySelector('td[colspan="5"]')?.closest('tr');
+        data.rides.slice().reverse().forEach((ride) => {
+          const matchesFilter =
+            (rideStatusFilter === 'all' || ride.status === rideStatusFilter) &&
+            matchesHostQuery(ride.host_name, ride.host_email, ride.id);
+          const row = ridesTbody?.querySelector(`tr[data-pool-row-id="${ride.id}"]`);
+          if (!row) {
+            if (matchesFilter && ridesTbody) {
+              emptyRow?.remove();
+              ridesTbody.prepend(buildRideRow(ride));
+            }
+            return;
+          }
+          if (!matchesFilter) {
+            row.remove();
+            return;
+          }
+          row.setAttribute('data-pool-host', `${ride.host_name || ''} ${ride.host_email || ''}`.toLowerCase());
+          const seatsEl = row.querySelector('[data-pool-seats]');
+          if (seatsEl) seatsEl.textContent = `${ride.available_seats}/${ride.total_seats} · ₹${ride.fare_per_seat}`;
+          const pillEl = row.querySelector('[data-pool-status-pill]');
+          if (pillEl) {
+            pillEl.className = statusClassFor(ride.status);
+            pillEl.textContent = ride.status_display;
+          }
+          updateBookingBadge(row.querySelector('[data-pool-booking-pill]'), ride);
+          const detailBtn = row.querySelector('.open-ride-detail-btn');
+          if (detailBtn) {
+            detailBtn.setAttribute('data-r-id', `#${ride.id}`);
+            detailBtn.setAttribute('data-r-route', `${ride.origin} → ${ride.destination}`);
+            detailBtn.setAttribute('data-r-bookings', ride.bookings_text);
+          }
+          const routeP = row.querySelector('td:first-child p:first-child');
+          if (routeP) routeP.textContent = `${ride.origin} → ${ride.destination}`;
+          const viaP = row.querySelector('td:first-child p:last-child');
+          if (viaP) viaP.textContent = `Via ${ride.corridor_via} · ${ride.departure_display}`;
+          if (ride.status === 'cancelled') {
+            row.querySelector('[data-pool-actions-form]')?.remove();
+          }
+        });
+        ensureEmptyRow();
+        if (liveLabel) liveLabel.textContent = 'Live';
+      } catch {
+        if (liveLabel) liveLabel.textContent = 'Offline';
+      }
+    };
+    hostSearchInput?.addEventListener('input', () => {
+      const q = getHostQuery();
+      const isIdQuery = /^#\d+$/.test(q);
+      ridesTbody?.querySelectorAll('tr[data-pool-row-id]').forEach((row) => {
+        if (isIdQuery) {
+          if (row.getAttribute('data-pool-row-id') !== q.slice(1)) row.remove();
+        } else {
+          const hostText = row.getAttribute('data-pool-host') || '';
+          if (q && !hostText.includes(q)) row.remove();
+        }
+      });
+      ensureEmptyRow();
+      pollAdminRides();
+    });
+    document.getElementById('admin-rides-refresh-btn')?.addEventListener('click', () => {
+      window.location.reload();
+    });
+    pollAdminRides();
+    setInterval(pollAdminRides, 3000);
+    {% endif %}
   })();
 </script>
 {% endblock %}

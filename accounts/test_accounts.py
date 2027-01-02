@@ -3,6 +3,7 @@ import re
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend as LocmemEmailBackend
 from django.contrib.auth.hashers import check_password, make_password
@@ -70,7 +71,68 @@ class PasswordResetTests(TestCase):
         )
 
     @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
-    def test_password_reset_requires_both_codes_and_updates_password(self, mock_send):
+    def test_phone_password_reset_uses_only_whatsapp_otp(self, mock_send):
+        send_response = self.client.post(
+            reverse("accounts:password_reset_send_otp"),
+            data=json.dumps({"identifier": "9845021890"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(send_response.status_code, 200)
+        body = send_response.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["channel"], "mobile")
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(
+            OTPVerification.objects.filter(
+                channel="college_email", purpose="password_reset"
+            ).exists()
+        )
+        mobile_otp = OTPVerification.objects.get(
+            channel="mobile", target=self.user.phone, purpose="password_reset"
+        )
+        mobile_code = mock_send.call_args.args[1]
+        mock_send.assert_called_once_with(
+            self.user.phone, mobile_code, purpose="password_reset"
+        )
+
+        reset_url = reverse("accounts:password_reset_confirm")
+        rejected = self.client.post(
+            reset_url,
+            data=json.dumps(
+                {
+                    "identifier": "9845021890",
+                    "mobile_code": "000000" if mobile_code != "000000" else "000001",
+                    "password": "NewRiverstone!2032",
+                    "password_confirm": "NewRiverstone!2032",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("OriginalPassword!2026"))
+
+        reset = self.client.post(
+            reset_url,
+            data=json.dumps(
+                {
+                    "identifier": "9845021890",
+                    "mobile_code": mobile_code,
+                    "password": "NewRiverstone!2032",
+                    "password_confirm": "NewRiverstone!2032",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertTrue(reset.json()["ok"])
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NewRiverstone!2032"))
+        self.assertFalse(OTPVerification.objects.filter(pk=mobile_otp.pk).exists())
+
+    @patch("accounts.views.send_whatsapp_otp")
+    def test_email_password_reset_uses_only_email_otp(self, mock_whatsapp):
         send_response = self.client.post(
             reverse("accounts:password_reset_send_otp"),
             data=json.dumps({"identifier": self.user.email}),
@@ -78,46 +140,44 @@ class PasswordResetTests(TestCase):
         )
 
         self.assertEqual(send_response.status_code, 200)
-        self.assertTrue(send_response.json()["ok"])
+        body = send_response.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["channel"], "college_email")
+        mock_whatsapp.assert_not_called()
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
-
+        self.assertFalse(
+            OTPVerification.objects.filter(channel="mobile", purpose="password_reset").exists()
+        )
         email_otp = OTPVerification.objects.get(
-            channel="college_email", target=self.user.email
+            channel="college_email", target=self.user.email, purpose="password_reset"
         )
-        mobile_otp = OTPVerification.objects.get(
-            channel="mobile", target=self.user.phone
-        )
-        mobile_code = mock_send.call_args.args[1]
         email_code = re.search(r"\b[0-9]{6}\b", mail.outbox[0].body).group()
-        mock_send.assert_called_once_with(
-            self.user.phone, mobile_code, purpose="password_reset"
-        )
 
-        reset_url = reverse("accounts:password_reset_confirm")
-        payload = {
-            "identifier": self.user.email,
-            "email_code": email_code,
-            "mobile_code": "000000" if mobile_code != "000000" else "000001",
-            "password": "NewRiverstone!2032",
-            "password_confirm": "NewRiverstone!2032",
-        }
-        rejected = self.client.post(
-            reset_url, data=json.dumps(payload), content_type="application/json"
-        )
-        self.assertEqual(rejected.status_code, 400)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("OriginalPassword!2026"))
-
-        payload["mobile_code"] = mobile_code
         reset = self.client.post(
-            reset_url, data=json.dumps(payload), content_type="application/json"
+            reverse("accounts:password_reset_confirm"),
+            data=json.dumps(
+                {
+                    "identifier": self.user.email,
+                    "email_code": email_code,
+                    "password": "EmailResetPass!2033",
+                    "password_confirm": "EmailResetPass!2033",
+                }
+            ),
+            content_type="application/json",
         )
         self.assertEqual(reset.status_code, 200)
         self.assertTrue(reset.json()["ok"])
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("NewRiverstone!2032"))
-        self.assertFalse(OTPVerification.objects.filter(pk__in=[email_otp.pk, mobile_otp.pk]).exists())
+        self.assertTrue(self.user.check_password("EmailResetPass!2033"))
+        self.assertFalse(OTPVerification.objects.filter(pk=email_otp.pk).exists())
+
+    def test_password_reset_dialog_renders_channel_containers_and_eye_toggles(self):
+        page = self.client.get(reverse("accounts:login"))
+        self.assertContains(page, 'id="password-reset-email-wrap"')
+        self.assertContains(page, 'id="password-reset-mobile-wrap"')
+        self.assertContains(page, 'id="toggle-reset-new-pw"')
+        self.assertContains(page, 'id="toggle-reset-confirm-pw"')
 
     @patch(
         "accounts.views.send_whatsapp_otp",
@@ -126,7 +186,7 @@ class PasswordResetTests(TestCase):
     def test_password_reset_cleans_up_codes_when_whatsapp_delivery_fails(self, _mock_send):
         response = self.client.post(
             reverse("accounts:password_reset_send_otp"),
-            data=json.dumps({"identifier": self.user.email}),
+            data=json.dumps({"identifier": self.user.phone}),
             content_type="application/json",
         )
 
@@ -427,6 +487,34 @@ class AccountsFlowTests(TestCase):
         )
         self.assertRedirects(res_otp_login, reverse("rides:dashboard"))
 
+    def test_unified_login_and_registration_screen(self):
+        login_page = self.client.get(reverse("accounts:login"))
+        self.assertEqual(login_page.status_code, 200)
+        self.assertContains(login_page, 'id="tab-signin"')
+        self.assertContains(login_page, 'id="tab-register"')
+        self.assertContains(login_page, 'id="method-tab-password"')
+        self.assertContains(login_page, 'id="method-tab-otp"')
+        self.assertNotContains(login_page, "Sign in as Passenger")
+        self.assertNotContains(login_page, "Sign in as Ride Host")
+        self.assertNotContains(login_page, "Sign in as Admin")
+
+        # Unified sign-in routes Ride Hosts to host mode automatically without role tabs
+        host_user = StudentUser.objects.create_user(
+            username="unified_host",
+            email="unified.host@imcc.edu.in",
+            password="HostPassword!2026",
+            preferred_role="owner",
+        )
+        res = self.client.post(
+            reverse("accounts:login"),
+            {
+                "action": "login",
+                "identifier": host_user.email,
+                "password": "HostPassword!2026",
+            },
+        )
+        self.assertRedirects(res, "/dashboard/?role=owner")
+
     def test_profile_update(self):
         user = StudentUser.objects.create_user(
             username="tester",
@@ -562,6 +650,13 @@ class BaileysWhatsAppOTPTests(TestCase):
             last_name="Admin",
             is_staff=True,
         )
+        self.superadmin = StudentUser.objects.create_superuser(
+            username="superadmin_wa",
+            email="superadmin.wa@ridesync.edu.in",
+            password="SuperSecurePassword!99",
+            first_name="System",
+            last_name="Superadmin",
+        )
 
     @override_settings(DEBUG=False)
     @patch("accounts.views.send_whatsapp_otp", return_value=(True, "whatsapp", None))
@@ -665,47 +760,341 @@ class BaileysWhatsAppOTPTests(TestCase):
         },
     )
     @patch(
+        "notifications.views.get_gateway_status",
+        return_value={
+            "reachable": True,
+            "status": "qr_ready",
+            "qr_data_url": "data:image/png;base64,FAKEQR",
+            "connected_phone": None,
+            "connected_name": None,
+            "last_error": None,
+        },
+    )
+    @patch(
         "accounts.views.trigger_gateway_action",
         return_value=(True, "Reconnecting Baileys gateway..."),
     )
-    def test_whatsapp_gateway_permissions_and_status_api(self, mock_action, _mock_status):
-        # Login screen never leaks QR links to students or unauthenticated visitors
+    def test_whatsapp_gateway_permissions_and_status_api(
+        self, mock_action, _mock_superadmin_status, _mock_status
+    ):
+        # Login screen never leaks QR, SMTP, or /superadmin/ links or superadmin accounts
         login_res = self.client.get(reverse("accounts:login"))
         self.assertEqual(login_res.status_code, 200)
         self.assertNotContains(login_res, "whatsapp-gateway")
+        self.assertNotContains(login_res, "/superadmin")
+        self.assertNotContains(login_res, "superadmin.wa@ridesync.edu.in")
         self.assertNotContains(login_res, "Link QR")
 
-        # Even with DEBUG=True, anonymous visitors cannot view QR or control gateway
+        # Even with DEBUG=True, anonymous visitors cannot view QR, /superadmin/, or control gateway
         anon_page = self.client.get(reverse("accounts:whatsapp_gateway"))
-        self.assertRedirects(
-            anon_page, f"{reverse('accounts:login')}?next={reverse('accounts:whatsapp_gateway')}"
-        )
+        self.assertRedirects(anon_page, reverse("notifications:superadmin_login"))
+        anon_sa = self.client.get(reverse("notifications:superadmin"))
+        self.assertRedirects(anon_sa, reverse("notifications:superadmin_login"))
         anon_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertEqual(anon_status["status"], "qr_ready")
         self.assertNotIn("qr_data_url", anon_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
 
-        # Regular student cannot access gateway page or controls even with DEBUG=True
+        # Regular student cannot access gateway, /superadmin/, or controls
         self.client.force_login(self.student)
         denied_page = self.client.get(reverse("accounts:whatsapp_gateway"))
         self.assertRedirects(denied_page, reverse("rides:dashboard"))
+        self.assertRedirects(
+            self.client.get(reverse("notifications:superadmin")),
+            reverse("rides:dashboard"),
+        )
         student_status = self.client.get(reverse("accounts:whatsapp_status")).json()
         self.assertNotIn("qr_data_url", student_status)
         self.assertEqual(self.client.post(reverse("accounts:whatsapp_logout")).status_code, 403)
 
-        # Staff admin accesses QR inside Admin Console, sees qr_data_url, and can reconnect
+        # Regular Campus Admin (is_staff without is_superuser) cannot access /superadmin/ or QR controls
         self.client.force_login(self.staff)
-        admin_alias = self.client.get(reverse("notifications:admin_console") + "?section=whatsapp")
-        self.assertRedirects(admin_alias, reverse("accounts:whatsapp_gateway"))
-        admin_page = self.client.get(reverse("accounts:whatsapp_gateway"))
-        self.assertEqual(admin_page.status_code, 200)
-        self.assertContains(admin_page, "data:image/png;base64,FAKEQR")
-        self.assertContains(admin_page, "Admin Console")
-        self.assertContains(admin_page, "WhatsApp OTP (QR)")
-
+        self.assertRedirects(
+            self.client.get(reverse("notifications:superadmin")),
+            reverse("notifications:admin_console"),
+        )
+        self.assertRedirects(
+            self.client.get(reverse("accounts:whatsapp_gateway")),
+            reverse("notifications:admin_console"),
+        )
         staff_status = self.client.get(reverse("accounts:whatsapp_status")).json()
-        self.assertEqual(staff_status["qr_data_url"], "data:image/png;base64,FAKEQR")
+        self.assertNotIn("qr_data_url", staff_status)
+        self.assertEqual(self.client.post(reverse("accounts:whatsapp_reconnect")).status_code, 403)
+
+        # Admin console sidebar must not include /superadmin/, SMTP, or WhatsApp QR links
+        admin_page = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_page.status_code, 200)
+        self.assertNotContains(admin_page, "/superadmin")
+        self.assertNotContains(admin_page, "WhatsApp OTP (QR)")
+        self.assertNotContains(admin_page, "Email OTP (SMTP)")
+
+        # Hidden Superadmin signs in via /superadmin/login/ and accesses both windows at /superadmin/
+        self.client.logout()
+        sa_login = self.client.post(
+            reverse("notifications:superadmin_login"),
+            {
+                "identifier": "superadmin.wa@ridesync.edu.in",
+                "password": "SuperSecurePassword!99",
+            },
+        )
+        self.assertRedirects(sa_login, reverse("notifications:superadmin"))
+
+        sa_page = self.client.get(reverse("notifications:superadmin"))
+        self.assertEqual(sa_page.status_code, 200)
+        self.assertContains(sa_page, "data:image/png;base64,FAKEQR")
+        self.assertContains(sa_page, "WhatsApp Config (Baileys QR)")
+        self.assertContains(sa_page, "SMTP Config (Email OTP)")
+        self.assertContains(sa_page, "Add / Configure WhatsApp Gateway")
+
+        self.assertRedirects(
+            self.client.get(reverse("accounts:whatsapp_gateway")),
+            reverse("notifications:superadmin"),
+        )
+
+        sa_status = self.client.get(reverse("accounts:whatsapp_status")).json()
+        self.assertEqual(sa_status["qr_data_url"], "data:image/png;base64,FAKEQR")
 
         recon = self.client.post(reverse("accounts:whatsapp_reconnect"))
         self.assertEqual(recon.status_code, 200)
         mock_action.assert_called_once_with("reconnect")
+
+
+class LogoutSessionHardeningTests(TestCase):
+    def setUp(self):
+        self.student = StudentUser.objects.create_user(
+            username="logout_guard_student",
+            email="logout.guard@imcc.edu.in",
+            phone="+919822001122",
+            password="StrongPassword123!",
+        )
+        self.admin_user = StudentUser.objects.create_user(
+            username="logout_guard_admin",
+            email="admin.guard@ridesync.edu.in",
+            password="StrongPassword123!",
+            is_staff=True,
+            is_superuser=True,
+        )
+
+    def _assert_no_cache_headers(self, response):
+        cache_control = response.headers.get("Cache-Control", "")
+        for directive in ("no-store", "no-cache", "must-revalidate", "private"):
+            self.assertIn(directive, cache_control)
+        self.assertEqual(response.headers.get("Pragma"), "no-cache")
+        self.assertIn("Cookie", response.headers.get("Vary", ""))
+
+    def test_logout_prevents_session_reuse_and_caching_on_student_pages(self):
+        self.client.force_login(self.student)
+        pre_logout_session_key = self.client.session.session_key
+
+        for route in ("rides:dashboard", "rides:explore", "accounts:profile", "wallet:wallet"):
+            res = self.client.get(reverse(route))
+            self.assertEqual(res.status_code, 200)
+            self._assert_no_cache_headers(res)
+            self.assertContains(res, 'meta name="ridesync-auth" content="authenticated"')
+
+        status_before = self.client.get(reverse("accounts:session_status"))
+        self._assert_no_cache_headers(status_before)
+        self.assertTrue(status_before.json()["authenticated"])
+
+        logout_res = self.client.post(reverse("accounts:logout"))
+        self.assertEqual(logout_res.status_code, 302)
+        self.assertEqual(logout_res["Location"], reverse("accounts:login"))
+        self._assert_no_cache_headers(logout_res)
+        self.assertIn('"cache"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertIn('"cookies"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertIn('"storage"', logout_res.headers.get("Clear-Site-Data", ""))
+        self.assertEqual(logout_res.cookies[settings.SESSION_COOKIE_NAME].value, "")
+
+        status_after = self.client.get(reverse("accounts:session_status"))
+        self._assert_no_cache_headers(status_after)
+        self.assertFalse(status_after.json()["authenticated"])
+
+        # Attempting to revisit protected pages after logout redirects back to login
+        for route in ("rides:dashboard", "rides:explore", "accounts:profile", "wallet:wallet"):
+            back_res = self.client.get(reverse(route))
+            self.assertEqual(back_res.status_code, 302)
+            self.assertTrue(back_res["Location"].startswith(reverse("accounts:login")))
+            self._assert_no_cache_headers(back_res)
+
+        # Replaying the pre-logout session cookie directly cannot revive authentication
+        stale_client = Client()
+        stale_client.cookies[settings.SESSION_COOKIE_NAME] = pre_logout_session_key
+        replay_res = stale_client.get(reverse("rides:dashboard"))
+        self.assertEqual(replay_res.status_code, 302)
+        self.assertTrue(replay_res["Location"].startswith(reverse("accounts:login")))
+        self.assertFalse(stale_client.get(reverse("accounts:session_status")).json()["authenticated"])
+
+    def test_logout_blocks_back_navigation_into_admin_and_superadmin(self):
+        self.client.force_login(self.admin_user)
+        admin_res = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_res.status_code, 200)
+        self._assert_no_cache_headers(admin_res)
+        self.assertContains(admin_res, 'meta name="ridesync-auth" content="authenticated"')
+
+        sa_res = self.client.get(reverse("notifications:superadmin"))
+        self.assertEqual(sa_res.status_code, 200)
+        self._assert_no_cache_headers(sa_res)
+        self.assertContains(sa_res, 'meta name="ridesync-auth" content="authenticated"')
+        self.assertContains(sa_res, "ridesync.js")
+
+        self.client.post(reverse("accounts:logout"))
+
+        admin_after = self.client.get(reverse("notifications:admin_console"))
+        self.assertEqual(admin_after.status_code, 302)
+        self.assertTrue(admin_after["Location"].startswith(reverse("accounts:login")))
+
+        sa_after = self.client.get(reverse("notifications:superadmin"))
+        self.assertRedirects(sa_after, reverse("notifications:superadmin_login"))
+
+    def test_student_verification_front_and_back_id_upload_and_admin_review(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        student = StudentUser.objects.create_user(
+            username="idstudent",
+            email="idstudent@imcc.edu.in",
+            password="pass12345",
+            first_name="Neha",
+            last_name="Joshi",
+            verification_status="pending",
+        )
+        self.client.force_login(student)
+
+        # Profile renders the verification form with front & back inputs
+        prof_get = self.client.get(reverse("accounts:profile"))
+        self.assertEqual(prof_get.status_code, 200)
+        self.assertContains(prof_get, 'id="student-verification-form"')
+        self.assertContains(prof_get, 'name="student_id_front"')
+        self.assertContains(prof_get, 'name="student_id_back"')
+
+        # Missing back photo is rejected
+        front_only = SimpleUploadedFile("front.png", b"\x89PNG\r\n\x1a\nfront", content_type="image/png")
+        res_missing = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front_only,
+            },
+            follow=True,
+        )
+        self.assertContains(res_missing, "back of your college ID")
+
+        # Disallowed file extension is rejected
+        bad_file = SimpleUploadedFile("bad.exe", b"nope", content_type="application/octet-stream")
+        front_ok = SimpleUploadedFile("front.png", b"\x89PNG\r\n\x1a\nfront", content_type="image/png")
+        res_bad = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front_ok,
+                "student_id_back": bad_file,
+            },
+            follow=True,
+        )
+        self.assertContains(res_bad, "JPG, PNG, WEBP, or PDF")
+
+        # Valid front + back upload succeeds and queues for Admin review
+        front = SimpleUploadedFile("id_front.png", b"\x89PNG\r\n\x1a\nfrontdata", content_type="image/png")
+        back = SimpleUploadedFile("id_back.png", b"\x89PNG\r\n\x1a\nbackdata", content_type="image/png")
+        res_ok = self.client.post(
+            reverse("accounts:profile"),
+            {
+                "action": "submit_verification",
+                "campus": "IMCC, Pune",
+                "student_id_number": "IMCC-2026-0999",
+                "student_id_front": front,
+                "student_id_back": back,
+            },
+            follow=True,
+        )
+        self.assertContains(res_ok, "College ID front &amp; back submitted for verification")
+        student.refresh_from_db()
+        self.assertTrue(bool(student.student_id_front))
+        self.assertTrue(bool(student.student_id_back))
+        self.assertEqual(student.student_id_number, "IMCC-2026-0999")
+        self.assertEqual(student.verification_status, "pending")
+        self.assertIsNotNone(student.verification_submitted_at)
+
+        # Admin sees Review ID button and can reject with a reason displayed on profile
+        self.client.force_login(self.admin_user)
+        admin_page = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "students", "tab": "pending"},
+        )
+        self.assertContains(admin_page, 'id="admin-student-id-dialog"')
+        self.assertContains(admin_page, "Review ID")
+        self.assertContains(admin_page, student.student_id_front.url)
+        self.assertContains(admin_page, student.student_id_back.url)
+
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "pending",
+                "decision": "rejected",
+                "rejection_reason": "Back photo is blurry.",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "rejected")
+        self.assertEqual(student.verification_rejection_reason, "Back photo is blurry.")
+
+        self.client.force_login(student)
+        prof_after_reject = self.client.get(reverse("accounts:profile"))
+        self.assertContains(prof_after_reject, "Back photo is blurry.")
+
+        # Admin verifies, then sees Revoke + Request Resubmit + Review ID on Verified & Resolved tab
+        self.client.force_login(self.admin_user)
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "pending",
+                "decision": "verified",
+            },
+        )
+        verified_page = self.client.get(
+            reverse("notifications:admin_console"),
+            {"section": "students", "tab": "verified"},
+        )
+        self.assertContains(verified_page, "Review ID")
+        self.assertContains(verified_page, "Revoke")
+        self.assertContains(verified_page, "Request Resubmit")
+
+        # Admin revokes student verification with a reason
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "verified",
+                "decision": "rejected",
+                "rejection_reason": "ID expired — please upload new card.",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "rejected")
+        self.assertEqual(student.verification_rejection_reason, "ID expired — please upload new card.")
+
+        # Admin requests resubmission -> sets status back to pending
+        self.client.post(
+            reverse("notifications:admin_console"),
+            {
+                "action": "verify_student",
+                "student_id": student.id,
+                "section": "students",
+                "tab": "verified",
+                "decision": "pending",
+            },
+        )
+        student.refresh_from_db()
+        self.assertEqual(student.verification_status, "pending")
+

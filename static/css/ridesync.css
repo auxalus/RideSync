@@ -103,6 +103,20 @@ dialog::backdrop {
   }
 }
 
+/* Admin Console pop-up notifications appear in the upper-right */
+#ridesync-toast.admin-toast-top[popover] {
+  position: fixed;
+  inset: 4.75rem 1.25rem auto auto;
+  z-index: 60;
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  #ridesync-toast.admin-toast-top[popover] {
+    inset: 4.75rem 1.5rem auto auto;
+  }
+}
+
 /* Corridor & Login animations */
 @keyframes bikePulse {
   0%, 100% { transform: scale(1); opacity: 0.9; }
@@ -222,12 +236,74 @@ dialog::backdrop {
   width: 100%;
 }
 
+/* Keep Mapbox GL .mapboxgl-marker position:absolute intact; never set position:relative here */
+.ridesync-user-marker {
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 42px;
+  height: 50px;
+  cursor: pointer;
+}
+
+.ridesync-host-marker {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #FFFFFF;
+  border-radius: 9999px;
+  background: #F9BB65;
+  color: #1D2948;
+  font-weight: 800;
+  font-size: 11px;
+  box-shadow: 0 3px 8px rgb(7 20 50 / 0.35);
+}
+
+.ridesync-user-marker-inner {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 42px;
+  height: 50px;
+}
+
+@keyframes ridesyncDevicePulse {
+  0% { transform: translate(-50%, 50%) scale(0.7); opacity: 0.75; }
+  75% { transform: translate(-50%, 50%) scale(1.9); opacity: 0; }
+  100% { transform: translate(-50%, 50%) scale(1.9); opacity: 0; }
+}
+
+.ridesync-user-marker-inner::before {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 18px;
+  height: 10px;
+  border-radius: 9999px;
+  background: rgb(26 115 232 / 0.45);
+  animation: ridesyncDevicePulse 2.1s ease-out infinite;
+  pointer-events: none;
+}
+
+.mapboxgl-user-location-dot,
+.mapboxgl-user-location-heading,
+.mapboxgl-user-location-accuracy-circle {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bike-pin-pulse,
   .live-dot,
   .road-loop-track,
   .headlight-beam,
-  .scooter-rig-mobile {
+  .scooter-rig-mobile,
+  .ridesync-user-marker-inner::before {
     animation: none !important;
   }
 }
